@@ -48,7 +48,10 @@ where
     M: OnlineRegressor,
     Met: Metric<Truth = f64, Prediction = f64>,
 {
-    evaluate_regression_with_steps(model, metric, samples).map(|(v, _)| v)
+    for sample in samples {
+        evaluate_regression_step(model, metric, sample)?;
+    }
+    Ok(metric.value())
 }
 
 /// Like [`evaluate_regression`] but also collects per-step records.
@@ -62,23 +65,36 @@ where
     Met: Metric<Truth = f64, Prediction = f64>,
 {
     let mut steps = Vec::new();
-    for (i, sample) in samples.into_iter().enumerate() {
-        // 0. validate inputs (defense-in-depth before predict)
-        ensure_finite_target(sample.target)?;
-        // 1. predict (no state change)
-        let prediction = model.predict(&sample.features)?;
-        // 1a. validate prediction before passing to metric
-        ensure_finite("prediction", prediction)?;
-        // 2. update metric with truth and prediction
-        metric.update(sample.target, prediction)?;
-        // 3. learn from this sample
-        model.learn(&sample.features, sample.target)?;
+    for (index, sample) in samples.into_iter().enumerate() {
+        let metric_value = evaluate_regression_step(model, metric, sample)?;
         steps.push(ProgressiveStep {
-            index: i,
-            metric_value: metric.value(),
+            index,
+            metric_value,
         });
     }
     Ok((metric.value(), steps))
+}
+
+fn evaluate_regression_step<M, Met>(
+    model: &mut M,
+    metric: &mut Met,
+    sample: RegressionSample,
+) -> Result<Option<f64>, RillError>
+where
+    M: OnlineRegressor,
+    Met: Metric<Truth = f64, Prediction = f64>,
+{
+    // 0. validate inputs (defense-in-depth before predict)
+    ensure_finite_target(sample.target)?;
+    // 1. predict (no state change)
+    let prediction = model.predict(&sample.features)?;
+    // 1a. validate prediction before passing to metric
+    ensure_finite("prediction", prediction)?;
+    // 2. update metric with truth and prediction
+    metric.update(sample.target, prediction)?;
+    // 3. learn from this sample
+    model.learn(&sample.features, sample.target)?;
+    Ok(metric.value())
 }
 
 /// Run progressive evaluation on a binary classification stream.
