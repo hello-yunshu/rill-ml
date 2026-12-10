@@ -5,12 +5,12 @@
 //! rejected at the pipeline level.
 
 use rand::SeedableRng;
-use rill_ml::OnlineRegressor;
+use rill_ml::error::RillError;
 use rill_ml::models::{LinearRegression, LinearRegressionConfig};
 use rill_ml::optim::{Optimizer, SgdConfig};
 use rill_ml::pipeline::{ClassificationPipeline, RegressionPipeline};
 use rill_ml::preprocessing::{Clipper, MinMaxScaler, StandardScaler};
-use rill_ml::traits::{OnlineBinaryClassifier, Transformer};
+use rill_ml::traits::{OnlineBinaryClassifier, OnlineRegressor, Transformer};
 
 fn make_regression_pipeline(d: usize) -> RegressionPipeline<StandardScaler, LinearRegression> {
     let scaler = StandardScaler::new(d).unwrap();
@@ -136,6 +136,86 @@ fn pipeline_reset_clears_state() {
     assert_eq!(pipeline.samples_seen(), 2);
     pipeline.reset();
     assert_eq!(pipeline.samples_seen(), 0);
+}
+
+#[derive(Clone)]
+struct RejectingRegressor {
+    attempts: u64,
+}
+
+impl OnlineRegressor for RejectingRegressor {
+    fn feature_count(&self) -> usize {
+        1
+    }
+
+    fn samples_seen(&self) -> u64 {
+        0
+    }
+
+    fn predict(&self, features: &[f64]) -> Result<f64, RillError> {
+        if features.len() != 1 {
+            return Err(RillError::DimensionMismatch {
+                expected: 1,
+                actual: features.len(),
+            });
+        }
+        Ok(0.0)
+    }
+
+    fn learn(&mut self, _features: &[f64], _target: f64) -> Result<(), RillError> {
+        self.attempts += 1;
+        Err(RillError::InvalidState(
+            "injected downstream learn failure".into(),
+        ))
+    }
+
+    fn reset(&mut self) {
+        self.attempts = 0;
+    }
+}
+
+fn rejecting_pipeline() -> RegressionPipeline<StandardScaler, RejectingRegressor> {
+    RegressionPipeline::new(
+        StandardScaler::new(1).unwrap(),
+        RejectingRegressor { attempts: 0 },
+    )
+    .unwrap()
+}
+
+#[test]
+fn pipeline_fast_learn_keeps_transformer_update_when_downstream_learn_fails() {
+    let mut pipeline = rejecting_pipeline();
+    let error = pipeline.learn(&[4.0], 1.0).unwrap_err();
+    assert!(error.to_string().contains("injected downstream"));
+
+    assert_eq!(pipeline.transformer().samples_seen(), 1);
+    assert_eq!(pipeline.transformer().means(), &[4.0]);
+    assert_eq!(pipeline.model().attempts, 1);
+    assert_eq!(pipeline.model().samples_seen(), 0);
+}
+
+#[test]
+fn pipeline_transactional_learn_rolls_back_transformer_on_downstream_failure() {
+    let mut pipeline = rejecting_pipeline();
+    let error = pipeline.learn_transactional(&[4.0], 1.0).unwrap_err();
+    assert!(error.to_string().contains("injected downstream"));
+
+    assert_eq!(pipeline.transformer().samples_seen(), 0);
+    assert_eq!(pipeline.transformer().means(), &[0.0]);
+    assert_eq!(pipeline.model().attempts, 0);
+    assert_eq!(pipeline.model().samples_seen(), 0);
+
+    let mut scaler = StandardScaler::new(1).unwrap();
+    scaler.update(&[2.0]).unwrap();
+    let mut pipeline = RegressionPipeline::new(scaler, RejectingRegressor { attempts: 0 }).unwrap();
+    let before_means = pipeline.transformer().means().to_vec();
+    let before_variances = pipeline.transformer().variances();
+
+    assert!(pipeline.learn_transactional(&[8.0], 1.0).is_err());
+    assert_eq!(pipeline.transformer().samples_seen(), 1);
+    assert_eq!(pipeline.transformer().means(), before_means);
+    assert_eq!(pipeline.transformer().variances(), before_variances);
+    assert_eq!(pipeline.model().samples_seen(), 0);
 }
 
 #[test]

@@ -10,6 +10,7 @@ use rill_ml::evaluate::{
 };
 use rill_ml::metrics::{Accuracy, Mae, Mse};
 use rill_ml::models::{BaselineConfig, MeanRegressor};
+use rill_ml::{Metric, OnlineRegressor};
 
 #[test]
 fn progressive_regression_predicts_before_learning() {
@@ -119,4 +120,146 @@ fn progressive_empty_stream_returns_none() {
     let samples: Vec<RegressionSample> = vec![];
     let result = evaluate_regression(&mut model, &mut mae, samples).unwrap();
     assert!(result.is_none());
+}
+
+#[derive(Clone, Copy, Default)]
+struct AllocationCounter {
+    enabled: bool,
+    bytes: usize,
+}
+
+thread_local! {
+    static ALLOCATION_COUNTER: std::cell::Cell<AllocationCounter> =
+        const { std::cell::Cell::new(AllocationCounter { enabled: false, bytes: 0 }) };
+}
+
+struct CountingAllocator;
+
+fn record_allocation(size: usize) {
+    let _ = ALLOCATION_COUNTER.try_with(|counter| {
+        let mut state = counter.get();
+        if state.enabled {
+            state.bytes = state.bytes.saturating_add(size);
+            counter.set(state);
+        }
+    });
+}
+
+unsafe impl std::alloc::GlobalAlloc for CountingAllocator {
+    unsafe fn alloc(&self, layout: std::alloc::Layout) -> *mut u8 {
+        record_allocation(layout.size());
+        unsafe { std::alloc::System.alloc(layout) }
+    }
+
+    unsafe fn alloc_zeroed(&self, layout: std::alloc::Layout) -> *mut u8 {
+        record_allocation(layout.size());
+        unsafe { std::alloc::System.alloc_zeroed(layout) }
+    }
+
+    unsafe fn dealloc(&self, pointer: *mut u8, layout: std::alloc::Layout) {
+        unsafe { std::alloc::System.dealloc(pointer, layout) }
+    }
+
+    unsafe fn realloc(
+        &self,
+        pointer: *mut u8,
+        layout: std::alloc::Layout,
+        new_size: usize,
+    ) -> *mut u8 {
+        record_allocation(new_size);
+        unsafe { std::alloc::System.realloc(pointer, layout, new_size) }
+    }
+}
+
+#[global_allocator]
+static ALLOCATOR: CountingAllocator = CountingAllocator;
+
+fn sample_stream(count: usize) -> impl Iterator<Item = RegressionSample> {
+    (0..count).map(|index| RegressionSample {
+        features: Vec::new(),
+        target: index as f64,
+    })
+}
+
+fn evaluate_with_allocation_count(count: usize) -> (usize, u64, Option<f64>) {
+    let mut model = MeanRegressor::default();
+    let mut metric = Mae::default();
+
+    // Initialize the thread-local counter before starting the measurement.
+    ALLOCATION_COUNTER.with(|counter| counter.set(AllocationCounter::default()));
+    ALLOCATION_COUNTER.with(|counter| {
+        counter.set(AllocationCounter {
+            enabled: true,
+            bytes: 0,
+        });
+    });
+    let result = evaluate_regression(&mut model, &mut metric, sample_stream(count));
+    let allocated = ALLOCATION_COUNTER.with(|counter| {
+        let state = counter.get();
+        counter.set(AllocationCounter::default());
+        state.bytes
+    });
+
+    let final_value = result.expect("progressive evaluation must succeed");
+    (allocated, model.samples_seen(), final_value)
+}
+
+#[test]
+fn progressive_regression_auxiliary_allocation_is_stream_independent() {
+    const SMALL: usize = 1_024;
+    const LARGE: usize = 65_536;
+
+    let (small_bytes, small_seen, _) = evaluate_with_allocation_count(SMALL);
+    let (large_bytes, large_seen, final_mae) = evaluate_with_allocation_count(LARGE);
+
+    assert_eq!(small_seen, SMALL as u64);
+    assert_eq!(large_seen, LARGE as u64);
+    let final_mae = final_mae.expect("non-empty stream must produce MAE");
+    // For y_i = i and predict-before-learn with a running mean, the
+    // absolute errors are 0 at i = 0 and (i + 1) / 2 afterwards.
+    let n = LARGE as f64;
+    let expected_mae = (n - 1.0) * (n + 2.0) / (4.0 * n);
+    assert!(
+        (final_mae - expected_mae).abs() <= 1e-10 * expected_mae,
+        "unexpected final MAE for {LARGE} streaming samples: \
+         actual={final_mae}, expected={expected_mae}"
+    );
+    assert!(
+        large_bytes <= 4_096 && large_bytes <= small_bytes.saturating_add(4_096),
+        "auxiliary allocation grew with the stream: small={small_bytes} bytes, \
+         large={large_bytes} bytes"
+    );
+}
+
+#[test]
+fn progressive_regression_and_steps_have_identical_final_state() {
+    const COUNT: usize = 257;
+
+    let mut plain_model = MeanRegressor::default();
+    let mut plain_metric = Mae::default();
+    let plain_final =
+        evaluate_regression(&mut plain_model, &mut plain_metric, sample_stream(COUNT)).unwrap();
+
+    let mut stepped_model = MeanRegressor::default();
+    let mut stepped_metric = Mae::default();
+    let (stepped_final, steps) = evaluate_regression_with_steps(
+        &mut stepped_model,
+        &mut stepped_metric,
+        sample_stream(COUNT),
+    )
+    .unwrap();
+
+    assert_eq!(plain_final, stepped_final);
+    assert_eq!(plain_model.mean(), stepped_model.mean());
+    assert_eq!(plain_model.samples_seen(), stepped_model.samples_seen());
+    assert_eq!(plain_metric.samples_seen(), stepped_metric.samples_seen());
+    assert_eq!(steps.len(), COUNT);
+    assert_eq!(
+        steps.last().and_then(|step| step.metric_value),
+        stepped_final
+    );
+    for (index, step) in steps.iter().enumerate() {
+        assert_eq!(step.index, index);
+        assert!(step.metric_value.is_some());
+    }
 }
