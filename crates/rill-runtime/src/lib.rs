@@ -28,9 +28,9 @@ pub(crate) mod stateful_wasm;
 pub use adaptive_runtime::{
     AdaptiveCandidateV1, AdaptiveError, AdaptiveLearnerExecutorV1, AdaptiveMethodV1,
     AdaptiveOutcomeV1, AdaptiveReplyV1, AdaptiveRuntimeConfigV1, AdaptiveRuntimeEngineV1,
-    AdaptiveRuntimeSnapshotV1, AdaptiveScopeV1, AdaptiveViewV1, DecisionReceiptV1, EvidenceStateV1,
-    FeedbackReceiptV1, NativeAdaptiveLearnerExecutorV1, QueryReceiptV1, routing_feature_schema_v4,
-    routing_heuristic_v4, validate_v4_features,
+    AdaptiveRuntimeSnapshotV1, AdaptiveScopeV1, AdaptiveViewV1, CancelReceiptV1, DecisionReceiptV1,
+    EvidenceStateV1, FeedbackReceiptV1, NativeAdaptiveLearnerExecutorV1, QueryReceiptV1,
+    routing_feature_schema_v4, routing_heuristic_v4, validate_v4_features,
 };
 #[cfg(feature = "wasm")]
 pub use adaptive_wasm_executor::WasmAdaptiveLearnerExecutorV1;

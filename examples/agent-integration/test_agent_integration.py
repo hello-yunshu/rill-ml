@@ -186,8 +186,9 @@ class RealRuntimeSmokeTests(unittest.TestCase):
                 query = client.query(decision_id=decision["decision_id"])
                 self.assertEqual(query["status"], "committed")
                 correlation = client.query(correlation_id="smoke-feedback-1")
-                self.assertEqual(correlation["status"], "feedback")
-                self.assertIsNone(correlation["decision_id"])
+                self.assertEqual(correlation["status"], "committed")
+                self.assertEqual(correlation["decision_id"], decision["decision_id"])
+                self.assertEqual(correlation["action_id"], action)
 
 
 if __name__ == "__main__":

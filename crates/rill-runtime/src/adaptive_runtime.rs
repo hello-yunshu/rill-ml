@@ -118,6 +118,12 @@ pub enum AdaptiveMethodV1 {
         /// Stable caller correlation id for unknown-commit reconciliation.
         request_id: String,
     },
+    /// Host declined/failed to execute an issued decision. Cancellation is a
+    /// durable terminal transition and can never produce a learning update.
+    Cancel {
+        decision_id: String,
+        action_id: String,
+    },
     /// Query a decision or correlation receipt without changing state.
     Query {
         decision_id: Option<String>,
@@ -154,6 +160,16 @@ pub struct FeedbackReceiptV1 {
     pub observation_status: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CancelReceiptV1 {
+    /// `cancelled` on the first transition, `already_cancelled` on idempotent replay.
+    pub status: String,
+    pub decision_id: String,
+    pub action_id: String,
+    pub state: EvidenceStateV1,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct QueryReceiptV1 {
@@ -169,6 +185,7 @@ pub enum AdaptiveReplyV1 {
     Evidence(EvidenceStateV1),
     Decision(DecisionReceiptV1),
     Feedback(FeedbackReceiptV1),
+    Cancel(CancelReceiptV1),
     Query(QueryReceiptV1),
     Diagnostics(serde_json::Value),
 }
@@ -242,13 +259,32 @@ struct PartitionStateV1 {
     decisions_seen: u64,
     probe_window: u64,
     probes_in_window: u32,
-    recovery_until_sequence: u64,
+    /// Last `decisions_seen` step covered by recovery mode. Decision steps
+    /// advance even when all candidates are deferred; sequence numbers do
+    /// not, so using next_sequence here could stall recovery for an unbounded
+    /// number of safe-but-negative deferrals.
+    recovery_until_decision: u64,
     drift: PageHinkley,
     learner: SharedLearnerV1,
     records: BTreeMap<u64, DecisionRecordV1>,
     requests: BTreeMap<String, RequestIndexEntryV1>,
     retained_floor: u64,
+    /// Explicitly health-approved rollback point. Ordinary learning never
+    /// replaces it; the latest learner above remains separate from this state.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    previous_good: Option<GoodCheckpointV1>,
     durable_sha256: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct GoodCheckpointV1 {
+    learner: SharedLearnerV1,
+    epoch: u64,
+    state_revision: u64,
+    learning_updates: u64,
+    marked_at_ms: u64,
+    model_state_sha256: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -258,6 +294,10 @@ pub struct AdaptiveRuntimeSnapshotV1 {
     pub model_identity: String,
     pub feature_schema_hash: String,
     pub reward_spec: String,
+    pub encoder_id: String,
+    pub encoder_version: String,
+    pub projection_hash: String,
+    pub configuration_sha256: String,
     partitions: Vec<(AdaptiveScopeV1, PartitionStateV1)>,
     pub checksum_sha256: String,
 }
@@ -267,6 +307,12 @@ pub struct AdaptiveRuntimeConfigV1 {
     pub model_identity: String,
     pub feature_schema_hash: String,
     pub reward_spec: String,
+    pub encoder_id: String,
+    pub encoder_version: String,
+    pub projection_hash: String,
+    /// SHA-256 of the exact signed configuration bytes when loaded from a
+    /// Preview model pack. Unit tests may use the canonical JSON config.
+    pub configuration_sha256: String,
     pub feature_count: usize,
     /// When true, learner predicts reward minus `routing_heuristic_v4` and
     /// selection adds that fixed baseline. Bound to the signed configuration.
@@ -287,6 +333,10 @@ impl AdaptiveRuntimeConfigV1 {
             model_identity,
             feature_schema_hash,
             reward_spec,
+            encoder_id: "identity".into(),
+            encoder_version: "1".into(),
+            projection_hash: "00".repeat(32),
+            configuration_sha256: String::new(),
             feature_count: 24,
             residual_heuristic: false,
             learning_enabled: true,
@@ -308,6 +358,12 @@ impl AdaptiveRuntimeConfigV1 {
                 .all(|b| b.is_ascii_hexdigit())
             || self.reward_spec.is_empty()
             || self.reward_spec.len() > 96
+            || self.encoder_id.is_empty()
+            || self.encoder_id.len() > 96
+            || self.encoder_version.is_empty()
+            || self.encoder_version.len() > 48
+            || !is_sha256_hex(&self.projection_hash)
+            || (!self.configuration_sha256.is_empty() && !is_sha256_hex(&self.configuration_sha256))
             || self.feature_count == 0
             || self.feature_count > 128
             || (self.residual_heuristic && self.feature_count != 24)
@@ -369,6 +425,10 @@ pub struct AdaptiveRuntimeEngineV1 {
     initial_drift: PageHinkley,
     executor: Option<std::sync::Arc<dyn AdaptiveLearnerExecutorV1>>,
     state: std::sync::Mutex<AdaptiveRuntimeSnapshotV1>,
+    /// A persist error is ambiguous: write+fsync may have failed before
+    /// rename, or directory fsync may have failed after rename. Never expose
+    /// the pre-commit in-memory state as authoritative after that point.
+    commit_unknown: std::sync::atomic::AtomicBool,
 }
 
 impl AdaptiveRuntimeEngineV1 {
@@ -390,11 +450,16 @@ impl AdaptiveRuntimeEngineV1 {
             initial_learner: initial_learner.clone(),
             initial_drift: drift.clone(),
             executor: None,
+            commit_unknown: std::sync::atomic::AtomicBool::new(false),
             state: std::sync::Mutex::new(AdaptiveRuntimeSnapshotV1 {
                 format_version: ADAPTIVE_STATE_FORMAT_V1,
                 model_identity: config.model_identity.clone(),
                 feature_schema_hash: config.feature_schema_hash.clone(),
                 reward_spec: config.reward_spec.clone(),
+                encoder_id: config.encoder_id.clone(),
+                encoder_version: config.encoder_version.clone(),
+                projection_hash: config.projection_hash.clone(),
+                configuration_sha256: config.configuration_sha256.clone(),
                 partitions: Vec::new(),
                 checksum_sha256: String::new(),
             }),
@@ -481,12 +546,13 @@ impl AdaptiveRuntimeEngineV1 {
             decisions_seen: 0,
             probe_window: 0,
             probes_in_window: 0,
-            recovery_until_sequence: 0,
+            recovery_until_decision: 0,
             drift: self.initial_drift.clone(),
             learner: self.initial_learner.clone(),
             records: BTreeMap::new(),
             requests: BTreeMap::new(),
             retained_floor: 1,
+            previous_good: None,
             durable_sha256: String::new(),
         };
         partition.durable_sha256 = partition_digest(&partition)?;
@@ -512,6 +578,7 @@ impl AdaptiveRuntimeEngineV1 {
         F: FnOnce(&AdaptiveRuntimeSnapshotV1) -> Result<(), String>,
     {
         scope.validate()?;
+        self.ensure_commit_known()?;
         let mut state = self
             .state
             .lock()
@@ -538,7 +605,23 @@ impl AdaptiveRuntimeEngineV1 {
         Ok(evidence)
     }
 
+    fn ensure_commit_known(&self) -> Result<(), AdaptiveError> {
+        if self
+            .commit_unknown
+            .load(std::sync::atomic::Ordering::Acquire)
+        {
+            Err(AdaptiveError::new(
+                "commit_unknown_restart_required",
+                "a previous durable commit outcome is ambiguous; restart and reconcile from the verified state file",
+                true,
+            ))
+        } else {
+            Ok(())
+        }
+    }
+
     pub fn inspect(&self, scope: &AdaptiveScopeV1) -> Result<EvidenceStateV1, AdaptiveError> {
+        self.ensure_commit_known()?;
         let state = self
             .state
             .lock()
@@ -583,6 +666,8 @@ impl AdaptiveRuntimeEngineV1 {
             .lock()
             .map_err(|_| internal("state lock poisoned"))?;
         *state = snapshot;
+        self.commit_unknown
+            .store(false, std::sync::atomic::Ordering::Release);
         Ok(())
     }
 
@@ -612,6 +697,7 @@ impl AdaptiveRuntimeEngineV1 {
     {
         validate_request_id(request_id)?;
         scope.validate()?;
+        self.ensure_commit_known()?;
         let read_only = matches!(
             method,
             AdaptiveMethodV1::Inspect
@@ -656,38 +742,24 @@ impl AdaptiveRuntimeEngineV1 {
                     false,
                 )
             })?;
-        let mut partition = state.partitions[index].1.clone();
-        let before_mutation = partition.clone();
-        let old_evidence = self.evidence(&partition);
-        let mut reply = self.mutate(
-            scope,
-            &mut partition,
-            request_id,
-            method,
-            now_ms,
-            old_evidence,
-        )?;
-        if serde_json::to_vec(&partition).map_err(|e| internal(&e.to_string()))?
-            != serde_json::to_vec(&before_mutation).map_err(|e| internal(&e.to_string()))?
-        {
-            partition.revision = partition.revision.checked_add(1).ok_or_else(|| {
-                AdaptiveError::new("revision_overflow", "state revision overflow", false)
-            })?;
-            partition.durable_sha256 = partition_digest(&partition)?;
-            let evidence = self.evidence(&partition);
-            set_reply_evidence(&mut reply, evidence);
-            state.partitions[index].1 = partition;
-        } else {
+        let partition = &mut state.partitions[index].1;
+        let mut replayed = false;
+        let mut reply = self.mutate(scope, partition, request_id, method, now_ms, &mut replayed)?;
+        if replayed {
             // Exact idempotent replay: return the retained receipt without a
             // new revision, write or learning update.
             return Ok(reply);
         }
+        partition.revision = partition.revision.checked_add(1).ok_or_else(|| {
+            AdaptiveError::new("revision_overflow", "state revision overflow", false)
+        })?;
+        partition.durable_sha256 = partition_digest(partition)?;
+        let evidence = self.evidence(partition);
+        set_reply_evidence(&mut reply, evidence);
         sort_partitions(&mut state);
         state.checksum_sha256 = snapshot_checksum(&state)?;
-        let encoded_len = serde_json::to_vec(&state)
-            .map_err(|e| internal(&e.to_string()))?
-            .len();
-        if encoded_len > self.config.max_snapshot_bytes {
+        let encoded = serde_json::to_vec(&state).map_err(|e| internal(&e.to_string()))?;
+        if encoded.len() > self.config.max_snapshot_bytes {
             return Err(AdaptiveError::new(
                 "capacity_exceeded",
                 "prospective snapshot exceeds byte reservation",
@@ -695,8 +767,7 @@ impl AdaptiveRuntimeEngineV1 {
             ));
         }
         // Persist BEFORE publishing the new in-memory state or acknowledging.
-        persist(&state)
-            .map_err(|message| AdaptiveError::new("durable_commit_failed", message, true))?;
+        self.persist_proposed(persist, &state)?;
         *self
             .state
             .lock()
@@ -717,6 +788,10 @@ impl AdaptiveRuntimeEngineV1 {
                 "modelIdentity": self.config.model_identity,
                 "featureSchemaHash": self.config.feature_schema_hash,
                 "rewardSpec": self.config.reward_spec,
+                "encoderId": self.config.encoder_id,
+                "encoderVersion": self.config.encoder_version,
+                "projectionHash": self.config.projection_hash,
+                "configurationSha256": self.config.configuration_sha256,
                 "featureCount": self.config.feature_count,
                 "handlerApiVersion": 2, "stateSchemaVersion": ADAPTIVE_STATE_FORMAT_V1,
                 "residualHeuristic": self.config.residual_heuristic,
@@ -787,26 +862,50 @@ impl AdaptiveRuntimeEngineV1 {
                 decision_id,
                 request_id,
             } => {
-                let record = decision_id
+                let indexed = request_id
                     .as_deref()
-                    .and_then(|id| self.find_record(scope, partition, id));
+                    .and_then(|id| partition.requests.get(id));
+                if let (Some(requested), Some(entry)) = (decision_id.as_deref(), indexed) {
+                    if entry.decision_id.as_deref() != Some(requested) {
+                        return Err(AdaptiveError::new(
+                            "decision_request_mismatch",
+                            "decision ID does not belong to the supplied request correlation ID",
+                            false,
+                        ));
+                    }
+                }
+                let resolved_decision_id = decision_id
+                    .clone()
+                    .or_else(|| indexed.and_then(|entry| entry.decision_id.clone()));
+                let record = resolved_decision_id
+                    .as_deref()
+                    .and_then(|id| self.find_record(scope, partition, id))
+                    .or_else(|| {
+                        // Correlation-only queries can find a retained record
+                        // by its persistent sequence even after the ID parser
+                        // rejects an old/current epoch mismatch. A defer has no
+                        // decision identity and must not inherit a later
+                        // selected record that reuses its sequence number.
+                        indexed
+                            .filter(|entry| entry.decision_id.is_some())
+                            .and_then(|entry| partition.records.get(&entry.sequence))
+                    });
                 let status = if let Some(record) = record {
                     record.status.clone()
-                } else if decision_id.is_some() {
+                } else if resolved_decision_id.is_some() {
                     "unknown".into()
-                } else if let Some(request_id) = request_id {
-                    partition
-                        .requests
-                        .get(&request_id)
-                        .map(|r| r.kind.as_str())
-                        .unwrap_or("unknown")
-                        .to_owned()
+                } else if let Some(entry) = indexed {
+                    if entry.decision_id.is_none() && entry.kind == "decide" {
+                        "deferred".into()
+                    } else {
+                        "unknown".into()
+                    }
                 } else {
                     "unknown".into()
                 };
                 Ok(AdaptiveReplyV1::Query(QueryReceiptV1 {
                     status,
-                    decision_id: decision_id.clone(),
+                    decision_id: resolved_decision_id,
                     action_id: record.and_then(|r| r.selected.as_ref().map(|a| a.id.clone())),
                     state: self.evidence(partition),
                 }))
@@ -821,7 +920,7 @@ impl AdaptiveRuntimeEngineV1 {
                 "learningUpdates": partition.learner.learning_updates(),
                 "optimizerSamples": partition.learner.model().samples_seen(),
                 "driftLevel": format!("{:?}", partition.drift.level()),
-                "recoveryUntilSequence": partition.recovery_until_sequence,
+                "recoveryUntilDecision": partition.recovery_until_decision,
                 "durableSha256": partition.durable_sha256,
             }))),
             _ => Err(internal("non-readonly method dispatched incorrectly")),
@@ -835,7 +934,7 @@ impl AdaptiveRuntimeEngineV1 {
         request_id: &str,
         method: AdaptiveMethodV1,
         now_ms: u64,
-        _old: EvidenceStateV1,
+        replayed: &mut bool,
     ) -> Result<AdaptiveReplyV1, AdaptiveError> {
         match method {
             AdaptiveMethodV1::Decide {
@@ -853,11 +952,38 @@ impl AdaptiveRuntimeEngineV1 {
                     }
                     let sequence = existing.sequence;
                     if let Some(record) = p.records.get(&sequence) {
+                        if record.status != "pending" && record.status != "committed" {
+                            return Err(AdaptiveError::new(
+                                match record.status.as_str() {
+                                    "expired" => "expired_decision",
+                                    "cancelled" => "decision_cancelled",
+                                    _ => "decision_not_redeemable",
+                                },
+                                "original decision is no longer a valid execution authorization",
+                                false,
+                            ));
+                        }
+                        *replayed = true;
                         return Ok(AdaptiveReplyV1::Decision(DecisionReceiptV1 {
                             action_id: record.selected.as_ref().map(|a| a.id.clone()),
-                            decision_id: Some(record.decision_id.clone()),
+                            decision_id: record
+                                .selected
+                                .as_ref()
+                                .map(|_| record.decision_id.clone()),
                             state: self.evidence(p),
                             decision_mode: record_decision_mode(record),
+                        }));
+                    }
+                    if existing.decision_id.is_none() {
+                        // A committed defer intentionally has no record or
+                        // pending reservation. Its stable request index is the
+                        // receipt; replay must remain idempotent.
+                        *replayed = true;
+                        return Ok(AdaptiveReplyV1::Decision(DecisionReceiptV1 {
+                            action_id: None,
+                            decision_id: None,
+                            state: self.evidence(p),
+                            decision_mode: "defer".into(),
                         }));
                     }
                     return Err(AdaptiveError::new(
@@ -888,7 +1014,7 @@ impl AdaptiveRuntimeEngineV1 {
                 }
                 let probe_permit =
                     probe_allowed && (p.decisions_seen - 1) % 16 == 0 && p.probes_in_window < 16;
-                let recovering = p.next_sequence <= p.recovery_until_sequence;
+                let recovering = p.decisions_seen <= p.recovery_until_decision;
                 let (selected, mode) = choose_action(
                     self,
                     p,
@@ -986,6 +1112,7 @@ impl AdaptiveRuntimeEngineV1 {
                     }
                     if let Some(record) = p.records.get(&existing.sequence) {
                         if record.status == "committed" {
+                            *replayed = true;
                             return Ok(AdaptiveReplyV1::Feedback(FeedbackReceiptV1 {
                                 status: if record.learning_update {
                                     "learned".into()
@@ -1013,6 +1140,7 @@ impl AdaptiveRuntimeEngineV1 {
                         false,
                     ));
                 }
+                let prior_negative_streak = consecutive_negative_feedback(p);
                 let Some(record) = p.records.get_mut(&sequence) else {
                     return Err(AdaptiveError::new(
                         "unknown_decision",
@@ -1033,6 +1161,7 @@ impl AdaptiveRuntimeEngineV1 {
                         && record.outcome_time_ms == Some(outcome_time_ms)
                         && record.outcome.as_ref() == Some(&outcome)
                     {
+                        *replayed = true;
                         return Ok(AdaptiveReplyV1::Feedback(FeedbackReceiptV1 {
                             status: if record.learning_update {
                                 "learned".into()
@@ -1048,6 +1177,13 @@ impl AdaptiveRuntimeEngineV1 {
                     return Err(AdaptiveError::new(
                         "conflicting_duplicate",
                         "decision already has a different outcome",
+                        false,
+                    ));
+                }
+                if record.status == "cancelled" {
+                    return Err(AdaptiveError::new(
+                        "decision_cancelled",
+                        "decision was cancelled by the host; no observation or learning is accepted",
                         false,
                     ));
                 }
@@ -1087,8 +1223,16 @@ impl AdaptiveRuntimeEngineV1 {
                     ));
                 }
                 let residual = (reward - selected.predicted_reward).abs();
+                let recovery_signal = reward > 0.10 && prior_negative_streak >= 4;
+                if recovery_signal {
+                    // A clear positive observation after a sustained negative
+                    // regime is evidence that opportunities have returned. The
+                    // window is deliberately bounded; it does not reset the
+                    // learner or cancel the independent drift detector.
+                    p.recovery_until_decision = p.decisions_seen.saturating_add(32);
+                }
                 let weight = if now_ms.saturating_sub(outcome_time_ms) > 1_600
-                    || p.recovery_until_sequence >= p.next_sequence
+                    || p.recovery_until_decision >= p.decisions_seen
                 {
                     1.5
                 } else {
@@ -1106,7 +1250,7 @@ impl AdaptiveRuntimeEngineV1 {
                     p.learner = prospective;
                     let _ = p.drift.update(residual);
                     if p.drift.level() != DriftLevel::None {
-                        p.recovery_until_sequence = p.next_sequence.saturating_add(64);
+                        p.recovery_until_decision = p.decisions_seen.saturating_add(64);
                         p.drift.reset();
                     }
                 }
@@ -1142,6 +1286,117 @@ impl AdaptiveRuntimeEngineV1 {
                     action_id,
                     state: self.evidence(p),
                     observation_status: "committed".into(),
+                }))
+            }
+            AdaptiveMethodV1::Cancel {
+                decision_id,
+                action_id,
+            } => {
+                validate_request_id(&action_id)?;
+                let request_hash = hash_json(&(&decision_id, &action_id))?;
+                if let Some(existing) = p.requests.get(request_id) {
+                    if existing.kind != "cancel" || existing.request_hash != request_hash {
+                        return Err(AdaptiveError::new(
+                            "conflicting_request",
+                            "request id reused with a different cancellation payload",
+                            false,
+                        ));
+                    }
+                    if let Some(record) = p.records.get(&existing.sequence) {
+                        if record.status == "cancelled" {
+                            *replayed = true;
+                            return Ok(AdaptiveReplyV1::Cancel(CancelReceiptV1 {
+                                status: "already_cancelled".into(),
+                                decision_id,
+                                action_id,
+                                state: self.evidence(p),
+                            }));
+                        }
+                    }
+                    return Err(AdaptiveError::new(
+                        "unknown_commit",
+                        "cancellation correlation is outside reconciliation window",
+                        true,
+                    ));
+                }
+                let sequence = parse_decision_id(scope, &decision_id, p.epoch)?;
+                if sequence < p.retained_floor {
+                    return Err(AdaptiveError::new(
+                        "stale_epoch_or_sequence",
+                        "decision is outside the bounded reconciliation window",
+                        false,
+                    ));
+                }
+                let Some(record) = p.records.get_mut(&sequence) else {
+                    return Err(AdaptiveError::new(
+                        "unknown_decision",
+                        "decision id is not retained",
+                        false,
+                    ));
+                };
+                if record.decision_id != decision_id {
+                    return Err(AdaptiveError::new(
+                        "decision_mismatch",
+                        "decision identity mismatch",
+                        false,
+                    ));
+                }
+                if record.selected.as_ref().map(|a| &a.id) != Some(&action_id) {
+                    return Err(AdaptiveError::new(
+                        "decision_mismatch",
+                        "cancellation action does not match selected action",
+                        false,
+                    ));
+                }
+                if record.status == "cancelled" {
+                    p.requests.insert(
+                        request_id.to_owned(),
+                        RequestIndexEntryV1 {
+                            kind: "cancel".into(),
+                            request_hash,
+                            sequence,
+                            decision_id: Some(decision_id.clone()),
+                        },
+                    );
+                    *replayed = true;
+                    return Ok(AdaptiveReplyV1::Cancel(CancelReceiptV1 {
+                        status: "already_cancelled".into(),
+                        decision_id,
+                        action_id,
+                        state: self.evidence(p),
+                    }));
+                }
+                if record.status != "pending" {
+                    return Err(AdaptiveError::new(
+                        "decision_not_cancellable",
+                        format!("decision status is {}", record.status),
+                        false,
+                    ));
+                }
+                if record.expires_at_ms < now_ms {
+                    record.status = "expired".into();
+                    return Err(AdaptiveError::new(
+                        "expired_decision",
+                        "decision is outside its cancellation window",
+                        false,
+                    ));
+                }
+                record.status = "cancelled".into();
+                p.requests.insert(
+                    request_id.to_owned(),
+                    RequestIndexEntryV1 {
+                        kind: "cancel".into(),
+                        request_hash,
+                        sequence,
+                        decision_id: Some(decision_id.clone()),
+                    },
+                );
+                self.prune_records(p);
+                Ok(AdaptiveReplyV1::Cancel(CancelReceiptV1 {
+                    status: "cancelled".into(),
+                    decision_id,
+                    action_id,
+                    state: self.evidence(p),
                 }))
             }
             AdaptiveMethodV1::Query { .. }
@@ -1229,10 +1484,14 @@ impl AdaptiveRuntimeEngineV1 {
             || snapshot.model_identity != self.config.model_identity
             || snapshot.feature_schema_hash != self.config.feature_schema_hash
             || snapshot.reward_spec != self.config.reward_spec
+            || snapshot.encoder_id != self.config.encoder_id
+            || snapshot.encoder_version != self.config.encoder_version
+            || snapshot.projection_hash != self.config.projection_hash
+            || snapshot.configuration_sha256 != self.config.configuration_sha256
         {
             return Err(AdaptiveError::new(
                 "state_identity_mismatch",
-                "snapshot asset identity does not match configured model",
+                "snapshot model/feature/reward/encoder/projection/configuration identity does not match configured asset",
                 false,
             ));
         }
@@ -1279,6 +1538,37 @@ impl AdaptiveRuntimeEngineV1 {
                     false,
                 ));
             }
+            if let Some(good) = &p.previous_good {
+                if good.learner.feature_count() != self.config.feature_count {
+                    return Err(AdaptiveError::new(
+                        "invalid_previous_good",
+                        "previous-good feature count mismatch",
+                        false,
+                    ));
+                }
+                if good.learner.learning_updates() != good.learning_updates {
+                    return Err(AdaptiveError::new(
+                        "invalid_previous_good",
+                        "previous-good update count mismatch",
+                        false,
+                    ));
+                }
+                let actual_good_hash = learner_state_digest(&good.learner)?;
+                if actual_good_hash != good.model_state_sha256 {
+                    return Err(AdaptiveError::new(
+                        "invalid_previous_good",
+                        format!(
+                            "previous-good state SHA mismatch: expected {}, actual {}",
+                            good.model_state_sha256, actual_good_hash
+                        ),
+                        false,
+                    ));
+                }
+                good.learner
+                    .model()
+                    .validate_state()
+                    .map_err(|e| AdaptiveError::new("invalid_model", e.to_string(), false))?;
+            }
             if p.durable_sha256 != partition_digest(p)? {
                 return Err(AdaptiveError::new(
                     "state_checksum",
@@ -1301,6 +1591,113 @@ impl AdaptiveRuntimeEngineV1 {
         Ok(())
     }
 
+    /// Explicitly approve the current learner as the rollback point. This is
+    /// separate from the latest-step state and must follow health validation.
+    pub fn mark_previous_good<F>(
+        &self,
+        scope: &AdaptiveScopeV1,
+        now_ms: u64,
+        persist: F,
+    ) -> Result<EvidenceStateV1, AdaptiveError>
+    where
+        F: FnOnce(&AdaptiveRuntimeSnapshotV1) -> Result<(), String>,
+    {
+        self.ensure_commit_known()?;
+        let mut state = self.state.lock().map_err(|_| internal("lock"))?.clone();
+        let index = state
+            .partitions
+            .iter()
+            .position(|(s, _)| s == scope)
+            .ok_or_else(|| AdaptiveError::new("unknown_scope", "unknown scope", false))?;
+        let p = &mut state.partitions[index].1;
+        let state_sha256 = learner_state_digest(&p.learner)?;
+        p.previous_good = Some(GoodCheckpointV1 {
+            learner: p.learner.clone(),
+            epoch: p.epoch,
+            state_revision: p.revision,
+            learning_updates: p.learner.learning_updates(),
+            marked_at_ms: now_ms,
+            model_state_sha256: state_sha256,
+        });
+        self.commit_admin_partition(state, index, persist)
+    }
+
+    /// Promote the currently staged/candidate learner. Candidate loading is
+    /// explicit and validated before this call; activation always fences the
+    /// old decision epoch and drops unreconciled pending/request state.
+    pub fn promote_candidate<F>(
+        &self,
+        scope: &AdaptiveScopeV1,
+        candidate: SharedLearnerV1,
+        persist: F,
+    ) -> Result<EvidenceStateV1, AdaptiveError>
+    where
+        F: FnOnce(&AdaptiveRuntimeSnapshotV1) -> Result<(), String>,
+    {
+        if candidate.feature_count() != self.config.feature_count {
+            return Err(AdaptiveError::new(
+                "feature_mismatch",
+                "candidate learner feature count differs from active model",
+                false,
+            ));
+        }
+        self.ensure_commit_known()?;
+        let mut state = self.state.lock().map_err(|_| internal("lock"))?.clone();
+        let index = state
+            .partitions
+            .iter()
+            .position(|(s, _)| s == scope)
+            .ok_or_else(|| AdaptiveError::new("unknown_scope", "unknown scope", false))?;
+        let p = &mut state.partitions[index].1;
+        p.learner = candidate;
+        p.drift = self.initial_drift.clone();
+        p.recovery_until_decision = 0;
+        self.fence_epoch(p)?;
+        self.commit_admin_partition(state, index, persist)
+    }
+
+    /// Roll back to the explicitly approved good learner. Without such a point
+    /// this fails closed instead of guessing from the latest optimizer step.
+    pub fn rollback_previous_good<F>(
+        &self,
+        scope: &AdaptiveScopeV1,
+        persist: F,
+    ) -> Result<EvidenceStateV1, AdaptiveError>
+    where
+        F: FnOnce(&AdaptiveRuntimeSnapshotV1) -> Result<(), String>,
+    {
+        self.ensure_commit_known()?;
+        let mut state = self.state.lock().map_err(|_| internal("lock"))?.clone();
+        let index = state
+            .partitions
+            .iter()
+            .position(|(s, _)| s == scope)
+            .ok_or_else(|| AdaptiveError::new("unknown_scope", "unknown scope", false))?;
+        let p = &mut state.partitions[index].1;
+        let good = p.previous_good.clone().ok_or_else(|| {
+            AdaptiveError::new(
+                "no_previous_good",
+                "no explicitly health-approved checkpoint; refusing latest-step rollback",
+                false,
+            )
+        })?;
+        let actual = learner_state_digest(&good.learner)?;
+        if actual != good.model_state_sha256
+            || good.learner.learning_updates() != good.learning_updates
+        {
+            return Err(AdaptiveError::new(
+                "invalid_previous_good",
+                "previous-good checkpoint identity mismatch",
+                false,
+            ));
+        }
+        p.learner = good.learner;
+        p.drift = self.initial_drift.clone();
+        p.recovery_until_decision = 0;
+        self.fence_epoch(p)?;
+        self.commit_admin_partition(state, index, persist)
+    }
+
     /// Explicit administrative epoch change used by reset/promote/rollback.
     /// Ordinary learning never calls this.
     pub fn advance_epoch_for_test<F>(
@@ -1313,6 +1710,7 @@ impl AdaptiveRuntimeEngineV1 {
         F: FnOnce(&AdaptiveRuntimeSnapshotV1) -> Result<(), String>,
     {
         let _ = now_ms;
+        self.ensure_commit_known()?;
         let mut state = self.state.lock().map_err(|_| internal("lock"))?.clone();
         let index = state
             .partitions
@@ -1320,6 +1718,26 @@ impl AdaptiveRuntimeEngineV1 {
             .position(|(s, _)| s == scope)
             .ok_or_else(|| AdaptiveError::new("unknown_scope", "unknown scope", false))?;
         let p = &mut state.partitions[index].1;
+        self.fence_epoch(p)?;
+        self.commit_admin_partition(state, index, persist)
+    }
+
+    fn persist_proposed<F>(
+        &self,
+        persist: F,
+        state: &AdaptiveRuntimeSnapshotV1,
+    ) -> Result<(), AdaptiveError>
+    where
+        F: FnOnce(&AdaptiveRuntimeSnapshotV1) -> Result<(), String>,
+    {
+        persist(state).map_err(|message| {
+            self.commit_unknown
+                .store(true, std::sync::atomic::Ordering::Release);
+            AdaptiveError::new("durable_commit_failed", message, true)
+        })
+    }
+
+    fn fence_epoch(&self, p: &mut PartitionStateV1) -> Result<(), AdaptiveError> {
         p.epoch = p
             .epoch
             .checked_add(1)
@@ -1328,11 +1746,37 @@ impl AdaptiveRuntimeEngineV1 {
         p.retained_floor = 1;
         p.records.clear();
         p.requests.clear();
+        p.recovery_until_decision = 0;
+        p.probe_window = p.decisions_seen / 256;
+        p.probes_in_window = 0;
+        Ok(())
+    }
+
+    fn commit_admin_partition<F>(
+        &self,
+        mut state: AdaptiveRuntimeSnapshotV1,
+        index: usize,
+        persist: F,
+    ) -> Result<EvidenceStateV1, AdaptiveError>
+    where
+        F: FnOnce(&AdaptiveRuntimeSnapshotV1) -> Result<(), String>,
+    {
+        let p = &mut state.partitions[index].1;
         p.revision = p.revision.saturating_add(1);
         p.durable_sha256 = partition_digest(p)?;
         let evidence = self.evidence(p);
         state.checksum_sha256 = snapshot_checksum(&state)?;
-        persist(&state).map_err(|e| AdaptiveError::new("durable_commit_failed", e, true))?;
+        let encoded_len = serde_json::to_vec(&state)
+            .map_err(|e| internal(&e.to_string()))?
+            .len();
+        if encoded_len > self.config.max_snapshot_bytes {
+            return Err(AdaptiveError::new(
+                "capacity_exceeded",
+                "administrative state exceeds snapshot byte reservation",
+                false,
+            ));
+        }
+        self.persist_proposed(persist, &state)?;
         *self.state.lock().map_err(|_| internal("lock"))? = state;
         Ok(evidence)
     }
@@ -1347,7 +1791,7 @@ impl AdaptiveRuntimeEngineV1 {
     {
         sort_partitions(&mut state);
         state.checksum_sha256 = snapshot_checksum(&state)?;
-        persist(&state).map_err(|e| AdaptiveError::new("durable_commit_failed", e, true))?;
+        self.persist_proposed(persist, &state)?;
         *self.state.lock().map_err(|_| internal("lock"))? = state;
         Ok(())
     }
@@ -1361,6 +1805,7 @@ fn set_reply_evidence(reply: &mut AdaptiveReplyV1, evidence: EvidenceStateV1) {
     match reply {
         AdaptiveReplyV1::Decision(receipt) => receipt.state = evidence,
         AdaptiveReplyV1::Feedback(receipt) => receipt.state = evidence,
+        AdaptiveReplyV1::Cancel(receipt) => receipt.state = evidence,
         AdaptiveReplyV1::Query(receipt) => receipt.state = evidence,
         AdaptiveReplyV1::Evidence(current) => *current = evidence,
         AdaptiveReplyV1::Diagnostics(_) => {}
@@ -1396,7 +1841,18 @@ fn choose_action(
             Ok((prediction, c))
         })
         .collect::<Result<Vec<_>, AdaptiveError>>()?;
-    scored.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| b.1.id.cmp(&a.1.id)));
+    if recovering && residual_heuristic {
+        // A drift-shocked residual model must not turn every positive-utility
+        // opportunity into a defer for dozens of steps. The frozen v4 heuristic
+        // is a safe fallback prior, not a reset: learned state and old records
+        // remain intact, and only this bounded recovery window uses it.
+        for (prediction, candidate) in &mut scored {
+            *prediction = routing_heuristic_v4(&candidate.features);
+        }
+        scored.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| b.1.id.cmp(&a.1.id)));
+    } else {
+        scored.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| b.1.id.cmp(&a.1.id)));
+    }
     // IDs only break exact float ties deterministically; they never contribute
     // to the score. Renaming therefore maps the same feature ranking.
     let best = scored[0];
@@ -1451,6 +1907,23 @@ fn action_support(p: &PartitionStateV1, id: &str) -> u64 {
         .values()
         .filter(|r| r.status == "committed" && r.selected.as_ref().is_some_and(|a| a.id == id))
         .count() as u64
+}
+
+/// Length of the latest contiguous non-positive committed-outcome streak in
+/// decision order. Newer pending records do not hide the latest observation,
+/// while a newer positive outcome ends the streak.
+fn consecutive_negative_feedback(p: &PartitionStateV1) -> usize {
+    let mut count = 0;
+    for record in p.records.values().rev() {
+        if record.status != "committed" {
+            continue;
+        }
+        match record.reward {
+            Some(reward) if reward <= 0.0 => count += 1,
+            _ => break,
+        }
+    }
+    count
 }
 
 fn validate_view(view: &AdaptiveViewV1) -> Result<(), AdaptiveError> {
@@ -1624,6 +2097,19 @@ fn hash_json<T: Serialize + ?Sized>(value: &T) -> Result<String, AdaptiveError> 
     Ok(hex::encode(Sha256::digest(&bytes)))
 }
 
+fn learner_state_digest(learner: &SharedLearnerV1) -> Result<String, AdaptiveError> {
+    let bytes = learner
+        .to_json()
+        .map_err(|e| AdaptiveError::new("invalid_state", e.to_string(), false))?;
+    // Checkpoint digests survive snapshot JSON round-trips. Normalize through
+    // serde_json::Value just like partition/snapshot checksums so float
+    // formatting differences after restore cannot invalidate a valid point.
+    let value: serde_json::Value =
+        serde_json::from_str(&bytes).map_err(|e| internal(&e.to_string()))?;
+    let canonical = serde_json::to_vec(&value).map_err(|e| internal(&e.to_string()))?;
+    Ok(hex::encode(Sha256::digest(canonical)))
+}
+
 fn partition_digest(p: &PartitionStateV1) -> Result<String, AdaptiveError> {
     let mut copy = p.clone();
     copy.durable_sha256.clear();
@@ -1647,6 +2133,10 @@ fn snapshot_checksum(s: &AdaptiveRuntimeSnapshotV1) -> Result<String, AdaptiveEr
         model_identity: &'a str,
         feature_schema_hash: &'a str,
         reward_spec: &'a str,
+        encoder_id: &'a str,
+        encoder_version: &'a str,
+        projection_hash: &'a str,
+        configuration_sha256: &'a str,
         partitions: &'a Vec<(AdaptiveScopeV1, PartitionStateV1)>,
     }
     let body = Body {
@@ -1654,6 +2144,10 @@ fn snapshot_checksum(s: &AdaptiveRuntimeSnapshotV1) -> Result<String, AdaptiveEr
         model_identity: &s.model_identity,
         feature_schema_hash: &s.feature_schema_hash,
         reward_spec: &s.reward_spec,
+        encoder_id: &s.encoder_id,
+        encoder_version: &s.encoder_version,
+        projection_hash: &s.projection_hash,
+        configuration_sha256: &s.configuration_sha256,
         partitions: &s.partitions,
     };
     let bytes = serde_json::to_vec(&body).map_err(|e| internal(&e.to_string()))?;
@@ -1679,6 +2173,10 @@ fn new_drift() -> Result<PageHinkley, AdaptiveError> {
     config.delta = 0.01;
     config.min_samples = 16;
     PageHinkley::new(config).map_err(|e| internal(&e.to_string()))
+}
+
+fn is_sha256_hex(value: &str) -> bool {
+    value.len() == 64 && value.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 fn internal(message: &str) -> AdaptiveError {
@@ -1887,6 +2385,7 @@ mod tests {
         };
         assert!(engine.handle(&scope, "fbad", bad, 100, no_persist).is_err());
         let before = engine.inspect(&scope).unwrap();
+        let before_snapshot = engine.export_snapshot().unwrap();
         let good = AdaptiveMethodV1::Feedback {
             decision_id: did,
             action_id: "a".into(),
@@ -1897,9 +2396,35 @@ mod tests {
         };
         assert!(
             engine
-                .handle(&scope, "f1", good, 100, |_| Err("injected ENOSPC".into()))
+                .handle(&scope, "f1", good.clone(), 100, |_| Err(
+                    "injected ENOSPC".into()
+                ),)
                 .is_err()
         );
-        assert_eq!(engine.inspect(&scope).unwrap(), before);
+        // A failed persist is an ambiguous commit outcome. The engine must
+        // stop serving its stale in-memory state until an explicit restore;
+        // it must not acknowledge inspect/feedback as if nothing happened.
+        assert_eq!(
+            engine.inspect(&scope).unwrap_err().code,
+            "commit_unknown_restart_required"
+        );
+        let restored = super::AdaptiveRuntimeEngineV1::new(
+            super::AdaptiveRuntimeConfigV1::new(
+                "test-model".into(),
+                routing_feature_schema_v4()
+                    .unwrap()
+                    .hash()
+                    .unwrap()
+                    .to_hex(),
+                "routing-utility-v4".into(),
+            ),
+            learner(),
+        )
+        .unwrap();
+        restored.restore_snapshot(before_snapshot).unwrap();
+        assert_eq!(restored.inspect(&scope).unwrap(), before);
+        restored
+            .handle(&scope, "f1-retry", good, 100, no_persist)
+            .unwrap();
     }
 }

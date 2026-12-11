@@ -105,6 +105,63 @@ enum Command {
         #[arg(long)]
         output: PathBuf,
     },
+    /// Explicitly mark the current learner as health-approved previous-good.
+    MarkGood {
+        #[arg(long)]
+        state: PathBuf,
+        #[arg(long)]
+        model: PathBuf,
+        #[arg(long = "model-trust-key")]
+        model_trust_keys: Vec<String>,
+        #[arg(long)]
+        configuration: PathBuf,
+        #[arg(long, default_value = "evaluator")]
+        client_name: String,
+        #[arg(long, default_value = "default")]
+        partition: String,
+        #[arg(long)]
+        confirm_test_admin: bool,
+    },
+    /// Activate a separately signed candidate learner state and fence the old
+    /// decision epoch. The candidate state SHA must match the model manifest.
+    Promote {
+        #[arg(long)]
+        state: PathBuf,
+        #[arg(long)]
+        model: PathBuf,
+        #[arg(long = "model-trust-key")]
+        model_trust_keys: Vec<String>,
+        #[arg(long)]
+        configuration: PathBuf,
+        #[arg(long, default_value = "evaluator")]
+        client_name: String,
+        #[arg(long, default_value = "default")]
+        partition: String,
+        /// Signed Preview model pack containing the candidate learner state.
+        /// It must target the same model identity, schema, reward and exact
+        /// configuration bytes as the active state for this test-only fence.
+        #[arg(long)]
+        candidate_model: PathBuf,
+        #[arg(long)]
+        confirm_test_admin: bool,
+    },
+    /// Restore the explicitly marked previous-good learner and fence epochs.
+    Rollback {
+        #[arg(long)]
+        state: PathBuf,
+        #[arg(long)]
+        model: PathBuf,
+        #[arg(long = "model-trust-key")]
+        model_trust_keys: Vec<String>,
+        #[arg(long)]
+        configuration: PathBuf,
+        #[arg(long, default_value = "evaluator")]
+        client_name: String,
+        #[arg(long, default_value = "default")]
+        partition: String,
+        #[arg(long)]
+        confirm_test_admin: bool,
+    },
     /// Test/administrative epoch fence for one existing scope. This resets
     /// pending/request reconciliation state but never resets the learner.
     AdvanceEpoch {
@@ -346,13 +403,149 @@ fn run(cli: Cli) -> Result<(), String> {
                 .advance_epoch_for_test(&scope, 0, |snapshot| write_snapshot(&state, snapshot))
                 .map_err(|e| e.to_string())?;
             drop(lock);
-            println!(
-                "{}",
-                serde_json::to_string(&evidence).map_err(|e| e.to_string())?
-            );
-            Ok(())
+            print_admin_evidence(evidence)
+        }
+        Command::MarkGood {
+            state,
+            model,
+            model_trust_keys,
+            configuration,
+            client_name,
+            partition,
+            confirm_test_admin,
+        } => {
+            require_admin_confirmation(confirm_test_admin, "mark-good")?;
+            let (engine, scope) = build_engine(
+                &model,
+                &model_trust_keys,
+                &configuration,
+                &client_name,
+                &partition,
+            )?;
+            let lock = rill_runtime::preview_fs::acquire_state_lock(&state, ".rill-adaptive.lock")?;
+            restore_existing(&engine, &state)?;
+            let evidence = engine
+                .mark_previous_good(&scope, now_ms(), |snapshot| {
+                    write_snapshot(&state, snapshot)
+                })
+                .map_err(|e| e.to_string())?;
+            drop(lock);
+            print_admin_evidence(evidence)
+        }
+        Command::Promote {
+            state,
+            model,
+            model_trust_keys,
+            configuration,
+            client_name,
+            partition,
+            candidate_model,
+            confirm_test_admin,
+        } => {
+            require_admin_confirmation(confirm_test_admin, "promote")?;
+            let (engine, scope) = build_engine(
+                &model,
+                &model_trust_keys,
+                &configuration,
+                &client_name,
+                &partition,
+            )?;
+            let (candidate, candidate_manifest) =
+                load_candidate_learner(&candidate_model, &model_trust_keys)?;
+            let active_identity =
+                format!("{}:{}", candidate_manifest.id, candidate_manifest.version)
+                    .replace(['@', '/'], ":");
+            if active_identity != engine.config().model_identity
+                || candidate_manifest.feature_schema_hash != engine.config().feature_schema_hash
+                || candidate_manifest.reward_spec != engine.config().reward_spec
+                || candidate_manifest.encoder_id != engine.config().encoder_id
+                || candidate_manifest.encoder_version != engine.config().encoder_version
+                || candidate_manifest.projection_hash != engine.config().projection_hash
+                || candidate_manifest.configuration_sha256 != engine.config().configuration_sha256
+            {
+                return Err(
+                    "candidate model identity/schema/reward/configuration does not match active state"
+                        .into(),
+                );
+            }
+            let lock = rill_runtime::preview_fs::acquire_state_lock(&state, ".rill-adaptive.lock")?;
+            restore_existing(&engine, &state)?;
+            let evidence = engine
+                .promote_candidate(&scope, candidate, |snapshot| {
+                    write_snapshot(&state, snapshot)
+                })
+                .map_err(|e| e.to_string())?;
+            drop(lock);
+            print_admin_evidence(evidence)
+        }
+        Command::Rollback {
+            state,
+            model,
+            model_trust_keys,
+            configuration,
+            client_name,
+            partition,
+            confirm_test_admin,
+        } => {
+            require_admin_confirmation(confirm_test_admin, "rollback")?;
+            let (engine, scope) = build_engine(
+                &model,
+                &model_trust_keys,
+                &configuration,
+                &client_name,
+                &partition,
+            )?;
+            let lock = rill_runtime::preview_fs::acquire_state_lock(&state, ".rill-adaptive.lock")?;
+            restore_existing(&engine, &state)?;
+            let evidence = engine
+                .rollback_previous_good(&scope, |snapshot| write_snapshot(&state, snapshot))
+                .map_err(|e| e.to_string())?;
+            drop(lock);
+            print_admin_evidence(evidence)
         }
     }
+}
+
+fn require_admin_confirmation(confirmed: bool, command: &str) -> Result<(), String> {
+    if confirmed {
+        Ok(())
+    } else {
+        Err(format!(
+            "{command} requires --confirm-test-admin; this offline fence is not a serve RPC"
+        ))
+    }
+}
+
+fn restore_existing(engine: &AdaptiveRuntimeEngineV1, state: &Path) -> Result<(), String> {
+    if !state.exists() {
+        return Err(
+            "state file does not exist; refusing to create an administrative checkpoint".into(),
+        );
+    }
+    let bytes = read_bounded(state)?;
+    engine.restore_json(&bytes).map_err(|e| e.to_string())
+}
+
+fn load_candidate_learner(
+    path: &Path,
+    trust_keys: &[String],
+) -> Result<(SharedLearnerV1, PreviewModelManifestV1), String> {
+    let trust = parse_trust(trust_keys, "model")?;
+    let loaded = load_preview_model_pack_v1(File::open(path).map_err(|e| e.to_string())?, &trust)
+        .map_err(|e| e.to_string())?;
+    let learner = SharedLearnerV1::from_json(
+        std::str::from_utf8(&loaded.state_json).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
+    Ok((learner, loaded.manifest))
+}
+
+fn print_admin_evidence(evidence: rill_runtime::EvidenceStateV1) -> Result<(), String> {
+    println!(
+        "{}",
+        serde_json::to_string(&evidence).map_err(|e| e.to_string())?
+    );
+    Ok(())
 }
 
 fn build_engine(
@@ -408,6 +601,10 @@ fn build_engine(
         model_identity: identity,
         feature_schema_hash: pack.manifest.feature_schema_hash.clone(),
         reward_spec: pack.manifest.reward_spec.clone(),
+        encoder_id: pack.manifest.encoder_id.clone(),
+        encoder_version: pack.manifest.encoder_version.clone(),
+        projection_hash: pack.manifest.projection_hash.clone(),
+        configuration_sha256: hex::encode(Sha256::digest(&configuration_bytes)),
         feature_count: file.feature_count,
         residual_heuristic: file.residual_heuristic,
         learning_enabled: file.learning_enabled,
@@ -673,6 +870,26 @@ impl Runtime {
                     _ => unreachable!(),
                 }
             }
+            "cancel" => {
+                let decision_id = required_string(request, "decision_id")?;
+                let action_id = required_string(request, "action_id")?;
+                let reply = self.engine.handle(
+                    scope,
+                    request_id,
+                    AdaptiveMethodV1::Cancel {
+                        decision_id,
+                        action_id,
+                    },
+                    now,
+                    persist,
+                )?;
+                match reply {
+                    AdaptiveReplyV1::Cancel(c) => Ok(
+                        json!({"status": c.status, "decision_id": c.decision_id, "action_id": c.action_id, "state": c.state}),
+                    ),
+                    _ => unreachable!(),
+                }
+            }
             "query" => {
                 let decision_id = request
                     .get("decision_id")
@@ -791,7 +1008,13 @@ fn read_bounded(path: &Path) -> Result<Vec<u8>, String> {
 }
 
 fn write_snapshot(path: &Path, snapshot: &AdaptiveRuntimeSnapshotV1) -> Result<(), String> {
-    let parent = path.parent().unwrap_or_else(|| Path::new("."));
+    // For a single-component relative path such as `state.json`, Rust returns
+    // an empty parent rather than `"."`. Both create_dir_all("") and opening
+    // the empty directory path fail even though the current directory exists.
+    let parent = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
     fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     rill_runtime::preview_fs::validate_state_destination(path)?;
     let bytes = serde_json::to_vec(snapshot).map_err(|e| e.to_string())?;

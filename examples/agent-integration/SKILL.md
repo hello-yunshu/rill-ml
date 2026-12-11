@@ -98,7 +98,11 @@ Do not use a new request ID and do not blindly retry.
    - expired/unknown/pruned/rejected: stop or use host fallback; no success
      claim.
 3. Decide: query by the original `correlation_id` (the decide request ID).
-   - `decide`: replay the identical view/time with that same request ID.
+   - retained `pending`/`committed` record: replay the identical view/time with
+     that same request ID; do not create a second decision. Expired/rejected
+     records are not new execution authorization.
+   - `deferred`: the original no-action decision committed; use host fallback,
+     not a replacement decision.
    - `unknown`: ambiguous between uncommitted and pruned; automatic retry is
      blocked by the current API. Stop or deterministic host fallback.
 4. External tool execution is not transactional with Runtime feedback. Use

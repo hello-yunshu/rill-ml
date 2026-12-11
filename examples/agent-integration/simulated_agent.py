@@ -541,10 +541,24 @@ class CaseRunner:
             unknown = True
             c.restart()
             query = c.query(correlation_id=rid)
-            if query["status"] != "decide":
+            if query["status"] == "unknown":
                 self.mark_blocked(
                     "uncommitted-or-pruned-decide-unknown",
                     "query(correlation_id) cannot distinguish absent/uncommitted from pruned; no new decision issued",
+                    correlation_status=query["status"], request_id=rid,
+                )
+                return
+            if query["status"] == "deferred":
+                decision = c.reconcile_decide(
+                    correlation_id=rid, view=view, now_ms=now_ms,
+                    probe_allowed=self.args.probe_allowed, request_id=rid,
+                )
+                self.check("crash-defer-recovered-without-new-decision", decision["decision_id"] is None)
+                return
+            if query["status"] not in {"pending", "committed"}:
+                self.mark_blocked(
+                    "decide-not-redeemable",
+                    "correlation recovered an expired/rejected record; no execution authorization reissued",
                     correlation_status=query["status"], request_id=rid,
                 )
                 return
@@ -827,12 +841,10 @@ class CaseRunner:
                     "unknown_commit": getattr(exc, "unknown", False),
                 })
             finally:
-                # Independent read after close captures final committed JSON.
+                # Independent read before close captures the final committed JSON.
                 for label, client in list(self.clients.items()):
                     try:
-                        if isinstance(client, dict):
-                            continue
-                        self.audit(label + "-final", read_scope_audit(client.state_path, client.client_name, client.partition))
+                        self.audit(label + "-final", client)
                     except Exception as exc:
                         self.audits[label + "-final-error"] = str(exc)
                 results.append(self.result())
@@ -895,8 +907,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "productApiLimits": [
             "per-request scope override requires explicit --allow-request-scope and is addressing, not authentication",
             "epoch advance is an offline --confirm-test-epoch-advance administrative command, not a host RPC",
-            "no reset/rollback/promotion/cancel RPC over serve",
-            "correlation-only query returns request kind, not full decision receipt; unknown cannot distinguish uncommitted from pruned",
+            "cancel is a host RPC; reset/rollback/promotion remain offline administrative operations",
+            "correlation-only query resolves retained decision/action and ledger status; unknown cannot distinguish uncommitted from pruned",
             "query does not lazily expire a pending record; expiry occurs in decide/feedback handling",
         ],
     }

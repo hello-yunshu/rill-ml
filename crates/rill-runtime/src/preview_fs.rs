@@ -173,6 +173,39 @@ mod tests {
         assert_eq!(fs::read(&target).unwrap(), b"do-not-follow");
     }
 
+    #[test]
+    fn appended_lock_suffix_avoids_json_bin_and_lock_collisions() {
+        let temp = tempfile::tempdir().unwrap();
+        for name in ["a.json", "a.bin"] {
+            let state = temp.path().join(name);
+            fs::write(&state, b"verified-state").unwrap();
+            let lock = acquire_state_lock(&state, ".rill-adaptive.lock").unwrap();
+            assert_eq!(
+                lock_path(&state),
+                temp.path().join(format!("{name}.rill-adaptive.lock"))
+            );
+            // A second owner fails before truncating the first owner's metadata.
+            let duplicate = StateFileLock::acquire(&lock_path(&state));
+            assert!(duplicate.is_err(), "concurrent lock must fail: {name}");
+            assert!(fs::read(&state).unwrap() == b"verified-state");
+            drop(lock);
+        }
+        assert_ne!(
+            lock_path(&temp.path().join("a.json")),
+            lock_path(&temp.path().join("a.bin"))
+        );
+
+        let state = temp.path().join("a.lock");
+        assert!(acquire_state_lock(&state, "").is_err());
+        assert!(StateFileLock::acquire(Path::new("/")).is_err());
+    }
+
+    fn lock_path(state: &Path) -> std::path::PathBuf {
+        let mut name = state.file_name().unwrap().to_os_string();
+        name.push(".rill-adaptive.lock");
+        state.with_file_name(name)
+    }
+
     #[cfg(unix)]
     #[test]
     fn hard_link_aliases_are_rejected() {

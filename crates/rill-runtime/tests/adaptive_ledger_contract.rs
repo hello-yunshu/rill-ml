@@ -28,6 +28,7 @@ fn config() -> AdaptiveRuntimeConfigV1 {
     // Feedback targets are therefore reward minus the selected vector's
     // heuristic, exactly as in the runtime.
     config.residual_heuristic = true;
+    config.configuration_sha256 = "ab".repeat(32);
     config
 }
 
@@ -1043,5 +1044,760 @@ fn same_scope_10000_decisions_and_feedback_remain_bounded_across_midpoint_restor
         max_observed_snapshot_bytes,
         writes.get(),
         evidence.state_revision,
+    );
+}
+
+fn failing_persist(
+    message: &'static str,
+) -> impl FnOnce(&AdaptiveRuntimeSnapshotV1) -> Result<(), String> {
+    move |_snapshot| Err(message.to_owned())
+}
+
+fn shared_store() -> std::sync::Arc<std::sync::Mutex<Vec<u8>>> {
+    std::sync::Arc::new(std::sync::Mutex::new(Vec::new()))
+}
+
+fn persist_to_store(
+    store: &std::sync::Arc<std::sync::Mutex<Vec<u8>>>,
+    fail_after_write: bool,
+) -> impl FnOnce(&AdaptiveRuntimeSnapshotV1) -> Result<(), String> + '_ {
+    let store = std::sync::Arc::clone(store);
+    move |snapshot| {
+        let bytes = serde_json::to_vec(snapshot).expect("serialize prospective snapshot");
+        *store.lock().expect("store lock") = bytes;
+        if fail_after_write {
+            Err("injected directory-fsync failure after rename".to_owned())
+        } else {
+            Ok(())
+        }
+    }
+}
+
+fn restore_engine(config: &AdaptiveRuntimeConfigV1, bytes: &[u8]) -> AdaptiveRuntimeEngineV1 {
+    let restored = engine(config);
+    restored.restore_json(bytes).expect("restore snapshot");
+    restored
+}
+
+fn commit_one_feedback(
+    engine: &AdaptiveRuntimeEngineV1,
+    scope: &AdaptiveScopeV1,
+    writes: &Cell<u64>,
+    decide_request: &str,
+    feedback_request: &str,
+    now: u64,
+) -> DecisionReceiptV1 {
+    let decision = decide(engine, scope, writes, decide_request, now, one_action("a"));
+    let did = decision_id(&decision);
+    let feedback = feedback_method(&did, "a", 0.5, now + 10, feedback_request);
+    try_feedback(engine, scope, writes, feedback_request, now + 20, feedback).expect("feedback");
+    decision
+}
+
+#[test]
+fn rollback_requires_explicit_good_and_preserves_it_during_learning() {
+    let config = config();
+    let (engine, scope, writes) = setup(config.clone());
+    let before = snapshot_value(&engine);
+    let error = engine
+        .rollback_previous_good(&scope, persist_ok(&writes))
+        .expect_err("rollback must fail without an explicitly approved checkpoint");
+    assert_eq!(error.code, "no_previous_good");
+    assert_unchanged(&engine, &before, "missing previous-good");
+
+    let first = commit_one_feedback(&engine, &scope, &writes, "d1", "f1", 0);
+    let first_did = decision_id(&first);
+    let good = engine
+        .mark_previous_good(&scope, 200, persist_ok(&writes))
+        .expect("mark good");
+    assert_eq!(good.learning_updates, 1);
+    assert_eq!(good.decision_epoch, 1);
+
+    commit_one_feedback(&engine, &scope, &writes, "d2", "f2", 300);
+    let after_learning = snapshot_value(&engine);
+    assert_eq!(
+        after_learning["partitions"][0][1]["learner"]["learning_updates"],
+        2
+    );
+    assert_eq!(
+        after_learning["partitions"][0][1]["previousGood"]["learningUpdates"], 1,
+        "ordinary feedback must not overwrite the health-approved checkpoint"
+    );
+
+    // Restart from the actual serialized snapshot before rolling back.
+    let restored = restore_engine(&config, &snapshot_bytes(&engine));
+    assert_eq!(
+        restored.inspect(&scope).expect("restored").learning_updates,
+        2
+    );
+    let rolled_back = restored
+        .rollback_previous_good(&scope, persist_ok(&writes))
+        .expect("rollback");
+    assert_eq!(rolled_back.learning_updates, 1);
+    assert_eq!(rolled_back.decision_epoch, 2);
+    assert!(rolled_back.state_revision > good.state_revision);
+
+    let after_rollback = snapshot_value(&restored);
+    assert_eq!(
+        after_rollback["partitions"][0][1]["learner"]["learning_updates"],
+        1
+    );
+    assert_eq!(
+        after_rollback["partitions"][0][1]["previousGood"]["learningUpdates"],
+        1
+    );
+    assert_eq!(
+        after_rollback["partitions"][0][1]["records"]
+            .as_object()
+            .expect("records")
+            .len(),
+        0
+    );
+    assert_eq!(
+        after_rollback["partitions"][0][1]["requests"]
+            .as_object()
+            .expect("requests")
+            .len(),
+        0
+    );
+
+    let stale = try_feedback(
+        &restored,
+        &scope,
+        &writes,
+        "late-old-feedback",
+        500,
+        feedback_method(&first_did, "a", -0.5, 400, "late-old-feedback"),
+    );
+    assert_eq!(error_code(stale), "stale_epoch_or_sequence");
+
+    // Sequence numbers restart at one, but the epoch prevents identity reuse.
+    let new_decision = decide(&restored, &scope, &writes, "d3", 600, one_action("a"));
+    let new_did = decision_id(&new_decision);
+    assert!(new_did.starts_with("d-2-1-"));
+    let new_feedback = try_feedback(
+        &restored,
+        &scope,
+        &writes,
+        "f3",
+        700,
+        feedback_method(&new_did, "a", 0.25, 650, "f3"),
+    )
+    .expect("new epoch feedback");
+    assert_eq!(new_feedback.state.learning_updates, 2);
+}
+
+#[test]
+fn promote_validated_candidate_fences_old_epoch_and_persists_across_restart() {
+    let config = config();
+    let (engine, scope, writes) = setup(config.clone());
+    let old = commit_one_feedback(&engine, &scope, &writes, "d-old", "f-old", 0);
+    let old_did = decision_id(&old);
+
+    let wrong_dimensions =
+        SharedLearnerV1::new(3, SharedLearnerConfigV1::default()).expect("3-feature learner");
+    let before = snapshot_value(&engine);
+    let mismatch = engine.promote_candidate(&scope, wrong_dimensions.clone(), persist_ok(&writes));
+    assert_eq!(error_code(mismatch), "feature_mismatch");
+    assert_unchanged(&engine, &before, "candidate feature mismatch");
+
+    let mut candidate =
+        SharedLearnerV1::new(24, SharedLearnerConfigV1::default()).expect("candidate learner");
+    for index in 0..3 {
+        candidate
+            .learn(&features(index), 0.4)
+            .expect("candidate training step");
+    }
+    let promoted = engine
+        .promote_candidate(&scope, candidate, persist_ok(&writes))
+        .expect("promote");
+    assert_eq!(promoted.learning_updates, 3);
+    assert_eq!(promoted.decision_epoch, 2);
+
+    let stale = try_feedback(
+        &engine,
+        &scope,
+        &writes,
+        "late-after-promote",
+        200,
+        feedback_method(&old_did, "a", 0.1, 100, "late-after-promote"),
+    );
+    assert_eq!(error_code(stale), "stale_epoch_or_sequence");
+
+    let restored = restore_engine(&config, &snapshot_bytes(&engine));
+    let evidence = restored.inspect(&scope).expect("restored promotion");
+    assert_eq!(evidence, promoted);
+    let decision = decide(&restored, &scope, &writes, "d-new", 300, one_action("a"));
+    assert!(decision_id(&decision).starts_with("d-2-1-"));
+
+    // Keep the wrong-dimension value used above visibly consumed in this test
+    // only through a second rejected promotion after a restart.
+    assert_eq!(
+        error_code(restored.promote_candidate(&scope, wrong_dimensions, persist_ok(&writes))),
+        "feature_mismatch"
+    );
+}
+
+#[test]
+fn correlation_query_returns_record_and_defer_replay_is_idempotent() {
+    let (engine, scope, writes) = setup(config());
+    let decision = decide(&engine, &scope, &writes, "decide-1", 0, one_action("a"));
+    let did = decision_id(&decision);
+    let method = feedback_method(&did, "a", 0.5, 100, "feedback-1");
+    try_feedback(&engine, &scope, &writes, "feedback-1", 120, method).expect("feedback");
+
+    let query = match engine.handle(
+        &scope,
+        "query-correlation",
+        AdaptiveMethodV1::Query {
+            decision_id: None,
+            request_id: Some("feedback-1".into()),
+        },
+        130,
+        |_| Ok(()),
+    ) {
+        Ok(AdaptiveReplyV1::Query(receipt)) => receipt,
+        other => panic!("unexpected query: {other:?}"),
+    };
+    assert_eq!(query.status, "committed");
+    assert_eq!(query.decision_id.as_deref(), Some(did.as_str()));
+    assert_eq!(query.action_id.as_deref(), Some("a"));
+
+    let before = snapshot_value(&engine);
+    let deferred = decide(
+        &engine,
+        &scope,
+        &writes,
+        "defer-1",
+        200,
+        view("none", vec![candidate("blocked", 0, false)]),
+    );
+    assert!(deferred.decision_id.is_none());
+    let after_defer = snapshot_value(&engine);
+    let writes_before_replay = writes.get();
+    let replay = decide(
+        &engine,
+        &scope,
+        &writes,
+        "defer-1",
+        210,
+        view("none", vec![candidate("blocked", 0, false)]),
+    );
+    assert_eq!(replay.decision_id, None);
+    assert_eq!(replay.decision_mode, "defer");
+    assert_eq!(replay.state, deferred.state);
+    assert_eq!(writes.get(), writes_before_replay);
+    assert_eq!(snapshot_value(&engine), after_defer);
+    assert_ne!(before, after_defer);
+
+    let defer_query = match engine.handle(
+        &scope,
+        "query-defer",
+        AdaptiveMethodV1::Query {
+            decision_id: None,
+            request_id: Some("defer-1".into()),
+        },
+        220,
+        |_| Ok(()),
+    ) {
+        Ok(AdaptiveReplyV1::Query(receipt)) => receipt,
+        other => panic!("unexpected defer query: {other:?}"),
+    };
+    assert_eq!(defer_query.status, "deferred");
+    assert_eq!(defer_query.decision_id, None);
+
+    // A defer and the next selected decision share sequence 1 because a defer
+    // consumes no identity. Correlation must not resolve to the later record.
+    let next = decide(&engine, &scope, &writes, "decide-2", 230, one_action("a"));
+    assert!(decision_id(&next).starts_with("d-1-2-"));
+    let defer_query = match engine.handle(
+        &scope,
+        "query-defer-after-next",
+        AdaptiveMethodV1::Query {
+            decision_id: None,
+            request_id: Some("defer-1".into()),
+        },
+        240,
+        |_| Ok(()),
+    ) {
+        Ok(AdaptiveReplyV1::Query(receipt)) => receipt,
+        other => panic!("unexpected defer query: {other:?}"),
+    };
+    assert_eq!(defer_query.status, "deferred");
+    assert_eq!(defer_query.action_id, None);
+    assert_eq!(defer_query.decision_id, None);
+}
+
+#[test]
+fn recovery_uses_heuristic_without_resetting_learner_and_advances_by_decision_steps() {
+    let mut config = config();
+    config.residual_heuristic = true;
+    let (engine, scope, writes) = setup(config);
+
+    // Drive the partition into recovery through the real feedback path, then
+    // inspect the persisted state to obtain a deterministic endpoint.
+    for i in 0..24u64 {
+        let decision = decide(
+            &engine,
+            &scope,
+            &writes,
+            &format!("drift-d{i}"),
+            i * 30,
+            one_action("a"),
+        );
+        let Some(did) = decision.decision_id.clone() else {
+            continue;
+        };
+        let action = decision.action_id.clone().expect("selected action");
+        try_feedback(
+            &engine,
+            &scope,
+            &writes,
+            &format!("drift-f{i}"),
+            i * 30 + 10,
+            feedback_method(
+                &did,
+                &action,
+                if i < 16 { 0.9 } else { -1.5 },
+                i * 30 + 10,
+                &format!("drift-f{i}"),
+            ),
+        )
+        .expect("drift feedback");
+    }
+    let snapshot = snapshot_value(&engine);
+    let p = &snapshot["partitions"][0][1];
+    let until = p["recoveryUntilDecision"].as_u64().unwrap_or(0);
+    assert!(
+        until > 0,
+        "negative surprise sequence should trigger recovery"
+    );
+    let updates = engine.inspect(&scope).expect("evidence").learning_updates;
+
+    // Defer decisions consume decision steps but no sequence numbers. Recovery
+    // must therefore end after 64 decision calls, not remain pinned by next_sequence.
+    let mut now = 2_000;
+    let mut first_new_sequence = None;
+    for i in 0..70u64 {
+        let receipt = decide(
+            &engine,
+            &scope,
+            &writes,
+            &format!("recovery-defer-{i}"),
+            now,
+            view("none", vec![candidate("blocked", 0, false)]),
+        );
+        now += 10;
+        assert!(receipt.decision_id.is_none());
+        let diagnostics =
+            match engine.handle(&scope, "diag", AdaptiveMethodV1::Diagnostics, now, |_| {
+                Ok(())
+            }) {
+                Ok(AdaptiveReplyV1::Diagnostics(v)) => v,
+                _ => unreachable!(),
+            };
+        if i == 64 {
+            first_new_sequence = Some(diagnostics["recoveryUntilDecision"].clone());
+        }
+    }
+    assert!(first_new_sequence.is_some());
+    let after = snapshot_value(&engine);
+    assert_eq!(
+        after["partitions"][0][1]["learner"]["learning_updates"],
+        updates
+    );
+}
+
+#[test]
+fn recovery_requires_four_negative_outcomes_then_a_clear_positive() {
+    let mut config = config();
+    // Keep scores fixed so this tests the bounded recovery state machine, not
+    // whether a particular learned vector happens to defer.
+    config.learning_enabled = false;
+    let (engine, scope, writes) = setup(config);
+
+    fn step(
+        engine: &AdaptiveRuntimeEngineV1,
+        scope: &AdaptiveScopeV1,
+        writes: &Cell<u64>,
+        index: u64,
+        reward: f64,
+    ) {
+        let decision = decide(
+            engine,
+            scope,
+            writes,
+            &format!("streak-d{index}"),
+            index * 30,
+            one_action("a"),
+        );
+        let did = decision_id(&decision);
+        try_feedback(
+            engine,
+            scope,
+            writes,
+            &format!("streak-f{index}"),
+            index * 30 + 10,
+            feedback_method(
+                &did,
+                "a",
+                reward,
+                index * 30 + 10,
+                &format!("streak-f{index}"),
+            ),
+        )
+        .expect("feedback");
+    }
+    fn until(engine: &AdaptiveRuntimeEngineV1) -> u64 {
+        let snapshot = snapshot_value(engine);
+        snapshot["partitions"][0][1]["recoveryUntilDecision"]
+            .as_u64()
+            .unwrap()
+    }
+
+    for i in 0..4 {
+        step(&engine, &scope, &writes, i, -0.5);
+        assert_eq!(
+            until(&engine),
+            0,
+            "negative outcomes alone are not recovery"
+        );
+    }
+    step(&engine, &scope, &writes, 4, 0.0);
+    assert_eq!(until(&engine), 0, "a zero outcome is not a positive signal");
+    step(&engine, &scope, &writes, 5, 0.5);
+    assert!(
+        until(&engine) > 0,
+        "clear positive after four negatives opens recovery"
+    );
+
+    // A later positive without four immediately preceding negatives must not
+    // extend the window indefinitely.
+    let opened = until(&engine);
+    step(&engine, &scope, &writes, 6, 0.5);
+    assert_eq!(until(&engine), opened);
+}
+
+#[test]
+fn expired_decide_replay_does_not_reauthorize_execution() {
+    let (engine, scope, writes) = setup(config());
+    let view = one_action("a");
+    let decision = decide(&engine, &scope, &writes, "decide-expiring", 0, view.clone());
+    let did = decision_id(&decision);
+
+    // The replay itself runs lazy expiry before creating any new work only on
+    // a fresh request. First advance logical time with a different request.
+    decide(
+        &engine,
+        &scope,
+        &writes,
+        "advance-time",
+        6_000,
+        one_action("b"),
+    );
+    let before = snapshot_value(&engine);
+    let replay = try_decide(&engine, &scope, &writes, "decide-expiring", 6_100, view);
+    assert_eq!(error_code(replay), "expired_decision");
+    assert_unchanged(&engine, &before, "expired decide replay");
+    assert_eq!(query(&engine, &scope, &did).status, "expired");
+}
+
+#[test]
+fn partition_capacity_reclaim_does_not_move_another_partition_floor() {
+    let mut config = config();
+    config.max_records = 8;
+    config.max_pending = 8;
+    let (engine, scope_x, writes) = setup(config.clone());
+    let scope_y = AdaptiveScopeV1::new("host-y", "partition-y").expect("scope Y");
+    engine
+        .initialize_scope(&scope_y, persist_ok(&writes))
+        .unwrap();
+
+    // Keep Y's first decision pending while X completes and reclaims many
+    // records. Capacity and retained_floor are partition-local.
+    let y_first = decide(&engine, &scope_y, &writes, "y-pending", 0, one_action("a"));
+    let y_id = decision_id(&y_first);
+    for i in 0..16u64 {
+        let id = format!("x-{i}");
+        let decision = decide(
+            &engine,
+            &scope_x,
+            &writes,
+            &format!("{id}-d"),
+            i * 30,
+            one_action("a"),
+        );
+        let did = decision_id(&decision);
+        try_feedback(
+            &engine,
+            &scope_x,
+            &writes,
+            &format!("{id}-f"),
+            i * 30 + 5,
+            feedback_method(&did, "a", 0.2, i * 30 + 5, &format!("{id}-f")),
+        )
+        .expect("X feedback");
+    }
+    let snapshot = snapshot_value(&engine);
+    let partitions = snapshot["partitions"].as_array().unwrap();
+    let x = partitions
+        .iter()
+        .find(|entry| entry[0]["partitionKey"] == "partition-a")
+        .unwrap();
+    let y = partitions
+        .iter()
+        .find(|entry| entry[0]["partitionKey"] == "partition-y")
+        .unwrap();
+    assert!(x[1]["retainedFloor"].as_u64().unwrap() > 1);
+    assert_eq!(y[1]["retainedFloor"], 1);
+    assert_eq!(y[1]["learner"]["learning_updates"], 0);
+    assert_eq!(query(&engine, &scope_y, &y_id).status, "pending");
+
+    let committed = try_feedback(
+        &engine,
+        &scope_y,
+        &writes,
+        "y-feedback",
+        500,
+        feedback_method(&y_id, "a", 0.4, 500, "y-feedback"),
+    )
+    .expect("Y's older pending decision remains redeemable");
+    assert_eq!(committed.state.learning_updates, 1);
+}
+
+#[test]
+fn cancel_is_durable_idempotent_and_blocks_late_learning() {
+    let (engine, scope, writes) = setup(config());
+    let decision = decide(&engine, &scope, &writes, "cancel-d1", 0, one_action("a"));
+    let did = decision_id(&decision);
+
+    let cancelled = match engine.handle(
+        &scope,
+        "cancel-1",
+        AdaptiveMethodV1::Cancel {
+            decision_id: did.clone(),
+            action_id: "a".into(),
+        },
+        10,
+        persist_ok(&writes),
+    ) {
+        Ok(AdaptiveReplyV1::Cancel(receipt)) => receipt,
+        other => panic!("unexpected cancel reply: {other:?}"),
+    };
+    assert_eq!(cancelled.status, "cancelled");
+    assert_eq!(cancelled.state.learning_updates, 0);
+
+    // A repeated cancellation is idempotent and does not add a revision.
+    let before = snapshot_value(&engine);
+    let replay = match engine.handle(
+        &scope,
+        "cancel-1",
+        AdaptiveMethodV1::Cancel {
+            decision_id: did.clone(),
+            action_id: "a".into(),
+        },
+        20,
+        persist_ok(&writes),
+    ) {
+        Ok(AdaptiveReplyV1::Cancel(receipt)) => receipt,
+        other => panic!("unexpected cancel replay: {other:?}"),
+    };
+    assert_eq!(replay.status, "already_cancelled");
+    assert_unchanged(&engine, &before, "cancel replay");
+
+    let late = try_feedback(
+        &engine,
+        &scope,
+        &writes,
+        "cancel-late-feedback",
+        30,
+        feedback_method(&did, "a", 0.9, 30, "cancel-late-feedback"),
+    );
+    assert_eq!(error_code(late), "decision_cancelled");
+    assert_eq!(engine.inspect(&scope).unwrap().learning_updates, 0);
+    assert_eq!(query(&engine, &scope, &did).status, "cancelled");
+
+    // Cancellation survives restart and still cannot be redeemed as execution.
+    let bytes = snapshot_bytes(&engine);
+    let restored = restore_engine(&config(), &bytes);
+    assert_eq!(query(&restored, &scope, &did).status, "cancelled");
+    let replay_decide = try_decide(&restored, &scope, &writes, "cancel-d1", 40, one_action("a"));
+    assert_eq!(error_code(replay_decide), "decision_cancelled");
+
+    // Wrong action cannot cancel another action's authorization.
+    let second = decide(&engine, &scope, &writes, "cancel-d2", 50, one_action("b"));
+    let second_id = decision_id(&second);
+    let wrong = engine.handle(
+        &scope,
+        "cancel-wrong",
+        AdaptiveMethodV1::Cancel {
+            decision_id: second_id.clone(),
+            action_id: "a".into(),
+        },
+        60,
+        persist_ok(&writes),
+    );
+    assert_eq!(error_code(wrong), "decision_mismatch");
+    assert_eq!(query(&engine, &scope, &second_id).status, "pending");
+}
+
+#[test]
+fn restore_rejects_encoder_projection_and_configuration_substitution() {
+    let original = config();
+    let (engine, scope, _writes) = setup(original.clone());
+    decide(&engine, &scope, &Cell::new(0), "d1", 0, one_action("a"));
+    let bytes = snapshot_bytes(&engine);
+
+    let mut wrong_encoder = original.clone();
+    wrong_encoder.encoder_id = "external-embedding".into();
+    let error = restore_engine_result(&wrong_encoder, &bytes);
+    assert_eq!(error.code, "state_identity_mismatch");
+
+    let mut wrong_version = original.clone();
+    wrong_version.encoder_version = "2".into();
+    assert_eq!(
+        restore_engine_result(&wrong_version, &bytes).code,
+        "state_identity_mismatch"
+    );
+
+    let mut wrong_projection = original.clone();
+    wrong_projection.projection_hash = "cd".repeat(32);
+    assert_eq!(
+        restore_engine_result(&wrong_projection, &bytes).code,
+        "state_identity_mismatch"
+    );
+
+    let mut wrong_configuration = original;
+    wrong_configuration.configuration_sha256 = "ef".repeat(32);
+    assert_eq!(
+        restore_engine_result(&wrong_configuration, &bytes).code,
+        "state_identity_mismatch"
+    );
+}
+
+fn restore_engine_result(config: &AdaptiveRuntimeConfigV1, bytes: &[u8]) -> AdaptiveError {
+    engine(config)
+        .restore_json(bytes)
+        .expect_err("incompatible state must be rejected")
+}
+
+#[test]
+fn failed_decide_persist_is_unknown_and_restart_reconciles_without_phantom_decision() {
+    let config = config();
+    let (engine, scope, _writes) = setup(config.clone());
+    let before = snapshot_value(&engine);
+    let result = engine.handle(
+        &scope,
+        "decide-fails",
+        AdaptiveMethodV1::Decide {
+            view: one_action("a"),
+            probe_allowed: false,
+        },
+        100,
+        failing_persist("injected disk-full before rename"),
+    );
+    assert_eq!(error_code(result), "durable_commit_failed");
+    assert_eq!(
+        snapshot_value(&engine),
+        before,
+        "memory is not published before persist"
+    );
+    assert_eq!(
+        error_code(engine.inspect(&scope)),
+        "commit_unknown_restart_required"
+    );
+
+    let restored = restore_engine(&config, &serde_json::to_vec(&before).unwrap());
+    assert_eq!(
+        restored.inspect(&scope).expect("restored").state_revision,
+        0
+    );
+    let query = match restored.handle(
+        &scope,
+        "query-failed-decide",
+        AdaptiveMethodV1::Query {
+            decision_id: None,
+            request_id: Some("decide-fails".into()),
+        },
+        100,
+        |_| Ok(()),
+    ) {
+        Ok(AdaptiveReplyV1::Query(receipt)) => receipt,
+        other => panic!("unexpected query result: {other:?}"),
+    };
+    assert_eq!(query.status, "unknown");
+
+    // The failed pre-commit request was not durable, so its stable request ID
+    // may be attempted again after restart and creates exactly one decision.
+    let writes = Cell::new(0);
+    let decision = decide(
+        &restored,
+        &scope,
+        &writes,
+        "decide-fails",
+        100,
+        one_action("a"),
+    );
+    assert!(decision.decision_id.is_some());
+    assert_eq!(decision.state.state_revision, 1);
+}
+
+#[test]
+fn after_persist_feedback_error_recovers_committed_update_and_retry_is_idempotent() {
+    let config = config();
+    let (engine, scope, writes) = setup(config.clone());
+    let decision = decide(&engine, &scope, &writes, "d1", 0, one_action("a"));
+    let did = decision_id(&decision);
+    let method = feedback_method(&did, "a", 0.5, 100, "f1");
+    let store = shared_store();
+    *store.lock().expect("store lock") = snapshot_bytes(&engine);
+
+    let result = engine.handle(
+        &scope,
+        "f1",
+        method.clone(),
+        120,
+        persist_to_store(&store, true),
+    );
+    assert_eq!(error_code(result), "durable_commit_failed");
+    assert_eq!(
+        engine
+            .inspect(&scope)
+            .expect_err("must require restart")
+            .code,
+        "commit_unknown_restart_required"
+    );
+
+    // The failed closure nevertheless made the prospective bytes durable.
+    let restored = restore_engine(&config, &store.lock().expect("store lock").clone());
+    let evidence = restored.inspect(&scope).expect("recovered evidence");
+    assert_eq!(evidence.learning_updates, 1);
+    assert_eq!(evidence.state_revision, 2);
+    let writes_after_restore = Cell::new(0);
+    let duplicate = try_feedback(&restored, &scope, &writes_after_restore, "f1", 130, method)
+        .expect("same committed logical event replays idempotently");
+    assert_eq!(duplicate.status, "learned");
+    assert_eq!(duplicate.state, evidence);
+    assert_eq!(writes_after_restore.get(), 0);
+}
+
+#[test]
+fn failed_admin_commit_does_not_publish_checkpoint_or_allow_continued_stale_service() {
+    let config = config();
+    let (engine, scope, _writes) = setup(config.clone());
+    let before = snapshot_value(&engine);
+    let result =
+        engine.mark_previous_good(&scope, 100, failing_persist("injected admin write failure"));
+    assert_eq!(error_code(result), "durable_commit_failed");
+    assert_eq!(snapshot_value(&engine), before);
+    assert_eq!(
+        error_code(engine.rollback_previous_good(&scope, |_| Ok(()))),
+        "commit_unknown_restart_required"
+    );
+
+    let restored = restore_engine(&config, &serde_json::to_vec(&before).unwrap());
+    assert_eq!(
+        error_code(restored.rollback_previous_good(&scope, |_| Ok(()))),
+        "no_previous_good"
     );
 }

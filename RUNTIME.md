@@ -90,6 +90,42 @@ decision ledger 上限均是 hard limit，达到上限时 fail-closed，不通�
 记录来制造“成功”。Preview v3 仍须通过 candidate/public-asset conformance
 后才可提升为稳定产品路径。
 
+### Adaptive Preview 学习账本（1.9 候选）
+
+`rill-adaptive serve` 是另一项独立的 opt-in Preview 入口，不复用 Stable
+`serve`，也不改变上述 v3 类型。它要求显式签名模型、匹配的配置字节和 trust
+key；状态恢复同时校验 model/feature/reward/encoder/projection/configuration
+身份与快照摘要。每次 decide/feedback 在 ACK 前完成原子写入、文件同步、rename
+和目录同步。若持久化结果不明确，引擎停止以旧内存状态继续服务，必须重启并从
+已校验状态恢复。`query` 可按 decision 或稳定 request correlation 返回保留的
+账本状态、decision/action；窗口外仍为 `unknown`，不能据此安全自动新建决策。
+宿主决定不执行已授权动作时，应调用 `cancel` 并绑定 decision/action；取消在
+ACK 前持久化为终态，重复请求幂等，迟到 feedback/decide 重放返回
+`decision_cancelled`，不产生 reward 或学习更新。已 committed 的决策不能取消。
+
+选择器先应用宿主 allowlist，再比较共享学习器分数。持续负反馈后出现一次
+`reward > 0.10` 的明确正观察，会开启最多 32 个 decision step 的有界恢复窗口；
+Page-Hinkley residual 漂移另开启 64 步窗口。窗口内使用固定 v4 启发式作为恢复
+先验，不重置学习器、不删除账本，也不把窗口伪装成概率或安全保证。defer 同样
+消耗 decision step，因此全 defer 不会让恢复窗口无限延长。
+
+管理操作是离线命令而非宿主 RPC，执行前必须停止该状态文件的 serving 进程：
+
+```sh
+rill-adaptive mark-good --state STATE --model MODEL.previewpack \
+  --model-trust-key ID=HEX --configuration configuration.json \
+  --client-name NAME --partition PARTITION --confirm-test-admin
+rill-adaptive promote --state STATE --model ACTIVE.previewpack \
+  --candidate-model CANDIDATE.previewpack ... --confirm-test-admin
+rill-adaptive rollback --state STATE --model ACTIVE.previewpack \
+  --configuration configuration.json ... --confirm-test-admin
+```
+
+`promote` 只接受同一 model identity/schema/reward/encoder/projection/配置的已
+签名候选；`rollback` 只恢复显式 `mark-good` 批准的检查点，不猜测“最新一步即
+正常”。promote/rollback/epoch fence 递增 decision epoch、清空未决与请求索引，
+阻止旧 epoch 反馈重放。这些命令使用测试管理保护，不是生产发布或密钥流程。
+
 ## 安全与回退
 
 - `.rillpack` 和 `.rillhandler` 只允许固定文件集合，拒绝路径穿越、重复文件、额外载荷、缺失校验和和未知发布密钥。
@@ -202,7 +238,7 @@ RillML 与 Rill Runtime 的可复现构建依赖以下固定来源的工具链�
 | MSRV 校验 | `dtolnay/rust-toolchain` Action | core-only `1.94.0`；默认 WASM Runtime `1.96.0` | 见 [pipeline.yml](.github/workflows/pipeline.yml) 的 `msrv` job |
 | Rust 缓存 | `Swatinem/rust-cache@v2` | major 固定 | 仅影响构建速度，不影响产物 |
 
-完整 Runtime 默认保留 WASM，安全补丁候选采用 Wasmtime 49.0.3。
+完整 Runtime 默认保留 WASM，安全补丁候选采用 Wasmtime 48.0.11。
 core-only 的 Rust 1.94 边界不变，默认 WASM 构建要求 Rust 1.96。
 下游 OpenWrt 包在采用候选源码前必须同步构建工具链并重新资格化，
 不能以关闭 WASM 或复用旧资格证明替代。未启用 `component-model-async`；

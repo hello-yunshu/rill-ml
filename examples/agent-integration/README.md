@@ -22,6 +22,9 @@ test model packs and **public** verification keys. `client_name` and
 - `simulated_agent.py`: AG-A–F host scenarios and JSON report.
 - `test_agent_integration.py`: offline wire/CLI tests plus opt-in real-process
   cold smoke.
+- `host_embedding_projection.py`: optional synthetic 32-dimensional host
+  embedding/context to canonical 24-feature projection adapter. It is **not**
+  a neural encoder or external embedding-service integration.
 - `SKILL.md`: instructions for a development agent using this example.
 
 ## 1. Build and inspect the actual CLI
@@ -47,10 +50,10 @@ rill-adaptive serve --state <STATE> --model <MODEL> \
   [--logical-clock] [--logical-epoch-ms <LOGICAL_EPOCH_MS>]
 ```
 
-`handshake`, `health`, `initialize`, `predict`, `decide`, `feedback`, `query`,
-`inspect` and `diagnostics` are the exposed methods. There is no `capabilities`,
-`reset`, `cancel`, rollback or promotion RPC. `restart` is implemented by this
-client as stop/start, not by Rust.
+`handshake`, `health`, `initialize`, `predict`, `decide`, `feedback`, `cancel`,
+`query`, `inspect` and `diagnostics` are the exposed methods. There is no
+`capabilities`, `reset`, rollback or promotion RPC. `restart` is implemented by
+this client as stop/start, not by Rust.
 
 Per-request `scope` is disabled unless the process is launched with
 `--allow-request-scope`. It is trusted-host addressing for a shared private
@@ -130,6 +133,10 @@ Other subcommands:
 python3 examples/agent-integration/rillml_client.py ... predict --view view.json
 python3 examples/agent-integration/rillml_client.py ... decide \
   --view view.json --now-ms 0 --probe-allowed --request-id decide-0001
+# Host decided not to execute the selected action: cancel instead of leaving
+# a pending reservation until TTL. Cancellation is durable and cannot learn.
+python3 examples/agent-integration/rillml_client.py ... cancel \
+  --decision-id d-1-1 --action-id fast --now-ms 10 --request-id cancel-0001
 python3 examples/agent-integration/rillml_client.py ... query \
   --decision-id d-1-1
 python3 examples/agent-integration/rillml_client.py ... query \
@@ -211,6 +218,28 @@ For another reward spec, the host must use its own versioned, pre-registered
 mapping and feature/reward identity. Do not reuse routing weights for real
 tool performance or reasoning quality.
 
+### Host-provided embedding projection
+
+If the host already has a 32-dimensional synthetic/context vector,
+`host_embedding_projection.py` shows the adapter boundary: raw vectors stay in
+the host, the projected canonical 24-dimensional view is sent to the Runtime,
+and the signed model manifest binds `encoderId`, `encoderVersion` and
+`projectionHash`. Change the projection only as an explicit model/state
+migration; reusing a state file with a different projection fails closed with
+`state_identity_mismatch`.
+
+```bash
+python3 examples/agent-integration/host_embedding_projection.py \
+  --binary "$RILL_ADAPTIVE_BIN" --model "$RILL_AGENT_MODEL" \
+  --configuration "$RILL_AGENT_CONFIG" \
+  --model-trust-key "$RILL_AGENT_MODEL_TRUST_KEY" \
+  --state /absolute/path/to/new/projection-state.json \
+  --output /absolute/path/to/projection-report.json
+```
+
+The default raw values are synthetic. The example does not download or invoke
+an embedding model and makes no claim about semantic retrieval quality.
+
 ## Actual wire mapping
 
 Requests are newline-delimited UTF-8 JSON objects with `request_id` and
@@ -277,7 +306,10 @@ Ordinary learning does not advance the epoch. The offline
 clears retained decision/request reconciliation state and advances the epoch,
 but deliberately preserves the learner and optimizer. A late feedback for the
 old `d-<old-epoch>-<sequence>` is rejected with `stale_epoch_or_sequence`.
-Reset/promotion/rollback and cancellation are still not exposed.
+Reset/promotion/rollback are not exposed as host RPCs. Cancellation is available
+through `cancel` for an unexpired pending decision whose action matches; it is
+durable and idempotent by request ID, prevents late feedback from learning, and
+cannot cancel a committed, expired or already-cancelled decision.
 
 ## Unknown outcomes and idempotency
 
@@ -298,9 +330,13 @@ Recovery runbook:
    - `expired`, `unknown`, `rejected*`, pruned or other status: stop and use the
      host's incident/fallback path; do not invent success.
 3. For decide, `query(correlation_id=original_decide_request_id)`:
-   - `decide` proves the request index survives. Replay the identical view and
-     `now_ms` with the same request ID. Rust returns the retained receipt
-     without a new revision or second decision.
+   - `pending`, `committed`, `expired` or `rejected_invalid_time` with a retained
+     decision/action proves the indexed record survives. Replay the identical
+     view and `now_ms` with the same request ID. Rust returns the retained
+     receipt without a second decision; an expired/rejected record must not be
+     treated as a valid new execution authorization.
+   - `deferred` proves the original no-action decision committed. Do not create
+     a replacement decision; apply the host's defer/fallback path.
    - `unknown` is ambiguous: it can mean uncommitted, never processed, or
      pruned. **Do not send a new request ID and do not automatically create a
      replacement decision.** Use deterministic fallback or stop. This is a
@@ -430,11 +466,15 @@ this client does not claim those hashes prove a release or blind evaluation.
    capability-negotiation protocol.
 2. Per-request scope is opt-in trusted-host addressing and is not authenticated;
    there is no per-scope ACL. Use OS/process isolation for untrusted tenants.
-3. Epoch advance is an offline test/administrative fence, not a host RPC;
-   reset, rollback, promotion and cancel remain unimplemented.
-4. Correlation-only query returns the request index kind (`decide`,
-   `feedback`), not the indexed decision/action receipt. Decision-ID query
-   exposes record status but not full outcome/request hash.
+3. Epoch advance, explicit `mark-good`, signed-candidate `promote` and
+   `rollback` are offline test-administration CLI commands guarded by
+   `--confirm-test-admin` (epoch advance has its own explicit guard); they are
+   not host RPCs. Reset remains unimplemented; cancel is a host RPC, not an
+   administrative command. Administration requires exclusive state ownership:
+   stop serving before invoking it.
+4. Correlation-only query resolves the retained decision/action and ledger
+   status when available; it does not return the full outcome or request hash.
+   Unknown still cannot distinguish uncommitted from pruned.
 5. Unknown correlation `unknown` cannot distinguish uncommitted/never seen
    from pruned after the retention window; safe automatic decide retry is
    therefore impossible in that branch.

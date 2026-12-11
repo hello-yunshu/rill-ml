@@ -28,7 +28,9 @@ with the Rust-specific convention that 0.x releases may break the public API.
 - Opt-in Preview `rill-adaptive` stdio runtime with bounded durable decision
   ledger, TTL/expiry, idempotent request reconciliation, per-scope epochs,
   capacity/byte reservations, restart recovery, scope-specific
-  handshake/health, and test-only epoch fencing.
+  handshake/health, ambiguous-commit fail-closed recovery, correlation query
+  with retained decision/action status, explicit health-approved checkpoints,
+  signed-candidate promotion, rollback, and test-only epoch fencing.
 - Shared Rust action-conditioned reward learner with validated 24-feature v4
   routing identity, residual-heuristic configuration, weighted online updates,
   optimizer-state serialization and a real signed ABI2 WASM execution adapter.
@@ -38,6 +40,9 @@ with the Rust-specific convention that 0.x releases may break the public API.
 - Preview filesystem guards that reject symlink/hard-link state aliases and
   acquire locks before truncating lock metadata. Stable `serve` v1/v2 and WIT
   v1 remain unchanged.
+- Bounded post-negative-streak and residual-drift recovery windows that use
+  the fixed v4 heuristic without resetting the learner; recovery advances by
+  decision steps, including defer-only steps.
 
 ### Compatibility and limitations
 
@@ -52,9 +57,12 @@ with the Rust-specific convention that 0.x releases may break the public API.
 
 ### Security
 
-- Upgrade the default WASM engine to Wasmtime 49.0.6 without disabling
-  signed handlers, resource limits, or the Component Model. Audit the resolved
-  target feature union and reject unreviewed component-model async support.
+- Upgrade the default WASM engine to Wasmtime 48.0.11, the supported security
+  patch line compatible with the existing Rust 1.96 full-runtime MSRV, without
+  disabling signed handlers, resource limits, or the Component Model. Audit the
+  resolved target feature union and reject unreviewed component-model async
+  support. Also update `serde_json` 1.0.157, `curve25519-dalek` 5.1.0,
+  `serde` 1.0.230 and `pin-project-lite` 0.2.19 for current advisories/yanks.
 - Upgrade `zip` to 9.0.5 and `rustix` to 1.1.6 so the shipped Runtime graph
   stays free of the November 2026 RustSec advisories; no advisory ignore is
   added to the audit gate.

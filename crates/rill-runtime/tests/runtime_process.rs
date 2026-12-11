@@ -202,6 +202,43 @@ fn preview_v3_cold_process_restores_two_clients_and_two_partitions_each() {
 }
 
 #[test]
+fn preview_v3_relative_single_component_state_path_commits() {
+    let temporary = tempfile::tempdir().unwrap();
+    let mut child = runtime_command()
+        .args(["preview-serve", "--state", "relative-state.json"])
+        .current_dir(temporary.path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    {
+        let stdin = child.stdin.as_mut().unwrap();
+        let request = preview_envelope(
+            "relative-decision",
+            Some("org.rill.preview.decide"),
+            0,
+            RuntimeRequestV3::Decide {
+                context: serde_json::json!({"actions": [{"id":"route-a","features":[1.0]}]}),
+                deterministic_seed: Some(7),
+            },
+        );
+        serde_json::to_writer(&mut *stdin, &request).unwrap();
+        stdin.write_all(b"\n").unwrap();
+    }
+    let output = child.wait_with_output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(temporary.path().join("relative-state.json").is_file());
+    let response: serde_json::Value =
+        serde_json::from_slice(&output.stdout).expect("response JSON");
+    assert_eq!(response["stateGeneration"], 1, "{response}");
+}
+
+#[test]
 fn preview_v3_real_subprocess_restart_and_feedback_ledger() {
     let temporary = tempfile::tempdir().unwrap();
     let state_path = temporary.path().join("preview-state.json");

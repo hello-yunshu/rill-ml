@@ -872,6 +872,51 @@ class RillAdaptiveClient:
             "observation_status": raw["observation_status"],
         }
 
+    def cancel(
+        self,
+        decision_id: str,
+        action_id: str,
+        *,
+        now_ms: Optional[int] = None,
+        scope: Any = None,
+        request_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Cancel a pending decision that the host will not execute.
+
+        Cancellation is terminal and durable. A late feedback for the same
+        decision is rejected and never becomes a learning update. Repeating the
+        same cancellation request is idempotent within the retention window.
+        """
+        rid = _request_id(request_id)
+        fields: Dict[str, Any] = {
+            "decision_id": decision_id,
+            "action_id": action_id,
+            **self._scope_fields(scope),
+        }
+        if now_ms is not None:
+            if type(now_ms) is not int or now_ms < 0:
+                raise LocalValidationError("now_ms must be a nonnegative integer")
+            fields["now_ms"] = now_ms
+        raw = self.call("cancel", fields, request_id=rid)
+        if not isinstance(raw, dict) or set(raw) != {"status", "decision_id", "action_id", "state"}:
+            raise _committed_protocol_error(self, rid, f"invalid cancel receipt; commit unknown: {raw!r}")
+        if raw["status"] not in ("cancelled", "already_cancelled"):
+            raise ProtocolError(f"invalid cancel status: {raw['status']!r}")
+        if raw["decision_id"] != decision_id or raw["action_id"] != action_id:
+            raise _committed_protocol_error(self, rid, "cancel receipt identity mismatch; commit unknown")
+        evidence = normalize_evidence(raw["state"])
+        if self._is_own_scope(scope):
+            evidence = self._record_evidence(evidence)
+        pending = self.scope_state.decisions.get(decision_id) if self._is_own_scope(scope) else None
+        if pending is not None:
+            pending.status = "cancelled"
+        return {
+            "status": raw["status"],
+            "decision_id": raw["decision_id"],
+            "action_id": raw["action_id"],
+            "state": evidence,
+        }
+
     def query(
         self,
         *,
@@ -882,10 +927,12 @@ class RillAdaptiveClient:
     ) -> Dict[str, Any]:
         """Query decision record or stable request correlation.
 
-        Current product limitation: if both IDs are sent, decision_id takes
-        precedence. A correlation-only hit returns kind decide/feedback, not
-        the indexed decision_id/action_id; the response's decisionId/actionId
-        echoes only the query arguments/record found by decision_id.
+        If both IDs are sent, decision_id takes precedence for lookup, while
+        correlation_id still identifies the stable request. A correlation-only
+        hit resolves the indexed decision/action and its ledger status when
+        retained; a committed defer reports status ``deferred`` with null IDs.
+        Unknown still cannot distinguish an uncommitted request from one whose
+        reconciliation record was pruned.
         """
         if decision_id is None and correlation_id is None:
             raise LocalValidationError("query needs decision_id or correlation_id")
@@ -927,9 +974,23 @@ class RillAdaptiveClient:
         if rid != correlation_id:
             raise LocalValidationError("replayed decide request_id must equal correlation_id")
         query = self.query(correlation_id=correlation_id)
-        if query["status"] != "decide":
+        if query["status"] == "deferred":
+            if self._unresolved and self._unresolved["request_id"] == rid:
+                self._unresolved = None
+                self._recovery_required = False
+            return {
+                "action_id": None, "decision_id": None, "decision_mode": "defer",
+                "state": query["state"],
+                "reconciliation": {"queried_status": query["status"], "replayed": False, "request_id": rid},
+            }
+        if query["status"] not in {"pending", "committed"}:
             raise RequestUnknown(
-                f"decide correlation {correlation_id!r} is {query['status']!r}; automatic replay blocked",
+                f"decide correlation {correlation_id!r} is {query['status']!r}; execution replay blocked",
+                request_id=rid,
+            )
+        if query["decision_id"] is None or query["action_id"] is None:
+            raise RequestUnknown(
+                f"decide correlation {correlation_id!r} has no retained decision receipt; replay blocked",
                 request_id=rid,
             )
         self._reconciled.add(rid)
@@ -1144,6 +1205,11 @@ def build_parser() -> argparse.ArgumentParser:
     feedback.add_argument("--now-ms", type=int, required=True)
     feedback.add_argument("--outcome", required=True, help="JSON file with quality/actual_cost/actual_latency/sla_timeout")
     feedback.add_argument("--request-id")
+    cancel = sub.add_parser("cancel")
+    cancel.add_argument("--decision-id", required=True)
+    cancel.add_argument("--action-id", required=True)
+    cancel.add_argument("--now-ms", type=int)
+    cancel.add_argument("--request-id")
     query = sub.add_parser("query")
     source = query.add_mutually_exclusive_group(required=True)
     source.add_argument("--decision-id")
@@ -1174,6 +1240,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             result = client.feedback(
                 args.decision_id, args.action_id, args.reward, args.now_ms,
                 _load_json_arg(args.outcome), request_id=args.request_id,
+            )
+        elif args.command == "cancel":
+            result = client.cancel(
+                args.decision_id, args.action_id,
+                now_ms=args.now_ms, request_id=args.request_id,
             )
         elif args.command == "query":
             result = client.query(
