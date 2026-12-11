@@ -1,9 +1,9 @@
 {
   "formatVersion": 1,
   "id": "rillml.example.default",
-  "version": "1.5.6",
+  "version": "1.9.0-rc.1",
   "runtimeApiVersion": 2,
-  "minRuntimeVersion": "1.5.6",
+  "minRuntimeVersion": "1.9.0-rc.1",
   "publisherKeyId": "rillml-examples-2026-001",
   "capabilities": [
     "rillml.linearRegression.predict"

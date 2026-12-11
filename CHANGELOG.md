@@ -20,6 +20,36 @@ with the Rust-specific convention that 0.x releases may break the public API.
 
 ## [Unreleased]
 
+
+## [1.9.0-rc.1] - 2026-12-11
+
+### Added — local engineering candidate, not published
+
+- Opt-in Preview `rill-adaptive` stdio runtime with bounded durable decision
+  ledger, TTL/expiry, idempotent request reconciliation, per-scope epochs,
+  capacity/byte reservations, restart recovery, scope-specific
+  handshake/health, and test-only epoch fencing.
+- Shared Rust action-conditioned reward learner with validated 24-feature v4
+  routing identity, residual-heuristic configuration, weighted online updates,
+  optimizer-state serialization and a real signed ABI2 WASM execution adapter.
+- Offline Rust supervision trainer for the prepared v6 tables, signed Preview
+  model/handler packs, and `examples/agent-integration` L1/L2 stdio client,
+  simulated host, AG-A–F tests and operational documentation.
+- Preview filesystem guards that reject symlink/hard-link state aliases and
+  acquire locks before truncating lock metadata. Stable `serve` v1/v2 and WIT
+  v1 remain unchanged.
+
+### Compatibility and limitations
+
+- The authoritative published compatibility baseline remains 1.5.6. Preview
+  crates remain at `0.15.0`; no release tag, package publication, feed update
+  or production signing operation was performed for this candidate.
+- Decision IDs in the new adaptive profile include a scope namespace. This is
+  a new Preview state format, not a migration of existing Stable state.
+- Synthetic routing/episode results do not establish real-world tool, model,
+  user or business benefit. Adaptive/teacher/contextual increments are reported
+  separately from engineering validity; simple baselines may remain preferred.
+
 ### Security
 
 - Upgrade the default WASM engine to Wasmtime 49.0.6 without disabling
@@ -1719,6 +1749,7 @@ by River but implemented independently.
   `HashMap<String, f64>`.
 
 [Unreleased]: https://github.com/hello-yunshu/rill-ml/compare/v1.5.5...HEAD
+[1.9.0-rc.1]: https://github.com/hello-yunshu/rill-ml/releases/tag/v1.9.0-rc.1
 [1.5.6]: https://github.com/hello-yunshu/rill-ml/releases/tag/v1.5.6
 [1.5.5]: https://github.com/hello-yunshu/rill-ml/releases/tag/v1.5.5
 [1.5.2]: https://github.com/hello-yunshu/rill-ml/releases/tag/v1.5.2

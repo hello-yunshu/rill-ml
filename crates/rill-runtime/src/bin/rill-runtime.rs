@@ -2,7 +2,7 @@ use std::{
     collections::BTreeMap,
     fs::{self, File, OpenOptions},
     io::{self, BufRead, BufReader, BufWriter, Read, Write},
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::Arc,
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -12,7 +12,6 @@ mod backend;
 
 use clap::{Parser, Subcommand};
 use ed25519_dalek::VerifyingKey;
-use fs2::FileExt;
 #[cfg(feature = "wasm")]
 use rill_runtime::effective_capabilities;
 use rill_runtime::{
@@ -609,7 +608,8 @@ fn preview_serve(
     feature_schema_hash: String,
     model_generation: u64,
 ) -> Result<(), CliError> {
-    let _state_lock = StateFileLock::acquire(&state_path)?;
+    let _state_lock = rill_runtime::preview_fs::acquire_legacy_extension_lock(&state_path)
+        .map_err(CliError::Preview)?;
     let handler = Arc::new(PreviewBuiltinHandler::new());
     let config = StatefulRuntimeConfigV3::new(
         rill_runtime_protocol::v3::IdentityV3 {
@@ -624,7 +624,14 @@ fn preview_serve(
     let engine = StatefulRuntimeEngineV3::new(config, handler)
         .map_err(|error| CliError::Preview(error.to_string()))?;
     if state_path.exists() {
-        let bytes = fs::read(&state_path)?;
+        let file =
+            rill_runtime::preview_fs::open_state_read(&state_path).map_err(CliError::Preview)?;
+        let mut bytes = Vec::new();
+        file.take((MAX_MESSAGE_BYTES + 1) as u64)
+            .read_to_end(&mut bytes)?;
+        if bytes.len() > MAX_MESSAGE_BYTES {
+            return Err(CliError::Preview("state exceeds bounded read limit".into()));
+        }
         let snapshot: StatefulRuntimeSnapshotV3 = serde_json::from_slice(&bytes)
             .map_err(|error| CliError::Preview(format!("invalid state snapshot: {error}")))?;
         engine
@@ -679,6 +686,7 @@ fn write_atomic_snapshot(
     path: &PathBuf,
     snapshot: &StatefulRuntimeSnapshotV3,
 ) -> Result<(), CliError> {
+    rill_runtime::preview_fs::validate_state_destination(path).map_err(CliError::Preview)?;
     let temp = path.with_file_name(format!(
         ".{}.{}.tmp",
         path.file_name()
@@ -700,32 +708,6 @@ fn write_atomic_snapshot(
         File::open(parent)?.sync_all()?;
     }
     Ok(())
-}
-
-struct StateFileLock {
-    _file: File,
-}
-
-impl StateFileLock {
-    fn acquire(state_path: &Path) -> Result<Self, io::Error> {
-        let lock_path = state_path.with_extension("lock");
-        let mut file = OpenOptions::new()
-            .create(true)
-            .truncate(true)
-            .read(true)
-            .write(true)
-            .open(lock_path)?;
-        file.try_lock_exclusive().map_err(|error| {
-            io::Error::new(
-                io::ErrorKind::WouldBlock,
-                format!("state path is already owned by another preview runtime: {error}"),
-            )
-        })?;
-        file.set_len(0)?;
-        writeln!(file, "pid={}", std::process::id())?;
-        file.sync_all()?;
-        Ok(Self { _file: file })
-    }
 }
 
 #[cfg(feature = "wasm")]

@@ -2,6 +2,11 @@
   "schemaVersion": 1,
   "purpose": "Immutable historical Runtime API fixtures; never production dependency qualification",
   "sources": {
+    "1.5.6": {
+      "commit": "7f2062b9a3fad5be8e4defb14f29442d3044aa13",
+      "lockSha256": "ea0c2bb4d3dbe953770745038a680f15d6f1ab3677fe7da9f24d1d3e68fe03a2",
+      "publishedCrateSha256": "fafc964d5499dfa4382a13abb1cbd267e40813b2775efa5e69667a1f69978bc9"
+    },
     "1.5.3": {
       "commit": "621ed42bf6a4ea29b19f45a5dfa75f50f68173a9",
       "lockSha256": "669b1c1775d9db612e3b03360fa1cbcfbff9e12d17920ef3497aab2c6b959642",

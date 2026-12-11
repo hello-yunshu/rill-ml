@@ -1,4 +1,5 @@
 /target
+/tools/rillml-train/target/
 *.swp
 *.swo
 *~

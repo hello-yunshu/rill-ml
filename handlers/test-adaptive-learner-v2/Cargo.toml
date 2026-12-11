@@ -1,0 +1,16 @@
+[package]
+name = "test-adaptive-learner-v2"
+version = "0.1.0"
+edition = "2024"
+
+[[bin]]
+name = "test-adaptive-learner-v2"
+path = "src/main.rs"
+
+[dependencies]
+wit-bindgen = "0.29"
+rill-ml = { path = "../..", default-features = false, features = ["serde"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+[workspace]

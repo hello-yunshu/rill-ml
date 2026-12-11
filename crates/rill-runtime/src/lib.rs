@@ -9,16 +9,31 @@
 //! `rill_runtime::WasmInvokeHandler` would otherwise be part of the 1.x
 //! public API surface. Only the re-export path is stable.
 
+pub(crate) mod adaptive_runtime;
+#[cfg(feature = "wasm")]
+pub(crate) mod adaptive_wasm_executor;
 pub(crate) mod archive;
 mod backend;
 pub(crate) mod handler;
 pub(crate) mod handler_package;
 pub(crate) mod package;
+#[doc(hidden)]
+pub mod preview_fs;
+pub(crate) mod preview_pack;
 pub(crate) mod server;
 pub(crate) mod stateful;
 #[cfg(feature = "wasm")]
 pub(crate) mod stateful_wasm;
 
+pub use adaptive_runtime::{
+    AdaptiveCandidateV1, AdaptiveError, AdaptiveLearnerExecutorV1, AdaptiveMethodV1,
+    AdaptiveOutcomeV1, AdaptiveReplyV1, AdaptiveRuntimeConfigV1, AdaptiveRuntimeEngineV1,
+    AdaptiveRuntimeSnapshotV1, AdaptiveScopeV1, AdaptiveViewV1, DecisionReceiptV1, EvidenceStateV1,
+    FeedbackReceiptV1, NativeAdaptiveLearnerExecutorV1, QueryReceiptV1, routing_feature_schema_v4,
+    routing_heuristic_v4, validate_v4_features,
+};
+#[cfg(feature = "wasm")]
+pub use adaptive_wasm_executor::WasmAdaptiveLearnerExecutorV1;
 pub use archive::{
     ArchiveError, ReleaseIndexError, TrustStore, canonical_json, sign_release_index,
     sign_release_index_with_generation, trust_metadata_digest, verify_release_index,
@@ -39,6 +54,12 @@ pub use handler_package::{
 };
 pub use package::{
     LoadedModelPack, ModelPackError, ModelPackInspection, build_signed_model_pack, load_model_pack,
+};
+pub use preview_pack::{
+    LoadedPreviewHandlerPackV1, LoadedPreviewModelPackV1, PREVIEW_ADAPTIVE_CAPABILITY_V1,
+    PreviewHandlerManifestV1, PreviewModelManifestV1, PreviewPackErrorV1,
+    build_signed_preview_handler_pack_v1, build_signed_preview_model_pack_v1,
+    load_preview_handler_pack_v1, load_preview_model_pack_v1,
 };
 pub use server::{
     EngineResponse, HostLogSink, InvokeError, InvokeErrorKind, InvokeHandler, MAX_DETAIL_BYTES,
