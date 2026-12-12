@@ -99,7 +99,20 @@ jobs:
       - name: cargo check workspace
         run: cargo check --locked --workspace --all-targets --all-features
       - name: cargo test workspace
-        run: cargo test --locked --workspace --all-targets --all-features --exclude rill-ml-python
+        # Adaptive real-component tests run in the dedicated Ubuntu WASM job
+        # below, which builds and hashes the exact fixture. Skip only those
+        # seven test names here; do not skip the whole test target or any
+        # native adaptive tests.
+        run: >-
+          cargo test --locked --workspace --all-targets --all-features
+          --exclude rill-ml-python --
+          --skip executor_enforces_native_sequence_counts_configuration_and_zero_weight
+          --skip interleaved_scope_payloads_cannot_leak_hidden_guest_state
+          --skip malicious_learn_results_fail_closed_and_instance_recovers
+          --skip native_wasm_native_learning_roundtrip
+          --skip rejected_wasm_learn_is_not_learned_or_committed_and_retry_is_exactly_once
+          --skip rejects_bad_state_and_event_without_ambient_imports
+          --skip trapped_feedback_is_atomic_and_fresh_executor_restores_and_learns_once
       - name: cargo test durable 10k ledger (release, Ubuntu)
         if: matrix.os == 'ubuntu-latest'
         run: >-
@@ -487,6 +500,19 @@ jobs:
           wasm-tools component new \
             target/wasm32-unknown-unknown/release/test-stateful-handler-v2.wasm \
             -o ../../target/test-stateful-handler-v2.wasm
+      - name: Build Adaptive Learner ABI v2 test component
+        run: |
+          cd handlers/test-adaptive-learner-v2
+          cargo build --locked --release --target wasm32-unknown-unknown
+          wasm-tools component new \
+            target/wasm32-unknown-unknown/release/test-adaptive-learner-v2.wasm \
+            -o ../../target/test-adaptive-learner-v2.wasm
+          echo "458d68bca15ab7d453e1414d5f88e11ed8854f6860838b4ddc7aaa632f12d13d  ../../target/test-adaptive-learner-v2.wasm" | sha256sum -c -
+      - name: Run Adaptive Learner real WASM roundtrip tests
+        env:
+          RILL_RUN_WASM_FIXTURE_TESTS: "1"
+          ADAPTIVE_LEARNER_V2_WASM: ${{ github.workspace }}/target/test-adaptive-learner-v2.wasm
+        run: cargo test --locked -p rill-runtime --features wasm --test adaptive_wasm_roundtrip -- --include-ignored
       - name: Run WASM handler integration tests
         env:
           ECHO_HANDLER_WASM: ${{ github.workspace }}/target/echo-handler.wasm
