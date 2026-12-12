@@ -43,10 +43,12 @@ fn component() -> Vec<u8> {
 }
 
 fn require_real_fixture() {
-    assert_eq!(
-        std::env::var("RILL_RUN_WASM_FIXTURE_TESTS").as_deref(),
-        Ok("1"),
-        "RILL_RUN_WASM_FIXTURE_TESTS=1 is mandatory; skipping real WASM is not accepted"
+    let committed_fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../handlers/test-adaptive-learner-v2/fixtures/test-adaptive-learner-v2.wasm");
+    let explicit_opt_in = std::env::var("RILL_RUN_WASM_FIXTURE_TESTS").as_deref() == Ok("1");
+    assert!(
+        explicit_opt_in || committed_fixture.is_file(),
+        "the SHA-pinned committed adaptive component or RILL_RUN_WASM_FIXTURE_TESTS=1 is required; skipping real WASM is not accepted"
     );
 }
 

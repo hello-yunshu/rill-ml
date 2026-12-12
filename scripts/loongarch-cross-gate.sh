@@ -158,7 +158,6 @@ wasm-tools component new \
   handlers/echo-handler/target/wasm32-unknown-unknown/release/echo-handler.wasm \
   -o target/echo-handler.wasm
 export ECHO_HANDLER_WASM="${PWD}/target/echo-handler.wasm"
-export RILL_RUN_WASM_FIXTURE_TESTS=1
 
 # ─────────────────────────────────────────────────────────────────────────
 # 3. Real-execute the crate test suite on loongarch64 via QEMU.

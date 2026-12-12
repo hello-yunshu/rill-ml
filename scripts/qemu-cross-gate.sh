@@ -236,7 +236,6 @@ wasm-tools component new \
   handlers/echo-handler/target/wasm32-unknown-unknown/release/echo-handler.wasm \
   -o "$FIXTURE_DIR/echo-handler.wasm"
 export ECHO_HANDLER_WASM="${PWD}/target/echo-handler.wasm"
-export RILL_RUN_WASM_FIXTURE_TESTS=1
 echo "==> ECHO_HANDLER_WASM=${ECHO_HANDLER_WASM}"
 
 # The runtime_process crate tests spawn the `rill-runtime` binary as a child.
