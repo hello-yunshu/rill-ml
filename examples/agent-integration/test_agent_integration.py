@@ -372,8 +372,8 @@ class FakeProcessTransportTests(unittest.TestCase):
     def test_stdio_roundtrip_and_stop_with_space_argv(self):
         with tempfile.TemporaryDirectory(prefix="rillml fake runtime ") as temporary:
             root = Path(temporary)
-            fake = root / "fake runtime.py"
-            fake.write_text(
+            script = root / "fake runtime.py"
+            script.write_text(
                 f"#!{sys.executable}\n"
                 "import json, sys\n"
                 "for line in sys.stdin:\n"
@@ -386,7 +386,18 @@ class FakeProcessTransportTests(unittest.TestCase):
                 "    sys.stdout.flush()\n",
                 encoding="utf-8",
             )
-            fake.chmod(0o700)
+            if os.name == "nt":
+                # CreateProcess does not interpret a Unix shebang. Keep the
+                # client's runtime argv[0] contract and forward all inserted
+                # arguments through a quoted Windows command wrapper.
+                fake = root / "fake runtime.cmd"
+                fake.write_text(
+                    f'@echo off\r\n"{sys.executable}" "{script}" %*\r\n',
+                    encoding="utf-8",
+                )
+            else:
+                script.chmod(0o700)
+                fake = script
             argv = [str(fake), "--asset", str(root / "asset with spaces")]
             client = RillAdaptiveClient(
                 argv, state=root / "state.json", autostart=False,
@@ -401,6 +412,58 @@ class FakeProcessTransportTests(unittest.TestCase):
                 client.stop()
             self.assertIsNone(client.pid)
             self.assertIsNone(client._reader_thread)
+
+    def test_timeout_discards_process_reader_and_late_response(self):
+        with tempfile.TemporaryDirectory(prefix="rillml timeout with spaces ") as temporary:
+            root = Path(temporary)
+            script = root / "slow runtime.py"
+            marker = root / "first-request-started"
+            script.write_text(
+                f"#!{sys.executable}\n"
+                "import json, os, sys, time\n"
+                f"marker = {str(marker)!r}\n"
+                "for line in sys.stdin:\n"
+                "    req=json.loads(line)\n"
+                "    if not os.path.exists(marker):\n"
+                "        open(marker, 'w', encoding='utf-8').close()\n"
+                "        time.sleep(0.5)\n"
+                "    result=" + repr(evidence()) + "\n"
+                "    sys.stdout.write(json.dumps({'request_id':req['request_id'],'result':result})+'\\n')\n"
+                "    sys.stdout.flush()\n",
+                encoding="utf-8",
+            )
+            if os.name == "nt":
+                fake = root / "slow runtime.cmd"
+                fake.write_text(
+                    f'@echo off\r\n"{sys.executable}" "{script}" %*\r\n',
+                    encoding="utf-8",
+                )
+            else:
+                script.chmod(0o700)
+                fake = script
+            client = RillAdaptiveClient(
+                [str(fake)], state=root / "state.json", autostart=False,
+                client_name="agent-a", partition="p", timeout=0.05,
+                stop_timeout=2, trace_path=root / "trace.jsonl",
+            )
+            try:
+                client.start()
+                old_process = client.process
+                with self.assertRaises(RequestUnknown):
+                    client.inspect()
+                self.assertIsNotNone(old_process)
+                self.assertIsNotNone(old_process.returncode)
+                self.assertIsNone(client.process)
+                self.assertIsNone(client._frames)
+                self.assertIsNone(client._reader_thread)
+                before_restart = client.start_count
+                client.timeout = 2.0
+                restored = client.restart(graceful=False)
+                self.assertEqual(restored["after"]["learning_updates"], 1725)
+                self.assertEqual(client.start_count, before_restart + 1)
+                self.assertIsNot(client.process, old_process)
+            finally:
+                client.stop()
 
 
 class PublicRunnerTests(unittest.TestCase):
