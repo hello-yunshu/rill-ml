@@ -47,8 +47,11 @@ pub const fn runtime_backend() -> &'static str {
         target_arch = "aarch64",
         target_pointer_width = "64",
         target_endian = "little"
-    )) || TEST_FORCE_PULLEY64
+    )) || cfg!(target_arch = "riscv64")
+        || TEST_FORCE_PULLEY64
     {
+        // RISC-V uses the portable backend: Cranelift's RV64 lowering can
+        // panic for supported component store types (0.135.11 StoreOP).
         "pulley64"
     } else if cfg!(any(
         target_arch = "arm",
