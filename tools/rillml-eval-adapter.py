@@ -40,6 +40,9 @@ class AdaptiveAdapter:
             elif argv[i] == '--evidence-root':
                 evidence_root = argv[i + 1]
                 i += 2
+            elif argv[i] == '--timeout':
+                # Consumed by the Python transport, not by rill-adaptive.
+                i += 2
             else:
                 rest.append(argv[i])
                 i += 1
@@ -60,10 +63,19 @@ class AdaptiveAdapter:
         self._response = None
         self._error = None
         self._wake = threading.Event()
+        self._closed = False
+        self._reader = None
         self._start()
 
     def _start(self):
+        previous = getattr(self, 'process', None)
+        if previous is not None:
+            raise RuntimeError(
+                f'previous runtime PID {previous.pid} was not reaped before _start; '
+                'refusing to race the state lock'
+            )
         self.start_count += 1
+        self._closed = False
         env = {k: os.environ[k] for k in ('PATH', 'SystemRoot', 'WINDIR', 'TMP', 'TEMP', 'LANG', 'LC_ALL') if k in os.environ}
         self.stderr = open(self.workdir / f'runtime-stderr-{self.start_count}.log', 'ab')
         self.process = subprocess.Popen(
@@ -71,17 +83,37 @@ class AdaptiveAdapter:
             cwd=self.workdir, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=self.stderr, bufsize=0,
         )
+        with self.trace_path.open('ab') as trace:
+            trace.write(json.dumps({
+                'event': 'process_started', 'pid': self.process.pid,
+                'startCount': self.start_count,
+                'stateSha256': sha256(self.state) if self.state.exists() else None,
+            }).encode() + b'\n')
         self._response = None
         self._error = None
         self._wake = threading.Event()
-        threading.Thread(target=self._read_stdout, daemon=True).start()
+        self._reader = threading.Thread(target=self._read_stdout, args=(self.process,), daemon=True)
+        self._reader.start()
 
-    def _read_stdout(self):
+    def _read_stdout(self, process):
+        stdout = process.stdout
         try:
             while True:
-                line = self.process.stdout.readline(1024 * 1024 + 1)
+                line = stdout.readline(1024 * 1024 + 1)
                 if not line:
-                    self._error = ValueError(f'runtime stdout EOF pid={self.process.pid} rc={self.process.poll()}')
+                    detail = ''
+                    if process.poll() == 1 and self.state.exists():
+                        try:
+                            listings = subprocess.run(
+                                ['lsof', str(self.state.with_name(self.state.name + '.rill-adaptive.lock'))],
+                                capture_output=True, text=True, timeout=2, check=False,
+                            )
+                            detail = ' lsof=' + (listings.stdout or listings.stderr).strip()
+                        except (OSError, subprocess.SubprocessError):
+                            pass
+                    self._error = ValueError(
+                        f'runtime stdout EOF pid={process.pid} rc={process.poll()}{detail}'
+                    )
                     self._wake.set()
                     return
                 if len(line) > 1024 * 1024 or not line.endswith(b'\n'):
@@ -106,9 +138,13 @@ class AdaptiveAdapter:
         self.process.stdin.write(raw)
         self.process.stdin.flush()
         if not self._wake.wait(self.timeout):
-            raise TimeoutError(f'runtime {method} deadline')
+            # A late response must never be consumed by the next request.
+            self.stop(graceful=False)
+            raise TimeoutError(f'runtime {method} deadline; transport discarded')
         if self._error:
-            raise self._error
+            error = self._error
+            self.stop(graceful=False)
+            raise error
         message = self._response
         if message.get('request_id') != request['request_id'] or set(message) not in ({'request_id', 'result'}, {'request_id', 'error'}):
             raise ValueError(f'response envelope/request id mismatch: {message}')
@@ -175,6 +211,7 @@ class AdaptiveAdapter:
         before = self.inspect()
         self.stop(graceful=True)
         self._start()
+        self._closed = False
         after = self.inspect()
         if before != after:
             raise ValueError(f'restart evidence mismatch: {before} != {after}')
@@ -184,21 +221,50 @@ class AdaptiveAdapter:
         return {'status': 'restored', 'before': before, 'after': after}
 
     def stop(self, graceful=True):
-        if self.process.poll() is None:
+        process = self.process
+        if process is None:
+            return
+        if graceful and process.stdin is not None:
+            try:
+                process.stdin.close()
+            except OSError:
+                pass
+        if process.poll() is None:
             if graceful:
-                self.process.stdin.close()
                 try:
-                    self.process.wait(timeout=5)
+                    process.wait(timeout=5)
                 except subprocess.TimeoutExpired:
-                    self.process.kill()
-                    self.process.wait()
+                    process.kill()
             else:
-                self.process.kill()
-                self.process.wait()
-        self.stderr.close()
+                process.kill()
+        try:
+            returncode = process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            returncode = process.wait()
+        with self.trace_path.open('ab') as trace:
+            trace.write(json.dumps({
+                'event': 'process_reaped', 'pid': process.pid,
+                'returncode': returncode,
+                'stateSha256': sha256(self.state) if self.state.exists() else None,
+            }).encode() + b'\n')
+        for pipe in (process.stdin, process.stdout):
+            if pipe is not None:
+                try:
+                    pipe.close()
+                except OSError:
+                    pass
+        reader = self._reader
+        if reader is not None and reader.is_alive() and reader is not threading.current_thread():
+            reader.join(timeout=1)
+        if self.stderr is not None and not self.stderr.closed:
+            self.stderr.close()
+        self.process = None
+        self._closed = True
 
     def close(self):
-        self.stop(graceful=True)
+        if not self._closed:
+            self.stop(graceful=True)
 
 
 def main():
@@ -206,8 +272,12 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--runtime', required=True)
     parser.add_argument('--state-dir', required=False, default=None)
+    parser.add_argument('--timeout', type=float, default=30)
     args, unknown = parser.parse_known_args()
-    adapter = AdaptiveAdapter([sys.argv[0], '--runtime', args.runtime, *unknown], args.state_dir or os.getcwd())
+    adapter = AdaptiveAdapter(
+        [sys.argv[0], '--runtime', args.runtime, *unknown],
+        args.state_dir or os.getcwd(), timeout=args.timeout,
+    )
     for line in sys.stdin.buffer:
         request = json.loads(line)
         rid = request['request_id']

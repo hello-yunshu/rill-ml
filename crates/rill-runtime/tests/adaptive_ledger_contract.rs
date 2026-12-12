@@ -411,7 +411,17 @@ fn ttl_expiry_reclaims_pending_and_rejects_late_feedback_without_reward() {
         feedback_method(&did, "a", 0.5, 1_001, "feedback-late"),
     );
     assert_eq!(error_code(late), "expired_decision");
-    assert_unchanged(&engine, &before_late, "late feedback rejection");
+    let after_late = snapshot_value(&engine);
+    assert_ne!(
+        after_late, before_late,
+        "observed expiry is a durable terminal transition"
+    );
+    assert_eq!(
+        after_late["partitions"][0][1]["records"]["1"]["status"],
+        "expired"
+    );
+    assert!(after_late["partitions"][0][1]["records"]["1"]["reward"].is_null());
+    assert!(after_late["partitions"][0][1]["records"]["1"]["outcome"].is_null());
     assert_eq!(engine.inspect(&scope).expect("inspect").learning_updates, 0);
 
     // A subsequent decision performs pending reclamation before reserving a
@@ -817,7 +827,7 @@ fn scopes_are_isolated_and_cross_scope_feedback_cannot_mutate_either_partition()
     assert!(x2_id.starts_with("d-1-2-"));
     assert!(y1_id.starts_with("d-1-1-"));
     assert_ne!(x2_id, y1_id);
-    assert_ne!(x2_id.split('-').last(), y1_id.split('-').last());
+    assert_ne!(x2_id.split('-').next_back(), y1_id.split('-').next_back());
     let before_cross = snapshot_value(&engine);
 
     // Y's d-1-1 has the same epoch, sequence and action as X's still-pending
@@ -1647,6 +1657,71 @@ fn restore_rejects_encoder_projection_and_configuration_substitution() {
     let (engine, scope, _writes) = setup(original.clone());
     decide(&engine, &scope, &Cell::new(0), "d1", 0, one_action("a"));
     let bytes = snapshot_bytes(&engine);
+
+    let mut unbound = original.clone();
+    unbound.asset_identity = Some("ab".repeat(32));
+    let error = restore_engine_result(&unbound, &bytes);
+    assert_eq!(error.code, "state_identity_mismatch");
+
+    let mut bound = original.clone();
+    bound.asset_identity = Some("cd".repeat(32));
+    let (bound_engine, _bound_scope, _) = setup(bound.clone());
+    let bound_bytes = snapshot_bytes(&bound_engine);
+    let mut substituted = bound.clone();
+    substituted.asset_identity = Some("ef".repeat(32));
+    assert_eq!(
+        restore_engine_result(&substituted, &bound_bytes).code,
+        "state_identity_mismatch"
+    );
+
+    // Explicit migration is limited to a fully validated None -> exact asset
+    // transition and preserves the learning state and ledger.
+    let (legacy_engine, legacy_scope, legacy_writes) = setup(original.clone());
+    let legacy_decision = decide(
+        &legacy_engine,
+        &legacy_scope,
+        &legacy_writes,
+        "legacy-d1",
+        0,
+        one_action("a"),
+    );
+    let legacy_did = decision_id(&legacy_decision);
+    let legacy_feedback = try_feedback(
+        &legacy_engine,
+        &legacy_scope,
+        &legacy_writes,
+        "legacy-f1",
+        1,
+        feedback_method(&legacy_did, "a", 0.5, 1, "legacy-f1"),
+    )
+    .unwrap();
+    let legacy_bytes = snapshot_bytes(&legacy_engine);
+    let legacy_snapshot: AdaptiveRuntimeSnapshotV1 = serde_json::from_slice(&legacy_bytes).unwrap();
+    let migrated = AdaptiveRuntimeEngineV1::new(
+        bound.clone(),
+        SharedLearnerV1::new(24, SharedLearnerConfigV1::default()).unwrap(),
+    )
+    .unwrap();
+    migrated
+        .restore_snapshot_migrating_asset(legacy_snapshot)
+        .unwrap();
+    assert_eq!(migrated.inspect(&legacy_scope).unwrap().learning_updates, 1);
+    assert_eq!(
+        query(&migrated, &legacy_scope, &legacy_did).status,
+        "committed"
+    );
+    assert_eq!(
+        migrated.inspect(&legacy_scope).unwrap().state_revision,
+        legacy_feedback.state.state_revision
+    );
+
+    let mut different_asset = bound_engine.export_snapshot().unwrap();
+    different_asset.asset_identity = Some("ef".repeat(32));
+    assert!(
+        bound_engine
+            .restore_snapshot_migrating_asset(different_asset)
+            .is_err()
+    );
 
     let mut wrong_encoder = original.clone();
     wrong_encoder.encoder_id = "external-embedding".into();

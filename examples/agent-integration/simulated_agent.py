@@ -19,6 +19,7 @@ from pathlib import Path
 import subprocess
 import sys
 import time
+import traceback
 import uuid
 from typing import Any, Dict, Iterable, Mapping, Optional, Sequence
 
@@ -838,6 +839,7 @@ class CaseRunner:
                     "status": "FAIL",
                     "error_type": type(exc).__name__,
                     "message": str(exc),
+                    "traceback": traceback.format_exc(),
                     "unknown_commit": getattr(exc, "unknown", False),
                 })
             finally:

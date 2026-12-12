@@ -76,6 +76,11 @@ enum Command {
         /// Fixed logical epoch added to evaluator-relative milliseconds.
         #[arg(long, default_value_t = 1_800_000_000_000)]
         logical_epoch_ms: u64,
+        /// Explicitly attach the current signed asset identity to a fully
+        /// validated pre-asset-identity adaptive candidate state. The exact
+        /// old file is backed up before the atomic migration write.
+        #[arg(long)]
+        migrate_candidate_asset: bool,
     },
     InitialEvidence {
         #[arg(long)]
@@ -193,15 +198,35 @@ struct FileConfig {
     residual_heuristic: bool,
     #[serde(default = "default_learning_enabled")]
     learning_enabled: bool,
+    /// Explicit H07 mode: adaptive|weights|frozenWeights|policy. `weights`
+    /// means online learner plus adaptive policy; `frozenWeights` keeps risk/
+    /// recovery/support adaptation; `policy` freezes the complete policy.
+    #[serde(default)]
+    learning_mode: Option<String>,
+    /// Backwards-compatible boolean spelling of learningMode=policy.
+    #[serde(default)]
+    frozen_policy: bool,
     ttl_ms: u64,
     max_pending: usize,
     max_records: usize,
+    #[serde(default = "default_max_requests")]
+    max_requests: usize,
+    #[serde(default = "default_request_retention")]
+    request_retention: usize,
     max_snapshot_bytes: usize,
     max_future_skew_ms: u64,
 }
 
 fn default_learning_enabled() -> bool {
     true
+}
+
+fn default_max_requests() -> usize {
+    2_048
+}
+
+fn default_request_retention() -> usize {
+    1_024
 }
 
 struct Runtime {
@@ -301,7 +326,10 @@ fn run(cli: Cli) -> Result<(), String> {
             allow_request_scope,
             logical_clock,
             logical_epoch_ms,
+            migrate_candidate_asset,
         } => {
+            #[cfg(feature = "wasm")]
+            let mut handler_asset_sha256 = None;
             #[cfg(feature = "wasm")]
             let wasm_executor = if let Some(handler) = handler {
                 let trust = parse_trust(&handler_trust_keys, "handler")?;
@@ -313,6 +341,7 @@ fn run(cli: Cli) -> Result<(), String> {
                 if loaded.manifest.capability != rill_runtime::PREVIEW_ADAPTIVE_CAPABILITY_V1 {
                     return Err("handler capability mismatch".into());
                 }
+                handler_asset_sha256 = Some(loaded.manifest.module_sha256.clone());
                 let expected = rill_runtime::StatefulHandlerMetadataV2 {
                     id: loaded.manifest.id.clone(),
                     version: loaded.manifest.version.clone(),
@@ -344,12 +373,16 @@ fn run(cli: Cli) -> Result<(), String> {
                     return Err("WASM handler support requires the 'wasm' feature".into());
                 }
             }
-            let (engine, scope) = build_engine(
+            let (engine, scope) = build_engine_with_handler(
                 &model,
                 &model_trust_keys,
                 &configuration,
                 &client_name,
                 &partition,
+                #[cfg(feature = "wasm")]
+                handler_asset_sha256.as_deref(),
+                #[cfg(not(feature = "wasm"))]
+                None,
             )?;
             #[cfg(feature = "wasm")]
             let engine = if let Some(executor) = wasm_executor {
@@ -360,7 +393,36 @@ fn run(cli: Cli) -> Result<(), String> {
             let lock = rill_runtime::preview_fs::acquire_state_lock(&state, ".rill-adaptive.lock")?;
             if state.exists() {
                 let bytes = read_bounded(&state)?;
-                engine.restore_json(&bytes).map_err(|e| e.to_string())?;
+                let parsed: AdaptiveRuntimeSnapshotV1 = serde_json::from_slice(&bytes)
+                    .map_err(|e| format!("invalid state JSON: {e}"))?;
+                if migrate_candidate_asset && parsed.asset_identity.is_none() {
+                    let backup = migration_backup_path(&state)?;
+                    let mut options = OpenOptions::new();
+                    options.create_new(true).write(true);
+                    #[cfg(unix)]
+                    {
+                        use std::os::unix::fs::OpenOptionsExt;
+                        options.mode(0o600);
+                    }
+                    let mut backup_file = options.open(&backup).map_err(|e| {
+                        format!("create migration backup {}: {e}", backup.display())
+                    })?;
+                    backup_file.write_all(&bytes).map_err(|e| e.to_string())?;
+                    backup_file.sync_all().map_err(|e| e.to_string())?;
+                    engine
+                        .restore_snapshot_migrating_asset(parsed)
+                        .map_err(|e| e.to_string())?;
+                    let migrated = engine.export_snapshot().map_err(|e| e.to_string())?;
+                    write_snapshot(&state, &migrated)?;
+                    eprintln!(
+                        "migrated candidate asset identity; exact backup: {}",
+                        backup.display()
+                    );
+                } else {
+                    engine.restore_snapshot(parsed).map_err(|e| e.to_string())?;
+                }
+            } else if migrate_candidate_asset {
+                return Err("--migrate-candidate-asset requires an existing state".into());
             }
             let mut runtime = Runtime {
                 engine,
@@ -516,6 +578,27 @@ fn require_admin_confirmation(confirmed: bool, command: &str) -> Result<(), Stri
     }
 }
 
+fn migration_backup_path(state: &Path) -> Result<PathBuf, String> {
+    let parent = state
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let name = state
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(|| "state filename is not valid UTF-8".to_string())?;
+    for nonce in 0..10_000u32 {
+        let candidate = parent.join(format!(
+            ".{name}.pre-asset-migration-{}-{nonce}.bak",
+            std::process::id()
+        ));
+        if !candidate.exists() {
+            return Ok(candidate);
+        }
+    }
+    Err("could not allocate a unique migration backup path".into())
+}
+
 fn restore_existing(engine: &AdaptiveRuntimeEngineV1, state: &Path) -> Result<(), String> {
     if !state.exists() {
         return Err(
@@ -555,13 +638,23 @@ fn build_engine(
     client: &str,
     partition: &str,
 ) -> Result<(AdaptiveRuntimeEngineV1, AdaptiveScopeV1), String> {
+    build_engine_with_handler(model, keys, configuration, client, partition, None)
+}
+
+fn build_engine_with_handler(
+    model: &Path,
+    keys: &[String],
+    configuration: &Path,
+    client: &str,
+    partition: &str,
+    handler_module_sha256: Option<&str>,
+) -> Result<(AdaptiveRuntimeEngineV1, AdaptiveScopeV1), String> {
     let trust = parse_trust(keys, "model")?;
-    let (pack, _) = {
-        let loaded =
-            load_preview_model_pack_v1(File::open(model).map_err(|e| e.to_string())?, &trust)
-                .map_err(|e| e.to_string())?;
-        (loaded, ())
-    };
+    let model_bytes = read_bounded(model)?;
+    let model_sha256 = hex::encode(Sha256::digest(&model_bytes));
+    let loaded = load_preview_model_pack_v1(std::io::Cursor::new(&model_bytes), &trust)
+        .map_err(|e| e.to_string())?;
+    let pack = loaded;
     let learner = SharedLearnerV1::from_json(
         std::str::from_utf8(&pack.state_json).map_err(|e| e.to_string())?,
     )
@@ -569,7 +662,7 @@ fn build_engine(
     // The signed manifest binds the exact configuration bytes, not just its
     // parsed values. This prevents swapping residual/learning/TTL limits while
     // retaining a valid model signature.
-    let configuration_bytes = fs::read(configuration).map_err(|e| e.to_string())?;
+    let configuration_bytes = read_bounded(configuration)?;
     if hex::encode(Sha256::digest(&configuration_bytes)) != pack.manifest.configuration_sha256 {
         return Err("configuration SHA-256 does not match signed model manifest".into());
     }
@@ -597,8 +690,49 @@ fn build_engine(
     if identity.len() > 128 {
         return Err("model identity too long".into());
     }
+    if file.frozen_policy
+        && matches!(file.learning_mode.as_deref(), Some(mode) if !matches!(mode, "policy" | "frozenPolicy"))
+    {
+        return Err("frozenPolicy conflicts with learningMode".into());
+    }
+    // An explicit learningMode takes precedence over the legacy boolean; the
+    // legacy field remains required only when learningMode is absent.
+    let (learning_enabled, frozen_policy) = match file.learning_mode.as_deref() {
+        None | Some("") => (
+            file.learning_enabled && !file.frozen_policy,
+            file.frozen_policy,
+        ),
+        Some("adaptive" | "weights") => (true, false),
+        Some("frozenWeights") => (false, false),
+        Some("policy" | "frozenPolicy") => (false, true),
+        Some(other) => {
+            return Err(format!(
+                "unsupported learningMode {other:?}; expected adaptive|weights|frozenWeights|policy"
+            ));
+        }
+    };
+    let mut asset_hasher = Sha256::new();
+    asset_hasher.update(b"rillml-adaptive-asset-v1\0");
+    for part in [
+        model_sha256.as_bytes(),
+        pack.manifest.model_state_sha256.as_bytes(),
+        hex::encode(Sha256::digest(&configuration_bytes)).as_bytes(),
+        pack.manifest.feature_schema_hash.as_bytes(),
+        pack.manifest.reward_spec.as_bytes(),
+        pack.manifest.encoder_id.as_bytes(),
+        pack.manifest.encoder_version.as_bytes(),
+        pack.manifest.projection_hash.as_bytes(),
+        handler_module_sha256
+            .unwrap_or("native-shared-learner-v1")
+            .as_bytes(),
+    ] {
+        asset_hasher.update((part.len() as u64).to_le_bytes());
+        asset_hasher.update(part);
+    }
+    let asset_identity = Some(hex::encode(asset_hasher.finalize()));
     let config = AdaptiveRuntimeConfigV1 {
         model_identity: identity,
+        asset_identity,
         feature_schema_hash: pack.manifest.feature_schema_hash.clone(),
         reward_spec: pack.manifest.reward_spec.clone(),
         encoder_id: pack.manifest.encoder_id.clone(),
@@ -607,10 +741,13 @@ fn build_engine(
         configuration_sha256: hex::encode(Sha256::digest(&configuration_bytes)),
         feature_count: file.feature_count,
         residual_heuristic: file.residual_heuristic,
-        learning_enabled: file.learning_enabled,
+        learning_enabled,
+        frozen_policy,
         ttl_ms: file.ttl_ms,
         max_pending: file.max_pending,
         max_records: file.max_records,
+        max_requests: file.max_requests,
+        request_retention: file.request_retention,
         max_snapshot_bytes: file.max_snapshot_bytes,
         max_future_skew_ms: file.max_future_skew_ms,
     };
@@ -691,14 +828,21 @@ impl Runtime {
                 request
                     .get("now_ms")
                     .and_then(Value::as_u64)
-                    .map(|relative| self.logical_epoch_ms.saturating_add(relative))
+                    .map(|relative| {
+                        self.logical_epoch_ms
+                            .checked_add(relative)
+                            .ok_or_else(|| "logical time overflow".to_string())
+                    })
+                    .transpose()?
                     .or_else(|| self.engine.last_logical_now(&scope).ok().flatten())
                     .unwrap_or(self.logical_epoch_ms)
             } else {
-                SystemTime::now()
+                let millis = SystemTime::now()
                     .duration_since(UNIX_EPOCH)
-                    .map_err(|e| e.to_string())
-                    .map(|d| d.as_millis() as u64)?
+                    .map_err(|e| e.to_string())?
+                    .as_millis();
+                u64::try_from(millis)
+                    .map_err(|_| "wall-clock time exceeds u64 milliseconds".to_string())?
             };
             let result = self.dispatch(method, &request, &request_id, &scope, now);
             let response = match result {
@@ -814,9 +958,19 @@ impl Runtime {
                     persist,
                 )?;
                 match reply {
-                    AdaptiveReplyV1::Decision(d) => Ok(
-                        json!({"action_id": d.action_id, "decision_id": d.decision_id, "state": d.state, "decision_mode": d.decision_mode}),
-                    ),
+                    AdaptiveReplyV1::Decision(d) => {
+                        let include_policy = request
+                            .get("include_policy_diagnostics")
+                            .and_then(Value::as_bool)
+                            .unwrap_or(false);
+                        let mut response = json!({"action_id": d.action_id, "decision_id": d.decision_id, "state": d.state, "decision_mode": d.decision_mode});
+                        if include_policy {
+                            response["policy"] = serde_json::to_value(d.policy).map_err(|e| {
+                                rill_runtime::AdaptiveError::new("internal", e.to_string(), true)
+                            })?;
+                        }
+                        Ok(response)
+                    }
                     _ => unreachable!(),
                 }
             }
@@ -829,16 +983,47 @@ impl Runtime {
                     .ok_or_else(|| {
                         rill_runtime::AdaptiveError::new("invalid_reward", "reward", false)
                     })?;
-                let outcome_relative_ms = request
+                let delivery_relative_ms = request
                     .get("now_ms")
                     .and_then(Value::as_u64)
                     .ok_or_else(|| {
                         rill_runtime::AdaptiveError::new("invalid_time", "now_ms", false)
                     })?;
-                let outcome_time_ms = if self.logical_clock {
-                    self.logical_epoch_ms.saturating_add(outcome_relative_ms)
-                } else {
-                    now_ms()
+                let outcome_time_ms = match request.get("outcome_time_ms") {
+                    Some(value) => {
+                        let observed = value.as_u64().ok_or_else(|| {
+                            rill_runtime::AdaptiveError::new(
+                                "invalid_time",
+                                "outcome_time_ms must be an unsigned active-clock integer",
+                                false,
+                            )
+                        })?;
+                        if self.logical_clock {
+                            self.logical_epoch_ms.checked_add(observed).ok_or_else(|| {
+                                rill_runtime::AdaptiveError::new(
+                                    "invalid_time",
+                                    "outcome logical time overflow",
+                                    false,
+                                )
+                            })?
+                        } else {
+                            observed
+                        }
+                    }
+                    None if self.logical_clock => self
+                        .logical_epoch_ms
+                        .checked_add(delivery_relative_ms)
+                        .ok_or_else(|| {
+                            rill_runtime::AdaptiveError::new(
+                                "invalid_time",
+                                "outcome logical time overflow",
+                                false,
+                            )
+                        })?,
+                    // Compatibility for old wall-clock hosts: their now_ms was
+                    // historically ignored. New hosts should send the actual
+                    // completion time as outcome_time_ms.
+                    None => now,
                 };
                 let outcome: AdaptiveOutcomeV1 =
                     serde_json::from_value(request.get("outcome").cloned().unwrap_or(Value::Null))
@@ -860,7 +1045,7 @@ impl Runtime {
                         outcome,
                         request_id: request_id.to_owned(),
                     },
-                    outcome_time_ms,
+                    now,
                     persist,
                 )?;
                 match reply {

@@ -1,4 +1,37 @@
 pub mod rill_ml
+pub mod rill_ml::adaptive
+pub struct rill_ml::adaptive::SharedLearnerConfigV1
+pub rill_ml::adaptive::SharedLearnerConfigV1::adagrad: bool
+pub rill_ml::adaptive::SharedLearnerConfigV1::huber_delta: core::option::Option<f64>
+pub rill_ml::adaptive::SharedLearnerConfigV1::l2: f64
+pub rill_ml::adaptive::SharedLearnerConfigV1::learning_rate: f64
+impl core::default::Default for rill_ml::adaptive::SharedLearnerConfigV1
+pub fn rill_ml::adaptive::SharedLearnerConfigV1::default() -> Self
+pub struct rill_ml::adaptive::SharedLearnerStateV1
+pub rill_ml::adaptive::SharedLearnerStateV1::feature_count: u32
+pub rill_ml::adaptive::SharedLearnerStateV1::format_version: u32
+pub rill_ml::adaptive::SharedLearnerStateV1::learning_updates: u64
+pub rill_ml::adaptive::SharedLearnerStateV1::model: rill_ml::persistence::Snapshot<rill_ml::models::LinearRegression>
+pub struct rill_ml::adaptive::SharedLearnerV1
+impl rill_ml::adaptive::SharedLearnerV1
+pub fn rill_ml::adaptive::SharedLearnerV1::export_state(&self) -> rill_ml::adaptive::SharedLearnerStateV1
+pub fn rill_ml::adaptive::SharedLearnerV1::feature_count(&self) -> usize
+pub fn rill_ml::adaptive::SharedLearnerV1::from_json(&str) -> core::result::Result<Self, rill_ml::error::RillError>
+pub fn rill_ml::adaptive::SharedLearnerV1::from_state(rill_ml::adaptive::SharedLearnerStateV1) -> core::result::Result<Self, rill_ml::error::RillError>
+pub fn rill_ml::adaptive::SharedLearnerV1::learn(&mut self, &[f64], f64) -> core::result::Result<(), rill_ml::error::RillError>
+pub fn rill_ml::adaptive::SharedLearnerV1::learn_weighted(&mut self, &[f64], f64, f64) -> core::result::Result<(), rill_ml::error::RillError>
+pub fn rill_ml::adaptive::SharedLearnerV1::learning_updates(&self) -> u64
+pub fn rill_ml::adaptive::SharedLearnerV1::model(&self) -> &rill_ml::models::LinearRegression
+pub fn rill_ml::adaptive::SharedLearnerV1::new(usize, rill_ml::adaptive::SharedLearnerConfigV1) -> core::result::Result<Self, rill_ml::error::RillError>
+pub fn rill_ml::adaptive::SharedLearnerV1::predict(&self, &[f64]) -> core::result::Result<f64, rill_ml::error::RillError>
+pub fn rill_ml::adaptive::SharedLearnerV1::to_json(&self) -> core::result::Result<alloc::string::String, rill_ml::error::RillError>
+impl serde_core::ser::Serialize for rill_ml::adaptive::SharedLearnerV1
+pub fn rill_ml::adaptive::SharedLearnerV1::serialize<S>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error> where S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for rill_ml::adaptive::SharedLearnerV1
+pub fn rill_ml::adaptive::SharedLearnerV1::deserialize<D>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error> where D: serde_core::de::Deserializer<'de>
+pub const rill_ml::adaptive::MAX_SHARED_FEATURES: usize
+pub const rill_ml::adaptive::SHARED_LEARNER_STATE_VERSION: u32
+pub fn rill_ml::adaptive::validate_routing_features_v4(&[f64]) -> core::result::Result<(), rill_ml::error::RillError>
 pub mod rill_ml::bandit
 pub struct rill_ml::bandit::ArmStats
 pub rill_ml::bandit::ArmStats::mean_reward: f64

@@ -15,8 +15,10 @@ Wire quirks of the current preview binary are handled here:
 from __future__ import annotations
 
 import argparse
+from collections import OrderedDict
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import queue
@@ -31,6 +33,8 @@ from typing import Any, Dict, Mapping, Optional, Sequence, Tuple
 MAX_FRAME = 1024 * 1024
 MAX_REQUEST_ID = 128
 MAX_STATE_READ = 16 * 1024 * 1024
+MAX_JOURNAL_READ = 4 * 1024 * 1024
+MUTATING_METHODS = {"decide", "feedback", "cancel"}
 EVIDENCE_KEYS = {
     "modelIdentity",
     "decisionEpoch",
@@ -67,6 +71,17 @@ class TransportError(RillError):
 
 class RequestUnknown(TransportError):
     """Timeout/EOF/framing failure after a request was sent; do not assume rejected."""
+
+    def __init__(self, message: str, *, request_id: Optional[str] = None):
+        super().__init__(message, request_id=request_id, unknown=True)
+
+
+class DecisionNotRedeemable(RillError):
+    """A historical decision exists, but is not new execution authorization."""
+
+    def __init__(self, message: str, *, request_id: str, query: Mapping[str, Any]):
+        super().__init__(message, request_id=request_id)
+        self.query = dict(query)
 
 
 class RemoteError(RillError):
@@ -108,6 +123,111 @@ class PendingDecision:
     selected_features: list[float]
     status: str = "pending"
     feedback_request_id: Optional[str] = None
+    feedback_event_hash: Optional[str] = None
+    terminal: bool = False
+
+    def as_dict(self, *, include_features: bool = True) -> Dict[str, Any]:
+        return {
+            "decision_id": self.decision_id,
+            "request_id": self.request_id,
+            "action_id": self.action_id,
+            "epoch": self.epoch,
+            "decision_revision": self.decision_revision,
+            "selected_features": list(self.selected_features) if include_features else [],
+            "status": self.status,
+            "feedback_request_id": self.feedback_request_id,
+            "feedback_event_hash": self.feedback_event_hash,
+            "terminal": self.terminal,
+        }
+
+    @classmethod
+    def from_dict(cls, raw: Mapping[str, Any]) -> "PendingDecision":
+        try:
+            value = cls(
+                decision_id=str(raw["decision_id"]),
+                request_id=str(raw["request_id"]),
+                action_id=str(raw["action_id"]),
+                epoch=int(raw["epoch"]),
+                decision_revision=int(raw["decision_revision"]),
+                selected_features=[float(x) for x in raw["selected_features"]],
+                status=str(raw["status"]),
+                feedback_request_id=raw.get("feedback_request_id"),
+                feedback_event_hash=raw.get("feedback_event_hash"),
+                terminal=bool(raw.get("terminal", False)),
+            )
+        except (KeyError, TypeError, ValueError) as exc:
+            raise LocalValidationError("invalid decision record in request journal") from exc
+        return value
+
+
+@dataclass
+class RequestRecord:
+    """A bounded host-side stable-request record, not execution authorization."""
+
+    request_id: str
+    method: str
+    scope: Dict[str, str]
+    payload_hash: str
+    status: str = "pending"
+    decision_id: Optional[str] = None
+    epoch: Optional[int] = None
+    action_id: Optional[str] = None
+    decision: Optional[PendingDecision] = None
+    pinned: bool = False
+    now_ms: Optional[int] = None
+    outcome_time_ms: Optional[int] = None
+
+    def as_dict(self) -> Dict[str, Any]:
+        return {
+            "request_id": self.request_id,
+            "method": self.method,
+            "scope": self.scope,
+            "payload_hash": self.payload_hash,
+            "status": self.status,
+            "decision_id": self.decision_id,
+            "epoch": self.epoch,
+            "action_id": self.action_id,
+            "decision": (
+                self.decision.as_dict(include_features=False)
+                if self.decision is not None else None
+            ),
+            "pinned": self.pinned,
+            "now_ms": self.now_ms,
+            "outcome_time_ms": self.outcome_time_ms,
+        }
+
+    @classmethod
+    def from_dict(cls, raw: Mapping[str, Any]) -> "RequestRecord":
+        try:
+            scope = raw["scope"]
+            method = raw["method"]
+            rid = raw["request_id"]
+            if not isinstance(scope, dict):
+                raise TypeError("scope must be an object")
+            if method not in MUTATING_METHODS or not isinstance(rid, str):
+                raise TypeError("unsupported request record")
+            value = cls(
+                request_id=rid,
+                method=method,
+                scope=dict(scope),
+                payload_hash=str(raw["payload_hash"]),
+                status=str(raw.get("status", "pending")),
+                decision_id=raw.get("decision_id"),
+                epoch=raw.get("epoch"),
+                action_id=raw.get("action_id"),
+                decision=(
+                    PendingDecision.from_dict(raw["decision"])
+                    if raw.get("decision") is not None else None
+                ),
+                pinned=bool(raw.get("pinned", False)),
+                now_ms=raw.get("now_ms"),
+                outcome_time_ms=raw.get("outcome_time_ms"),
+            )
+            if not value.payload_hash or len(value.payload_hash) != 64:
+                raise ValueError("request payload hash mismatch")
+        except (KeyError, TypeError, ValueError) as exc:
+            raise LocalValidationError("invalid stable request record in journal") from exc
+        return value
 
 
 @dataclass
@@ -115,38 +235,132 @@ class ScopeState:
     client_name: str
     partition: str
     model_identity: Optional[str] = None
+    asset_identity: Optional[str] = None
     epoch: Optional[int] = None
     revision: Optional[int] = None
     learning_updates: Optional[int] = None
     durable_sha256: Optional[str] = None
-    decisions: Dict[str, PendingDecision] = field(default_factory=dict)
+    decisions: "OrderedDict[str, PendingDecision]" = field(default_factory=OrderedDict)
 
     @property
     def key(self) -> Tuple[str, str]:
         return (self.client_name, self.partition)
 
+    def remember(self, decision: PendingDecision, *, limit: int, pinned: bool = False) -> None:
+        decision.pinned = pinned or decision.status == "pending"
+        self.decisions[decision.decision_id] = decision
+        self.decisions.move_to_end(decision.decision_id)
+        self.prune_decisions(limit=limit)
+
+    def prune_decisions(self, *, limit: int) -> None:
+        # Pending and Unknown reconciliation material is never evicted merely
+        # to satisfy the cache bound. Terminal entries are oldest-first.
+        removable = [
+            did for did, decision in self.decisions.items()
+            if decision.terminal and not decision.pinned and decision.status != "pending"
+        ]
+        excess = max(0, len(self.decisions) - limit)
+        for did in removable[:excess]:
+            self.decisions.pop(did, None)
+
     def as_dict(self) -> Dict[str, Any]:
+        self.prune_decisions(limit=0)
         return {
             "scope": {"client_identity_name": self.client_name, "partition_key": self.partition},
             "model_identity": self.model_identity,
+            "asset_identity": self.asset_identity,
             "decision_epoch": self.epoch,
             "state_revision": self.revision,
             "learning_updates": self.learning_updates,
             "durable_sha256": self.durable_sha256,
-            "decisions": {
-                did: {
-                    "decision_id": d.decision_id,
-                    "request_id": d.request_id,
-                    "action_id": d.action_id,
-                    "epoch": d.epoch,
-                    "decision_revision": d.decision_revision,
-                    "selected_features": list(d.selected_features),
-                    "status": d.status,
-                    "feedback_request_id": d.feedback_request_id,
-                }
-                for did, d in self.decisions.items()
-            },
+            "decisions": {did: decision.as_dict() for did, decision in self.decisions.items()},
         }
+
+
+def canonical_json(value: Any) -> str:
+    return json.dumps(
+        value, sort_keys=True, separators=(",", ":"), allow_nan=False, ensure_ascii=False,
+    )
+
+
+def _ascii_digits(value: str) -> bool:
+    return bool(value) and all(c in "0123456789" for c in value)
+
+
+def request_payload_hash(method: str, scope: Mapping[str, Any], fields: Mapping[str, Any]) -> str:
+    """Local conflict fingerprint; Rust remains authoritative for wire hashes.
+
+    The client requires the caller to retry the identical request, including
+    now_ms. New code should pass outcome_time_ms to separate stable observation
+    time from delivery/retry time. Scope and method are part of the fingerprint.
+    """
+    stable_fields = {k: v for k, v in fields.items() if k != "scope"}
+    return hashlib.sha256(
+        canonical_json({"method": method, "scope": wire_scope(scope), "fields": stable_fields}).encode("utf-8")
+    ).hexdigest()
+
+
+def normalized_stored_outcome(value: Mapping[str, Any]) -> Dict[str, Any]:
+    if not isinstance(value, Mapping):
+        raise LocalValidationError("stored outcome must be an object")
+    if "actualCost" in value or "actualLatency" in value or "slaTimeout" in value:
+        value = {
+            "quality": value.get("quality"),
+            "actual_cost": value.get("actualCost"),
+            "actual_latency": value.get("actualLatency"),
+            "sla_timeout": value.get("slaTimeout"),
+        }
+    return wire_outcome(value)
+
+
+def feedback_event(
+    decision_id: str,
+    action_id: str,
+    reward: float,
+    outcome_time_ms: Optional[int],
+    outcome: Mapping[str, Any],
+    scope: Mapping[str, Any],
+    epoch: int,
+) -> Dict[str, Any]:
+    return {
+        "scope": wire_scope(scope),
+        "epoch": epoch,
+        "decision_id": decision_id,
+        "action_id": action_id,
+        "reward": reward,
+        "outcome_time_ms": outcome_time_ms,
+        "outcome": wire_outcome(outcome),
+    }
+
+
+def feedback_event_hash(event: Mapping[str, Any]) -> str:
+    return hashlib.sha256(canonical_json(event).encode("utf-8")).hexdigest()
+
+
+def decision_scope_namespace(scope: Any) -> str:
+    wire = wire_scope(scope)
+    client = wire["clientIdentityName"]
+    partition = wire["partitionKey"]
+    encoded = canonical_json([
+        len(client.encode("utf-8")), client,
+        len(partition.encode("utf-8")), partition,
+    ]).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()[:32]
+
+
+def validate_decision_id(decision_id: Any, epoch: Optional[int], scope: Any) -> int:
+    if not isinstance(decision_id, str):
+        raise LocalValidationError("decision_id must be a string")
+    parts = decision_id.split("-")
+    namespace = decision_scope_namespace(scope)
+    if (
+        len(parts) != 4 or parts[0] != "d"
+        or (epoch is not None and parts[1] != str(epoch))
+        or not _ascii_digits(parts[1]) or int(parts[1]) == 0
+        or not _ascii_digits(parts[2]) or int(parts[2]) == 0 or parts[3] != namespace
+    ):
+        raise LocalValidationError("decision ID does not match this scope/epoch namespace")
+    return int(parts[2])
 
 
 def _request_id(value: Optional[str]) -> str:
@@ -158,13 +372,17 @@ def _request_id(value: Optional[str]) -> str:
 
 def _committed_protocol_error(client: "RillAdaptiveClient", rid: str, message: str) -> RequestUnknown:
     """A valid mutation response with an unexpected schema may have committed."""
-    client._unresolved = {
-        "request_id": rid,
-        "method": "mutation",
-        "fields": {},
-        "reason": "invalid_success_receipt",
-    }
-    client._recovery_required = True
+    record = client._unresolved if client._unresolved and client._unresolved.request_id == rid else next(
+        (r for r in reversed(client._requests.values()) if r.request_id == rid),
+        None,
+    )
+    if record is not None:
+        record.status = "unknown"
+        record.pinned = True
+        if client._unresolved is None:
+            client._unresolved = record
+        client._recovery_required = True
+        client._save_journal()
     return RequestUnknown(message, request_id=rid)
 
 
@@ -196,8 +414,11 @@ def wire_scope(scope: Any) -> Dict[str, str]:
     elif isinstance(scope, ScopeState):
         client, partition = scope.client_name, scope.partition
     elif isinstance(scope, Mapping):
-        client = scope.get("clientIdentityName", scope.get("client_name"))
-        partition = scope.get("partitionKey", scope.get("partition"))
+        client = scope.get(
+            "clientIdentityName",
+            scope.get("client_identity_name", scope.get("client_name")),
+        )
+        partition = scope.get("partitionKey", scope.get("partition_key", scope.get("partition")))
     elif isinstance(scope, (tuple, list)) and len(scope) == 2:
         client, partition = scope
     else:
@@ -238,6 +459,15 @@ def wire_view(view: Mapping[str, Any]) -> Dict[str, Any]:
 def wire_outcome(outcome: Mapping[str, Any]) -> Dict[str, Any]:
     if not isinstance(outcome, Mapping):
         raise LocalValidationError("outcome must be an object")
+    if set(outcome) == {"quality", "actualCost", "actualLatency", "slaTimeout"}:
+        return {
+            "quality": outcome["quality"],
+            "actualCost": outcome["actualCost"],
+            "actualLatency": outcome["actualLatency"],
+            "slaTimeout": outcome["slaTimeout"],
+        }
+    if set(outcome) - {"quality", "actual_cost", "actual_latency", "sla_timeout"}:
+        raise LocalValidationError("outcome has unsupported fields")
     result = {}
     for host_name, wire_name in (
         ("quality", "quality"),
@@ -247,7 +477,12 @@ def wire_outcome(outcome: Mapping[str, Any]) -> Dict[str, Any]:
     ):
         if host_name not in outcome:
             raise LocalValidationError(f"outcome missing {host_name}")
-        result[wire_name] = outcome[host_name]
+        value = outcome[host_name]
+        if host_name != "sla_timeout" and (
+            type(value) not in (int, float) or not math.isfinite(float(value))
+        ):
+            raise LocalValidationError(f"{host_name} must be a finite number")
+        result[wire_name] = value
     if type(result["slaTimeout"]) is not bool:
         raise LocalValidationError("sla_timeout must be bool")
     return result
@@ -360,7 +595,12 @@ def _reader_thread(stream: Any, frames: "queue.Queue[Tuple[str, Any]]") -> None:
                 frames.put(("invalid_frame", {"length": len(line)}))
                 return
             try:
-                message = json.loads(line)
+                message = json.loads(
+                    line,
+                    parse_constant=lambda value: (_ for _ in ()).throw(
+                        ValueError(f"non-finite JSON number {value}")
+                    ),
+                )
             except Exception as exc:  # malformed JSON from product process
                 frames.put(("invalid_json", str(exc)))
                 return
@@ -384,6 +624,11 @@ class RillAdaptiveClient:
         stderr_path: Optional[os.PathLike[str] | str] = None,
         evidence_log: Optional[os.PathLike[str] | str] = None,
         trace_path: Optional[os.PathLike[str] | str] = None,
+        trace_max_bytes: int = 8 * 1024 * 1024,
+        trace_backups: int = 2,
+        request_journal_path: Optional[os.PathLike[str] | str] = None,
+        max_requests: int = 2048,
+        max_decisions_per_scope: int = 512,
         env: Optional[Mapping[str, str]] = None,
         logical_clock: bool = False,
         logical_epoch_ms: Optional[int] = None,
@@ -394,6 +639,14 @@ class RillAdaptiveClient:
             raise LocalValidationError("argv must contain the runtime binary and model/config arguments")
         if timeout <= 0 or stop_timeout <= 0:
             raise LocalValidationError("timeouts must be positive")
+        for name, value, minimum in (
+            ("trace_max_bytes", trace_max_bytes, 65536),
+            ("trace_backups", trace_backups, 0),
+            ("max_requests", max_requests, 64),
+            ("max_decisions_per_scope", max_decisions_per_scope, 16),
+        ):
+            if type(value) is not int or value < minimum:
+                raise LocalValidationError(f"{name} must be an integer >= {minimum}")
         reserved = {
             "serve", "--state", "--client-name", "--partition", "--evidence-log",
             "--logical-clock", "--logical-epoch-ms", "--allow-request-scope",
@@ -413,6 +666,13 @@ class RillAdaptiveClient:
         self.stderr_path = Path(stderr_path).expanduser().absolute() if stderr_path else None
         self.evidence_log = Path(evidence_log).expanduser().absolute() if evidence_log else None
         self.trace_path = Path(trace_path).expanduser().absolute() if trace_path else None
+        self.trace_max_bytes = trace_max_bytes
+        self.trace_backups = trace_backups
+        self.request_journal_path = (
+            Path(request_journal_path).expanduser().absolute() if request_journal_path else None
+        )
+        self.max_requests = max_requests
+        self.max_decisions_per_scope = max_decisions_per_scope
         self.logical_clock = logical_clock
         self.logical_epoch_ms = logical_epoch_ms
         self.allow_request_scope = allow_request_scope
@@ -423,20 +683,170 @@ class RillAdaptiveClient:
             self.env = dict(env)
         self.process: Optional[subprocess.Popen[bytes]] = None
         self._recovery_required = False
-        self._unresolved: Optional[Dict[str, str]] = None
+        self._unresolved: Optional[RequestRecord] = None
         self._reconciled: set[str] = set()
         self.process_history: list[Dict[str, Any]] = []
         self.start_count = 0
         self.restart_count = 0
         self._frames: Optional["queue.Queue[Tuple[str, Any]]"] = None
+        self._reader_thread: Optional[threading.Thread] = None
         self._stderr_handle: Any = None
         # RLock lets restart() reuse call() while still serializing all requests.
         self._call_lock = threading.RLock()
         self.scope_state = ScopeState(client_name, partition)
+        self._scopes: Dict[Tuple[str, str], ScopeState] = {
+            (client_name, partition): self.scope_state,
+        }
         self._last_evidence: Optional[Dict[str, Any]] = None
-        self._request_payloads: Dict[str, str] = {}
+        self._requests: "OrderedDict[Tuple[str, str, str], RequestRecord]" = OrderedDict()
+        self._journal_loaded = False
+        if self.request_journal_path is not None:
+            self._load_journal()
         if autostart:
             self.start()
+
+    @staticmethod
+    def _request_key(scope: Mapping[str, Any], rid: str) -> Tuple[str, str, str]:
+        wire = wire_scope(scope)
+        return (wire["clientIdentityName"], wire["partitionKey"], rid)
+
+    def _scope_for(self, scope: Any = None) -> ScopeState:
+        wire = wire_scope(scope) if scope else wire_scope(self.scope)
+        key = (wire["clientIdentityName"], wire["partitionKey"])
+        if key == self.scope_state.key:
+            return self.scope_state
+        state = self._scopes.get(key)
+        if state is None:
+            state = ScopeState(*key)
+            self._scopes[key] = state
+        return state
+
+    def _load_journal(self) -> None:
+        assert self.request_journal_path is not None
+        path = self.request_journal_path
+        try:
+            if path.is_symlink() or not path.is_file():
+                return
+            if path.stat().st_size > MAX_JOURNAL_READ:
+                raise LocalValidationError("request journal exceeds bounded read")
+            raw = path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            return
+        try:
+            snapshot = json.loads(raw)
+            records = snapshot["requests"]
+            if snapshot.get("schema") != "rillml-request-journal-v1" or not isinstance(records, list):
+                raise ValueError("schema/requests")
+            for item in records[-self.max_requests:]:
+                record = RequestRecord.from_dict(item)
+                key = self._request_key(record.scope, record.request_id)
+                self._requests[key] = record
+                if record.decision is not None:
+                    scope = self._scope_for(record.scope)
+                    record.decision.selected_features = []
+                    scope.remember(
+                        record.decision,
+                        limit=self.max_decisions_per_scope,
+                        pinned=record.decision.status == "pending",
+                    )
+                if record.pinned and record.status in {"pending", "unknown"}:
+                    record.status = "unknown"
+                    record.pinned = True
+                    self._unresolved = record
+                    self._recovery_required = True
+            self._journal_loaded = True
+        except (OSError, ValueError, TypeError, KeyError, json.JSONDecodeError) as exc:
+            if isinstance(exc, LocalValidationError):
+                raise
+            raise LocalValidationError(f"invalid request journal {path}: {exc}") from exc
+
+    def _save_journal(self) -> None:
+        if self.request_journal_path is None:
+            return
+        path = self.request_journal_path
+        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        # Never persist views, outcomes, reward or features. Stable timestamps
+        # are retained solely to replay the identical logical request; the
+        # original payload remains in the host's task/execution record.
+        records = [
+            record.as_dict() for record in self._requests.values()
+            if record.pinned or record.status in {"pending", "unknown", "committed_history"}
+        ][-self.max_requests:]
+        snapshot = {"schema": "rillml-request-journal-v1", "requests": records}
+        raw = (json.dumps(snapshot, separators=(",", ":"), allow_nan=False) + "\n").encode("utf-8")
+        if len(raw) > MAX_JOURNAL_READ:
+            raise LocalValidationError("pinned request journal exceeds bound; resolve or prune records")
+        temporary = path.with_name(path.name + f".tmp-{os.getpid()}-{uuid.uuid4().hex[:8]}")
+        try:
+            with temporary.open("wb") as handle:
+                handle.write(raw)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.chmod(temporary, 0o600)
+            os.replace(temporary, path)
+        finally:
+            try:
+                temporary.unlink()
+            except FileNotFoundError:
+                pass
+
+    def _remember_request(self, record: RequestRecord) -> None:
+        key = self._request_key(record.scope, record.request_id)
+        self._requests[key] = record
+        self._requests.move_to_end(key)
+        if len(self._requests) > self.max_requests:
+            removable = [
+                k for k, r in self._requests.items()
+                if not r.pinned and r.status not in {"pending", "unknown"}
+            ]
+            while len(self._requests) > self.max_requests and removable:
+                self._requests.pop(removable.pop(0), None)
+        if len(self._requests) > self.max_requests:
+            raise LocalValidationError("too many pinned/unknown requests; reconcile before new work")
+        self._save_journal()
+
+    def _resolve_request(self, rid: str, scope: Any = None) -> None:
+        wire = wire_scope(scope or self.scope)
+        if (
+            self._unresolved is not None
+            and self._unresolved.request_id == rid
+            and self._unresolved.scope == wire
+        ):
+            self._unresolved = None
+        record = self._requests.get(self._request_key(wire, rid))
+        if record is not None:
+            record.pinned = False
+            if record.status not in {"committed_history", "cancelled_history"}:
+                record.status = "resolved"
+        if self._unresolved is None:
+            self._unresolved = next(
+                (r for r in self._requests.values() if r.status == "unknown" and r.pinned),
+                None,
+            )
+        self._recovery_required = self._unresolved is not None
+        self._save_journal()
+
+    def _check_request_conflict(self, method: str, scope: Mapping[str, Any], fields: Mapping[str, Any], rid: str) -> RequestRecord:
+        wire = wire_scope(scope)
+        digest = request_payload_hash(method, wire, fields)
+        key = (wire["clientIdentityName"], wire["partitionKey"], rid)
+        previous = self._requests.get(key)
+        if previous is not None:
+            if previous.method != method or previous.payload_hash != digest:
+                raise LocalValidationError(
+                    f"request id {rid!r} was already used in this scope with different stable payload"
+                )
+            self._requests.move_to_end(key)
+            return previous
+        # Request identity is scoped. The same random/correlation ID in two
+        # different partitions is not a cross-scope payload conflict; scope is
+        # always included in the local fingerprint and sent on the wire.
+        record = RequestRecord(
+            request_id=rid, method=method, scope=wire, payload_hash=digest,
+            status="pending", pinned=False,
+        )
+        self._remember_request(record)
+        return record
 
     @property
     def scope(self) -> Dict[str, str]:
@@ -493,6 +903,7 @@ class RillAdaptiveClient:
             name=f"rill-adaptive-reader-{self.process.pid}",
             daemon=True,
         )
+        self._reader_thread = thread
         thread.start()
         self.process_history.append({"event": "start", "pid": self.process.pid, "start_count": self.start_count})
 
@@ -503,31 +914,49 @@ class RillAdaptiveClient:
         entry = dict(event)
         entry["pid"] = self.pid
         entry["unixMs"] = int(time.time() * 1000)
-        fd = os.open(self.trace_path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
-        with os.fdopen(fd, "ab") as handle:
-            handle.write((json.dumps(entry, separators=(",", ":"), allow_nan=False) + "\n").encode())
+        line = (json.dumps(entry, separators=(",", ":"), allow_nan=False) + "\n").encode()
+        try:
+            size = self.trace_path.stat().st_size if self.trace_path.exists() else 0
+            if size + len(line) > self.trace_max_bytes:
+                for index in range(max(0, self.trace_backups - 1), 0, -1):
+                    source = self.trace_path.with_name(self.trace_path.name + f".{index}")
+                    target = self.trace_path.with_name(self.trace_path.name + f".{index + 1}")
+                    if source.exists():
+                        os.replace(source, target)
+                if self.trace_backups:
+                    os.replace(self.trace_path, self.trace_path.with_name(self.trace_path.name + ".1"))
+                else:
+                    self.trace_path.unlink(missing_ok=True)
+            fd = os.open(self.trace_path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+            with os.fdopen(fd, "ab") as handle:
+                handle.write(line)
+        except OSError:
+            # Observability must not turn a committed mutation into Unknown.
+            return
 
-    def _record_evidence(self, evidence: Mapping[str, Any]) -> Dict[str, Any]:
+    def _record_evidence(self, evidence: Mapping[str, Any], scope: Any = None) -> Dict[str, Any]:
         current = dict(evidence)
-        old_model = self.scope_state.model_identity
+        state = self._scope_for(scope)
+        old_model = state.model_identity
         if old_model is not None and current["model_identity"] != old_model:
             raise ProtocolError(f"model identity changed within scope: {old_model!r} -> {current['model_identity']!r}")
-        if self.scope_state.epoch is not None and current["decision_epoch"] < self.scope_state.epoch:
+        if state.epoch is not None and current["decision_epoch"] < state.epoch:
             raise ProtocolError("decision epoch moved backwards; refusing to mix scope generations")
-        if self.scope_state.revision is not None:
-            if current["decision_epoch"] == self.scope_state.epoch and current["state_revision"] < self.scope_state.revision:
+        if state.revision is not None:
+            if current["decision_epoch"] == state.epoch and current["state_revision"] < state.revision:
                 raise ProtocolError("state revision moved backwards; refusing implicit reset")
             if (
-                current["decision_epoch"] == self.scope_state.epoch
-                and current["state_revision"] == self.scope_state.revision
-                and current["durable_sha256"] != self.scope_state.durable_sha256
+                current["decision_epoch"] == state.epoch
+                and current["state_revision"] == state.revision
+                and current["durable_sha256"] != state.durable_sha256
             ):
                 raise ProtocolError("same epoch/revision has a different durable hash")
-        self.scope_state.model_identity = current["model_identity"]
-        self.scope_state.epoch = current["decision_epoch"]
-        self.scope_state.revision = current["state_revision"]
-        self.scope_state.learning_updates = current["learning_updates"]
-        self.scope_state.durable_sha256 = current["durable_sha256"]
+        state = self._scope_for(scope)
+        state.model_identity = current["model_identity"]
+        state.epoch = current["decision_epoch"]
+        state.revision = current["state_revision"]
+        state.learning_updates = current["learning_updates"]
+        state.durable_sha256 = current["durable_sha256"]
         self._last_evidence = current
         return current
 
@@ -549,20 +978,45 @@ class RillAdaptiveClient:
         """
         with self._call_lock:
             rid = _request_id(request_id)
+            field_map = dict(fields or {})
+            raw_scope = field_map.get("scope")
+            scope = wire_scope(raw_scope if raw_scope is not None else self.scope)
             if self._recovery_required:
-                unresolved_rid = self._unresolved["request_id"] if self._unresolved else None
+                unresolved = self._unresolved
+                unresolved_rid = unresolved.request_id if unresolved else None
                 allowed_recovery = (
                     method in {"inspect", "query", "restart"}
-                    or (rid == unresolved_rid and rid in self._reconciled)
+                    or (
+                        unresolved is not None
+                        and rid == unresolved_rid
+                        and scope == unresolved.scope
+                        and rid in self._reconciled
+                    )
                 )
                 if not allowed_recovery:
                     raise RequestUnknown(
-                        "previous decide/feedback is unresolved; restart and reconcile its stable ID before new work",
+                        "previous mutation is unresolved; query/reconcile its original scope and stable ID before new work",
                         request_id=rid,
                     )
             if self.process is None or self.process.poll() is not None or self._frames is None:
                 raise TransportError("runtime is not running; call restart() before reconciliation or new work")
-            request = {"request_id": rid, "method": method, **dict(fields or {})}
+            if method in MUTATING_METHODS:
+                request_record = self._check_request_conflict(method, scope, field_map, rid)
+                request_record.decision_id = field_map.get("decision_id")
+                request_record.action_id = field_map.get("action_id")
+                if field_map.get("now_ms") is not None:
+                    request_record.now_ms = field_map["now_ms"]
+                if field_map.get("outcome_time_ms") is not None:
+                    request_record.outcome_time_ms = field_map["outcome_time_ms"]
+                scope_state = self._scopes.get((scope["clientIdentityName"], scope["partitionKey"]))
+                if scope_state is not None:
+                    request_record.epoch = scope_state.epoch
+                    if request_record.decision_id in scope_state.decisions:
+                        request_record.decision = scope_state.decisions[request_record.decision_id]
+                self._save_journal()
+            else:
+                request_record = None
+            request = {"request_id": rid, "method": method, **field_map}
             try:
                 raw = (json.dumps(request, separators=(",", ":"), allow_nan=False) + "\n").encode("utf-8")
             except (TypeError, ValueError) as exc:
@@ -571,12 +1025,7 @@ class RillAdaptiveClient:
                 raise LocalValidationError(f"request JSON exceeds {MAX_FRAME} bytes")
             process = self.process
             frames = self._frames
-            payload_hash = json.dumps(fields or {}, sort_keys=True, separators=(",", ":"), allow_nan=False)
-            previous_payload = self._request_payloads.get(rid)
-            if previous_payload is not None and previous_payload != payload_hash:
-                raise LocalValidationError(f"request id {rid!r} was already used with a different payload")
             self._trace({"direction": "request", "request": request})
-            self._request_payloads[rid] = payload_hash
             try:
                 assert process.stdin is not None
                 process.stdin.write(raw)
@@ -585,7 +1034,7 @@ class RillAdaptiveClient:
                     after_send()
             except Exception as exc:
                 self._trace({"direction": "write_error", "request_id": rid, "error": str(exc)})
-                self._discard_after_unknown(rid, method, fields)
+                self._discard_after_unknown(rid, method, scope, request_record)
                 raise RequestUnknown(f"{method} write/flush failed: {exc}; outcome unknown", request_id=rid) from exc
             if before_wait is not None:
                 before_wait()
@@ -594,21 +1043,21 @@ class RillAdaptiveClient:
                 kind, value = frames.get(timeout=deadline)
             except queue.Empty:
                 self._trace({"direction": "timeout", "request_id": rid})
-                self._discard_after_unknown(rid, method, fields)
+                self._discard_after_unknown(rid, method, scope, request_record)
                 raise RequestUnknown(
                     f"{method} timed out after {deadline}s; commit state is unknown and the connection is discarded",
                     request_id=rid,
                 ) from None
             if kind != "message":
                 self._trace({"direction": "transport_error", "request_id": rid, "kind": kind, "value": value})
-                self._discard_after_unknown(rid, method, fields)
+                self._discard_after_unknown(rid, method, scope, request_record)
                 raise RequestUnknown(
                     f"{method} transport failure ({kind}: {value}); commit state is unknown",
                     request_id=rid,
                 )
             message = value
             if not isinstance(message, dict):
-                self._discard_after_unknown(rid, method, fields)
+                self._discard_after_unknown(rid, method, scope, request_record)
                 raise RequestUnknown(f"{method} response is not an object; outcome unknown", request_id=rid)
             keys = set(message)
             valid_envelope = (
@@ -616,7 +1065,7 @@ class RillAdaptiveClient:
                 or keys == {"request_id", "error"}
             )
             if not valid_envelope or message.get("request_id") != rid:
-                self._discard_after_unknown(rid, method, fields)
+                self._discard_after_unknown(rid, method, scope, request_record)
                 raise RequestUnknown(
                     f"{method} response envelope/request id mismatch: {message!r}",
                     request_id=rid,
@@ -624,12 +1073,22 @@ class RillAdaptiveClient:
             if "error" in message:
                 error = message["error"]
                 if not isinstance(error, dict) or set(error) != {"code", "message", "retryable"}:
-                    self._discard_after_unknown(rid, method, fields)
+                    self._discard_after_unknown(rid, method, scope, request_record)
                     raise RequestUnknown(f"{method} malformed error envelope; outcome unknown", request_id=rid)
                 self._trace({"direction": "response", "request_id": rid, "response": message})
                 if error.get("code") in {"durable_commit_failed", "unknown_commit"}:
-                    self._unresolved = {"request_id": rid, "method": method, "fields": dict(fields)}
-                    self._recovery_required = True
+                    if request_record is not None:
+                        request_record.status = "unknown"
+                        request_record.pinned = True
+                        if self._unresolved is None:
+                            self._unresolved = request_record
+                    self._recovery_required = self._unresolved is not None
+                    self._save_journal()
+                elif request_record is not None and not error.get("unknown", False):
+                    # A definite rejection did not commit this mutation.
+                    request_record.status = "rejected"
+                    request_record.pinned = False
+                    self._save_journal()
                 raise RemoteError(
                     error["code"], str(error["message"]), error["retryable"],
                     request_id=rid, raw=error,
@@ -651,17 +1110,29 @@ class RillAdaptiveClient:
                 pass
             return message["result"]
 
-    def _discard_after_unknown(self, rid: str, method: str, fields: Mapping[str, Any]) -> None:
+    def _discard_after_unknown(
+        self,
+        rid: str,
+        method: str,
+        scope: Mapping[str, Any],
+        record: Optional[RequestRecord],
+    ) -> None:
         """Kill a possibly desynchronized process and require reconciliation."""
-        if self._unresolved is None and method in {"decide", "feedback"}:
-            self._unresolved = {"request_id": rid, "method": method, "fields": dict(fields)}
+        if method in MUTATING_METHODS and record is not None:
+            record.status = "unknown"
+            record.pinned = True
+            if self._unresolved is None:
+                self._unresolved = record
+            self._save_journal()
         try:
             self.stop(graceful=False)
         finally:
             self._recovery_required = self._unresolved is not None
 
     def _scope_fields(self, scope: Any) -> Dict[str, Any]:
-        return {} if scope is None else {"scope": wire_scope(scope)}
+        if scope is None or self._is_own_scope(scope):
+            return {}
+        return {"scope": wire_scope(scope)}
 
     def _is_own_scope(self, scope: Any) -> bool:
         return scope is None or wire_scope(scope) == {
@@ -677,7 +1148,7 @@ class RillAdaptiveClient:
     ) -> Dict[str, Any]:
         raw = self.call("inspect", self._scope_fields(scope), request_id=request_id)
         evidence = normalize_evidence(raw)
-        return self._record_evidence(evidence) if self._is_own_scope(scope) else evidence
+        return self._record_evidence(evidence, scope)
 
     def handshake(
         self,
@@ -694,6 +1165,14 @@ class RillAdaptiveClient:
         }
         if result.get("scope") != expected or result.get("featureCount") != 24:
             raise ProtocolError("handshake scope/feature identity mismatch")
+        asset = result.get("assetIdentity")
+        if asset is not None:
+            if not isinstance(asset, str) or len(asset) != 64:
+                raise ProtocolError("invalid handshake assetIdentity")
+            state = self._scope_for(scope)
+            if state.asset_identity is not None and state.asset_identity != asset:
+                raise ProtocolError("signed asset identity changed within scope")
+            state.asset_identity = asset
         return result
 
     def health(
@@ -726,7 +1205,7 @@ class RillAdaptiveClient:
         """Explicitly initialize another scope on a shared-state trusted host."""
         raw = self.call("initialize", self._scope_fields(scope), request_id=request_id)
         evidence = normalize_evidence(raw)
-        return self._record_evidence(evidence) if self._is_own_scope(scope) else evidence
+        return self._record_evidence(evidence, scope)
 
     def diagnostics(self, *, scope: Any = None, request_id: Optional[str] = None) -> Dict[str, Any]:
         result = self.call("diagnostics", self._scope_fields(scope), request_id=request_id)
@@ -770,8 +1249,6 @@ class RillAdaptiveClient:
             raise _committed_protocol_error(self, rid, f"invalid decide receipt; commit unknown: {raw!r}")
         try:
             evidence = normalize_evidence(raw["state"])
-            if self._is_own_scope(scope):
-                evidence = self._record_evidence(evidence)
         except ProtocolError as exc:
             raise _committed_protocol_error(self, rid, f"invalid decide evidence; commit unknown: {exc}") from exc
         action = raw["action_id"]
@@ -793,20 +1270,36 @@ class RillAdaptiveClient:
         if action is None and mode != "defer":
             raise _committed_protocol_error(self, rid, "null action requires defer mode; commit unknown")
         if action is not None:
+            try:
+                validate_decision_id(did, evidence["decision_epoch"], scope or self.scope)
+            except LocalValidationError as exc:
+                raise _committed_protocol_error(self, rid, f"{exc}; commit unknown") from exc
+        try:
+            evidence = self._record_evidence(evidence, scope)
+        except ProtocolError as exc:
+            raise _committed_protocol_error(self, rid, f"inconsistent decide evidence; commit unknown: {exc}") from exc
+        if action is not None:
             selected = next(c for c in wire["candidates"] if c["id"] == action)
-            parts = did.split("-") if did else []
-            sequence = int(parts[2]) if len(parts) == 4 and parts[0] == "d" and parts[2].isdigit() and len(parts[3]) == 32 else None
-            if sequence is None or parts[1] != str(evidence["decision_epoch"]):
-                raise _committed_protocol_error(self, rid, f"decision id {did!r} does not match evidence epoch; commit unknown")
-            if self._is_own_scope(scope):
-                self.scope_state.decisions[did] = PendingDecision(
-                    decision_id=did,
-                    request_id=rid,
-                    action_id=action,
-                    epoch=evidence["decision_epoch"],
-                    decision_revision=evidence["state_revision"],
-                    selected_features=list(selected["features"]),
-                )
+            decision = PendingDecision(
+                decision_id=did,
+                request_id=rid,
+                action_id=action,
+                epoch=evidence["decision_epoch"],
+                decision_revision=evidence["state_revision"],
+                selected_features=list(selected["features"]),
+            )
+            self._scope_for(scope).remember(
+                decision, limit=self.max_decisions_per_scope,
+            )
+            record = self._requests.get(self._request_key(scope or self.scope, rid))
+            if record is not None:
+                record.decision_id = did
+                record.epoch = evidence["decision_epoch"]
+                record.action_id = action
+                record.decision = decision
+                record.status = "committed_history"
+                record.pinned = False
+                self._resolve_request(rid, scope)
         return {
             "action_id": action,
             "decision_id": did,
@@ -822,6 +1315,7 @@ class RillAdaptiveClient:
         now_ms: int,
         outcome: Mapping[str, Any],
         *,
+        outcome_time_ms: Optional[int] = None,
         scope: Any = None,
         request_id: Optional[str] = None,
         after_send: Optional[Any] = None,
@@ -831,45 +1325,94 @@ class RillAdaptiveClient:
         if not isinstance(decision_id, str) or not decision_id or not isinstance(action_id, str) or not action_id:
             raise LocalValidationError("decision_id/action_id must be nonempty strings")
         if type(now_ms) is not int or now_ms < 0:
-            raise LocalValidationError("feedback now_ms is the nonnegative outcome timestamp in the active clock")
+            raise LocalValidationError("feedback now_ms must be a nonnegative active-clock value")
+        if outcome_time_ms is not None and (
+            type(outcome_time_ms) is not int or outcome_time_ms < 0
+        ):
+            raise LocalValidationError("outcome_time_ms must be a nonnegative active-clock value")
         try:
             reward = float(reward)
+            if not math.isfinite(reward):
+                raise ValueError("nonfinite reward")
         except (TypeError, ValueError):
-            raise LocalValidationError("reward must be numeric") from None
+            raise LocalValidationError("reward must be a finite number") from None
+        wire_outcome_value = wire_outcome(outcome)
+        fields: Dict[str, Any] = {
+            "decision_id": decision_id,
+            "action_id": action_id,
+            "reward": reward,
+            "now_ms": now_ms,
+            "outcome": wire_outcome_value,
+            **self._scope_fields(scope),
+        }
+        if outcome_time_ms is not None:
+            fields["outcome_time_ms"] = outcome_time_ms
         raw = self.call(
             "feedback",
-            {
-                "decision_id": decision_id,
-                "action_id": action_id,
-                "reward": reward,
-                "now_ms": now_ms,
-                "outcome": wire_outcome(outcome),
-                **self._scope_fields(scope),
-            },
+            fields,
             request_id=rid,
             after_send=after_send,
             before_wait=before_wait,
         )
         if not isinstance(raw, dict) or set(raw) != {"status", "decision_id", "action_id", "state", "observation_status"}:
             raise _committed_protocol_error(self, rid, f"invalid feedback receipt; commit unknown: {raw!r}")
+        if raw["status"] not in {"learned", "accepted_no_update"}:
+            raise _committed_protocol_error(self, rid, f"invalid feedback status {raw['status']!r}; commit unknown")
+        if raw["observation_status"] != "committed":
+            raise _committed_protocol_error(self, rid, "feedback observation is not committed; commit unknown")
         try:
             evidence = normalize_evidence(raw["state"])
-            if self._is_own_scope(scope):
-                evidence = self._record_evidence(evidence)
         except ProtocolError as exc:
             raise _committed_protocol_error(self, rid, f"invalid feedback evidence; commit unknown: {exc}") from exc
         if raw["decision_id"] != decision_id or raw["action_id"] != action_id:
             raise _committed_protocol_error(self, rid, "feedback receipt does not match requested decision/action; commit unknown")
-        pending = self.scope_state.decisions.get(decision_id) if self._is_own_scope(scope) else None
-        if pending is not None:
-            pending.status = "committed"
-            pending.feedback_request_id = rid
+        state = self._scope_for(scope)
+        expected_epoch = state.epoch
+        try:
+            validate_decision_id(decision_id, expected_epoch or evidence["decision_epoch"], scope or self.scope)
+        except LocalValidationError as exc:
+            raise _committed_protocol_error(self, rid, f"feedback scope/epoch mismatch: {exc}") from exc
+        event_time = outcome_time_ms if outcome_time_ms is not None else (
+            now_ms if self.logical_clock else None
+        )
+        if event_time is not None and self.logical_clock and self.logical_epoch_ms is not None:
+            event_time = self.logical_epoch_ms + event_time
+        event = feedback_event(
+            decision_id, action_id, reward, event_time, wire_outcome_value,
+            scope or self.scope, evidence["decision_epoch"],
+        )
+        try:
+            evidence = self._record_evidence(evidence, scope)
+        except ProtocolError as exc:
+            raise _committed_protocol_error(self, rid, f"inconsistent feedback evidence; commit unknown: {exc}") from exc
+        pending = state.decisions.get(decision_id)
+        if pending is None:
+            pending = PendingDecision(
+                decision_id=decision_id, request_id=rid, action_id=action_id,
+                epoch=evidence["decision_epoch"], decision_revision=evidence["state_revision"],
+                selected_features=[],
+            )
+        if pending.action_id != action_id or pending.epoch != evidence["decision_epoch"]:
+            raise _committed_protocol_error(self, rid, "feedback does not match cached decision action/epoch")
+        pending.status = "committed"
+        pending.terminal = True
+        pending.feedback_request_id = rid
+        pending.feedback_event_hash = feedback_event_hash(event)
+        state.remember(pending, limit=self.max_decisions_per_scope)
+        record = self._requests.get(self._request_key(scope or self.scope, rid))
+        if record is not None:
+            record.decision = pending
+            record.epoch = evidence["decision_epoch"]
+            record.status = "committed_history"
+            record.pinned = False
+        self._resolve_request(rid, scope)
         return {
             "status": raw["status"],
             "decision_id": raw["decision_id"],
             "action_id": raw["action_id"],
             "state": evidence,
             "observation_status": raw["observation_status"],
+            "event_hash": feedback_event_hash(event),
         }
 
     def cancel(
@@ -905,11 +1448,16 @@ class RillAdaptiveClient:
         if raw["decision_id"] != decision_id or raw["action_id"] != action_id:
             raise _committed_protocol_error(self, rid, "cancel receipt identity mismatch; commit unknown")
         evidence = normalize_evidence(raw["state"])
-        if self._is_own_scope(scope):
-            evidence = self._record_evidence(evidence)
-        pending = self.scope_state.decisions.get(decision_id) if self._is_own_scope(scope) else None
+        evidence = self._record_evidence(evidence, scope)
+        pending = self._scope_for(scope).decisions.get(decision_id)
         if pending is not None:
             pending.status = "cancelled"
+            pending.terminal = True
+        record = self._requests.get(self._request_key(scope or self.scope, rid))
+        if record is not None:
+            record.status = "cancelled_history"
+            record.pinned = False
+        self._resolve_request(rid, scope)
         return {
             "status": raw["status"],
             "decision_id": raw["decision_id"],
@@ -943,17 +1491,62 @@ class RillAdaptiveClient:
             fields["correlation_id"] = correlation_id
         fields.update(self._scope_fields(scope))
         raw = self.call("query", fields, request_id=request_id)
-        if not isinstance(raw, dict) or set(raw) != {"status", "decisionId", "actionId", "state"}:
+        if not isinstance(raw, dict) or not {"status", "decisionId", "actionId", "state"} <= set(raw):
             raise ProtocolError(f"invalid query receipt: {raw!r}")
+        status = raw["status"]
+        if status not in {
+            "pending", "committed", "cancelled", "expired", "deferred",
+            "unknown", "rejected", "rejected_invalid_time", "pruned",
+        }:
+            raise ProtocolError(f"unexpected query status {status!r}")
+        if raw["decisionId"] is not None and not isinstance(raw["decisionId"], str):
+            raise ProtocolError("query decisionId type")
+        if raw["actionId"] is not None and not isinstance(raw["actionId"], str):
+            raise ProtocolError("query actionId type")
         evidence = normalize_evidence(raw["state"])
-        if self._is_own_scope(scope):
-            evidence = self._record_evidence(evidence)
-        return {
-            "status": raw["status"],
+        state = self._scope_for(scope)
+        if raw["decisionId"] is not None:
+            validate_decision_id(raw["decisionId"], None, scope or self.scope)
+        if (
+            state.epoch is not None
+            and evidence["decision_epoch"] != state.epoch
+            and raw["decisionId"] is not None
+        ):
+            # Historical query in a fenced epoch: do not rewind the current
+            # scope's revision/evidence high-water mark.
+            historical_evidence = dict(evidence)
+            evidence = historical_evidence
+        else:
+            evidence = self._record_evidence(evidence, scope)
+        result = {
+            "status": status,
             "decision_id": raw["decisionId"],
             "action_id": raw["actionId"],
             "state": evidence,
+            # Query is historical evidence only. It never authorizes execution.
+            "execution_authorized": False,
         }
+        observation = raw.get("observation")
+        if observation is not None:
+            if not isinstance(observation, dict):
+                raise ProtocolError("query observation must be an object")
+            for wire_name, host_name in (
+                ("reward", "reward"), ("outcomeTimeMs", "outcome_time_ms"),
+                ("outcome", "outcome"),
+                ("feedbackRequestId", "feedback_request_id"),
+                ("learningUpdate", "learning_update"),
+            ):
+                if wire_name in observation:
+                    result[host_name] = observation[wire_name]
+        for wire_name, host_name in (
+            ("reward", "reward"), ("outcomeTimeMs", "outcome_time_ms"),
+            ("outcome", "outcome"), ("feedbackRequestId", "feedback_request_id"),
+            ("requestHash", "request_hash"), ("feedbackHash", "feedback_hash"),
+            ("eventHash", "event_hash"), ("epoch", "epoch"),
+        ):
+            if wire_name in raw:
+                result[host_name] = raw[wire_name]
+        return result
 
     def reconcile_decide(
         self,
@@ -962,47 +1555,85 @@ class RillAdaptiveClient:
         *,
         now_ms: Optional[int] = None,
         probe_allowed: bool = False,
+        scope: Any = None,
         request_id: Optional[str] = None,
+        allow_committed_replay: bool = False,
     ) -> Dict[str, Any]:
-        """Replay a lost decide only after correlation proves the original index.
+        """Reconcile a lost decide without granting new tool execution.
 
-        If correlation is unknown, no automatic new decision is created: the
-        request may be uncommitted or pruned, which the current query cannot
-        distinguish. In that case use a deterministic host fallback or stop.
+        Only an unexpired pending receipt may be replayed, and even that is the
+        same logical decision, not permission to execute it a second time.
+        committed/cancelled/expired/rejected/pruned are history and never an
+        execution permit. ``allow_committed_replay`` is retained only for callers
+        that explicitly need the original receipt; it still sets
+        execution_authorized=False and must not run a tool.
         """
         rid = _request_id(request_id or correlation_id)
+        wire = wire_scope(scope or self.scope)
         if rid != correlation_id:
             raise LocalValidationError("replayed decide request_id must equal correlation_id")
-        query = self.query(correlation_id=correlation_id)
+        local = self._requests.get((wire["clientIdentityName"], wire["partitionKey"], rid))
+        if local is None or local.method != "decide":
+            raise RequestUnknown(
+                "no original stable decide record in this host; supply its durable task record and stop "
+                "(a restarted client never invents a replacement decision)",
+                request_id=rid,
+            )
+        if local.payload_hash != request_payload_hash(
+            "decide", wire,
+            {
+                "view": wire_view(view), "probe_allowed": bool(probe_allowed),
+                **({"now_ms": now_ms} if now_ms is not None else {}),
+            },
+        ):
+            raise LocalValidationError("reconcile_decide payload differs from the original stable request")
+        query = self.query(correlation_id=correlation_id, scope=wire)
         if query["status"] == "deferred":
-            if self._unresolved and self._unresolved["request_id"] == rid:
-                self._unresolved = None
-                self._recovery_required = False
+            self._resolve_request(rid, wire)
+            record = self._requests.get((wire["clientIdentityName"], wire["partitionKey"], rid))
+            if record is not None:
+                record.status = "deferred_history"
             return {
                 "action_id": None, "decision_id": None, "decision_mode": "defer",
-                "state": query["state"],
+                "state": query["state"], "execution_authorized": False,
                 "reconciliation": {"queried_status": query["status"], "replayed": False, "request_id": rid},
             }
-        if query["status"] not in {"pending", "committed"}:
-            raise RequestUnknown(
-                f"decide correlation {correlation_id!r} is {query['status']!r}; execution replay blocked",
-                request_id=rid,
+        if query["status"] == "committed":
+            self._resolve_request(rid, wire)
+            if not allow_committed_replay:
+                raise DecisionNotRedeemable(
+                    "committed decide is historical feedback state, not a new execution authorization",
+                    request_id=rid, query=query,
+                )
+            return {
+                "action_id": query["action_id"], "decision_id": query["decision_id"],
+                "decision_mode": "unknown_history", "state": query["state"],
+                "execution_authorized": False,
+                "reconciliation": {"queried_status": query["status"], "replayed": False, "request_id": rid},
+            }
+        if query["status"] != "pending":
+            if query["status"] in {"cancelled", "expired", "rejected", "rejected_invalid_time"}:
+                # The terminal record resolves the transport uncertainty, even
+                # though it can never become a new execution permit.
+                self._resolve_request(rid, wire)
+            raise DecisionNotRedeemable(
+                f"decide correlation {correlation_id!r} is {query['status']!r}; not redeemable for execution",
+                request_id=rid, query=query,
             )
         if query["decision_id"] is None or query["action_id"] is None:
             raise RequestUnknown(
                 f"decide correlation {correlation_id!r} has no retained decision receipt; replay blocked",
                 request_id=rid,
             )
+        validate_decision_id(query["decision_id"], query["state"]["decision_epoch"], wire)
         self._reconciled.add(rid)
         try:
             receipt = self.decide(
-                view, now_ms=now_ms, probe_allowed=probe_allowed, request_id=rid
+                view, now_ms=now_ms, probe_allowed=probe_allowed, scope=wire, request_id=rid,
             )
         finally:
             self._reconciled.discard(rid)
-        if self._unresolved and self._unresolved["request_id"] == rid:
-            self._unresolved = None
-            self._recovery_required = False
+        receipt["execution_authorized"] = False
         receipt["reconciliation"] = {"queried_status": query["status"], "replayed": True, "request_id": rid}
         return receipt
 
@@ -1015,39 +1646,122 @@ class RillAdaptiveClient:
         outcome: Mapping[str, Any],
         *,
         request_id: str,
+        outcome_time_ms: Optional[int] = None,
+        scope: Any = None,
+        epoch: Optional[int] = None,
     ) -> Dict[str, Any]:
         """Resolve a lost feedback response without duplicate learning.
 
-        A committed decision is never resent. If the decision record is still
-        pending, the original feedback has not committed in restored durable
-        state and the same logical payload/request ID may be sent once more.
-        Unknown/expired/pruned records stop for host investigation.
+        ``committed`` alone is insufficient: scope/epoch/decision/action and
+        the stable reward/outcome/time content must match. The same request ID
+        is replayed so Rust can compare its authoritative request hash. A
+        different committed event is a conflict, not an acknowledgement.
         """
-        query = self.query(decision_id=decision_id)
-        if query["status"] == "committed":
-            pending = self.scope_state.decisions.get(decision_id)
-            if pending is not None:
-                pending.status = "committed"
-                pending.feedback_request_id = request_id
-            if self._unresolved and self._unresolved["request_id"] == request_id:
-                self._unresolved = None
-                self._recovery_required = False
-            return {"action": "already_committed", "feedback": None, "query": query}
-        if query["status"] != "pending":
+        rid = _request_id(request_id)
+        wire = wire_scope(scope or self.scope)
+        state = self._scope_for(wire)
+        expected_epoch = epoch if epoch is not None else state.epoch
+        if expected_epoch is None:
+            expected_epoch = self.query(decision_id=decision_id, scope=wire)["state"]["decision_epoch"]
+        validate_decision_id(decision_id, expected_epoch, wire)
+        reward_value = float(reward)
+        key = (wire["clientIdentityName"], wire["partitionKey"], rid)
+        local = self._requests.get(key)
+        if local is None or local.method != "feedback":
             raise RequestUnknown(
-                f"feedback reconciliation for {decision_id!r} found {query['status']!r}; retry blocked",
-                request_id=request_id,
+                "no original stable feedback request in this host; restore its durable task record before retry",
+                request_id=rid,
             )
-        self._reconciled.add(request_id)
+        if local.decision_id not in (None, decision_id) or local.action_id not in (None, action_id):
+            raise LocalValidationError("feedback reconciliation decision/action differs from original request")
+        if local.epoch is not None and local.epoch != expected_epoch:
+            raise LocalValidationError("feedback reconciliation epoch differs from original request")
+        if local.now_ms is not None:
+            now_ms = local.now_ms
+        if outcome_time_ms is None and local.outcome_time_ms is not None:
+            outcome_time_ms = local.outcome_time_ms
+        event_time = outcome_time_ms if outcome_time_ms is not None else (
+            now_ms if self.logical_clock else None
+        )
+        if event_time is not None and self.logical_clock and self.logical_epoch_ms is not None:
+            event_time = self.logical_epoch_ms + event_time
+        event = feedback_event(
+            decision_id, action_id, reward_value, event_time, outcome, wire, expected_epoch,
+        )
+        digest = feedback_event_hash(event)
+        replay_fields: Dict[str, Any] = {
+            "decision_id": decision_id,
+            "action_id": action_id,
+            "reward": reward_value,
+            "now_ms": now_ms,
+            "outcome": wire_outcome(outcome),
+        }
+        if outcome_time_ms is not None:
+            replay_fields["outcome_time_ms"] = outcome_time_ms
+        if local.payload_hash != request_payload_hash("feedback", wire, replay_fields):
+            raise LocalValidationError(
+                "feedback reconciliation reward/outcome/time differs from the original stable request hash"
+            )
+        pending = state.decisions.get(decision_id)
+        if pending is not None:
+            if pending.action_id != action_id or pending.epoch != expected_epoch:
+                raise LocalValidationError("feedback reconciliation does not match cached decision action/epoch")
+            if pending.feedback_event_hash and pending.feedback_event_hash != digest:
+                raise LocalValidationError("committed feedback content differs from original stable event")
+        query = self.query(decision_id=decision_id, scope=wire)
+        if query["action_id"] != action_id:
+            raise LocalValidationError("query decision/action mismatch during feedback reconciliation")
+        if query["state"]["decision_epoch"] != expected_epoch:
+            raise LocalValidationError("query epoch mismatch during feedback reconciliation")
+        if query["status"] == "committed":
+            if query.get("reward") is not None and query["reward"] != reward_value:
+                raise LocalValidationError("committed feedback reward conflict")
+            if query.get("outcome") is not None and normalized_stored_outcome(query["outcome"]) != wire_outcome(outcome):
+                raise LocalValidationError("committed structured outcome conflict")
+            if (
+                event_time is not None
+                and query.get("outcome_time_ms") is not None
+                and query["outcome_time_ms"] != event_time
+            ):
+                raise LocalValidationError("committed feedback outcome_time conflict")
+            committed_rid = query.get("feedback_request_id")
+            if committed_rid not in (None, rid):
+                # A different request ID cannot be replayed as though it were
+                # the original index entry. Exact local hash + available query
+                # fields are sufficient for this read-only reconciliation.
+                self._resolve_request(rid, wire)
+                return {"action": "verified_committed_by_query", "feedback": None, "query": query}
+            self._reconciled.add(rid)
+            try:
+                # Replay the same stable request even for committed history.
+                # Rust verifies its request hash and exact committed content;
+                # this prevents a bare status from acknowledging a conflict.
+                receipt = self.feedback(
+                    decision_id, action_id, reward_value, now_ms, outcome,
+                    outcome_time_ms=outcome_time_ms, scope=wire, request_id=rid,
+                )
+            except RemoteError as exc:
+                if exc.code in {"conflicting_duplicate", "conflicting_request", "decision_scope_mismatch", "stale_epoch_or_sequence"}:
+                    raise LocalValidationError(f"committed feedback conflict: {exc}") from exc
+                raise
+            finally:
+                self._reconciled.discard(rid)
+            return {"action": "verified_committed", "feedback": receipt, "query": query}
+        if query["status"] != "pending":
+            if query["status"] in {"cancelled", "expired", "rejected", "rejected_invalid_time"}:
+                self._resolve_request(rid, wire)
+            raise DecisionNotRedeemable(
+                f"feedback reconciliation for {decision_id!r} found {query['status']!r}; retry blocked",
+                request_id=rid, query=query,
+            )
+        self._reconciled.add(rid)
         try:
             receipt = self.feedback(
-                decision_id, action_id, reward, now_ms, outcome, request_id=request_id
+                decision_id, action_id, reward_value, now_ms, outcome,
+                outcome_time_ms=outcome_time_ms, scope=wire, request_id=rid,
             )
         finally:
-            self._reconciled.discard(request_id)
-        if self._unresolved and self._unresolved["request_id"] == request_id:
-            self._unresolved = None
-            self._recovery_required = False
+            self._reconciled.discard(rid)
         return {"action": "replayed_pending", "feedback": receipt, "query": query}
 
     def kill(self) -> None:
@@ -1083,6 +1797,12 @@ class RillAdaptiveClient:
                     pipe.close()
                 except OSError:
                     pass
+        reader = self._reader_thread
+        if (
+            reader is not None and reader.is_alive()
+            and reader is not threading.current_thread()
+        ):
+            reader.join(timeout=1)
         if self._stderr_handle is not None:
             try:
                 self._stderr_handle.close()
@@ -1091,6 +1811,7 @@ class RillAdaptiveClient:
             self._stderr_handle = None
         self.process = None
         self._frames = None
+        self._reader_thread = None
 
     def restart(
         self,
@@ -1171,6 +1892,11 @@ def _client_from_args(args: argparse.Namespace) -> RillAdaptiveClient:
         timeout=args.timeout,
         stderr_path=args.stderr_log,
         trace_path=args.trace,
+        trace_max_bytes=args.trace_max_bytes,
+        trace_backups=args.trace_backups,
+        request_journal_path=args.request_journal,
+        max_requests=args.max_requests,
+        max_decisions_per_scope=args.max_decisions_per_scope,
         logical_clock=args.logical_clock,
         logical_epoch_ms=args.logical_epoch_ms,
     )
@@ -1185,6 +1911,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--timeout", type=float, default=15.0)
     parser.add_argument("--stderr-log")
     parser.add_argument("--trace")
+    parser.add_argument("--trace-max-bytes", type=int, default=8 * 1024 * 1024)
+    parser.add_argument("--trace-backups", type=int, default=2)
+    parser.add_argument("--request-journal", help="bounded IDs/hashes only; not a payload outbox")
+    parser.add_argument("--max-requests", type=int, default=2048)
+    parser.add_argument("--max-decisions-per-scope", type=int, default=512)
     parser.add_argument("--logical-clock", action="store_true", help="only for a test runtime started with the same flag")
     parser.add_argument("--logical-epoch-ms", type=int)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -1202,7 +1933,8 @@ def build_parser() -> argparse.ArgumentParser:
     feedback.add_argument("--decision-id", required=True)
     feedback.add_argument("--action-id", required=True)
     feedback.add_argument("--reward", type=float, required=True)
-    feedback.add_argument("--now-ms", type=int, required=True)
+    feedback.add_argument("--now-ms", type=int, required=True, help="delivery/active-clock compatibility value")
+    feedback.add_argument("--outcome-time-ms", type=int, help="stable observed completion time; defaults to now_ms on logical clock")
     feedback.add_argument("--outcome", required=True, help="JSON file with quality/actual_cost/actual_latency/sla_timeout")
     feedback.add_argument("--request-id")
     cancel = sub.add_parser("cancel")
@@ -1239,7 +1971,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         elif args.command == "feedback":
             result = client.feedback(
                 args.decision_id, args.action_id, args.reward, args.now_ms,
-                _load_json_arg(args.outcome), request_id=args.request_id,
+                _load_json_arg(args.outcome), outcome_time_ms=args.outcome_time_ms,
+                request_id=args.request_id,
             )
         elif args.command == "cancel":
             result = client.cancel(

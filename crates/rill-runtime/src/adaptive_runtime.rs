@@ -21,10 +21,33 @@ pub const DEFAULT_DECISION_TTL_MS: u64 = 5_000;
 pub const DEFAULT_MAX_PENDING: usize = 64;
 pub const DEFAULT_MAX_RECORDS: usize = 512;
 pub const DEFAULT_MAX_SNAPSHOT_BYTES: usize = 4 * 1024 * 1024;
+/// Independent bound for request correlation entries. It is deliberately not
+/// derived from decision sequence numbers: deferred requests consume a
+/// correlation slot but never a decision/pending sequence.
+pub const DEFAULT_MAX_REQUESTS: usize = 2_048;
+/// Retain recent terminal request receipts for reconciliation. This is a
+/// retention window, not a promise of permanent client-request deduplication.
+pub const DEFAULT_REQUEST_RETENTION: usize = 1_024;
 const MAX_ACTIONS: usize = 128;
 const MAX_ACTION_ID: usize = 128;
 const MAX_SCENARIO_ID: usize = 128;
 const MAX_REQUEST_ID: usize = 128;
+/// Separate from the decision-record cap: dynamic action IDs and contexts may
+/// accumulate, but policy/risk state must remain bounded even after ledger
+/// records are pruned.
+const MAX_POLICY_ENTRIES: usize = 256;
+const PROBE_INTERVAL_DECISIONS: u64 = 16;
+const PROBE_WINDOW_DECISIONS: u64 = 256;
+const MAX_PROBES_PER_WINDOW: u32 = 16;
+/// Frozen H05 estimator constants. These are normalized-v4 units, not a
+/// learned probability or a retrospectively tuned acceptance threshold.
+const RISK_HALF_LIFE_MS: f64 = 1_600.0;
+const RISK_FULL_CONFIDENCE_OBSERVATIONS: f64 = 4.0;
+const RISK_BLOCK_MIN_EFFECTIVE_OBSERVATIONS: f64 = 2.0;
+const RISK_BLOCK_TIMEOUT_RATE: f64 = 0.75;
+const RISK_TIMEOUT_PENALTY: f64 = 0.35;
+const RISK_LATENCY_PENALTY: f64 = 0.20;
+const RISK_COST_PENALTY: f64 = 0.10;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -148,6 +171,43 @@ pub struct DecisionReceiptV1 {
     pub decision_id: Option<String>,
     pub state: EvidenceStateV1,
     pub decision_mode: String,
+    /// Preview diagnostics for Rust callers. The frozen v6 stdio adapter
+    /// deliberately projects only its exact four decision fields.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub policy: Option<DecisionPolicyDiagnosticsV1>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DecisionPolicyDiagnosticsV1 {
+    pub recovery_active: bool,
+    pub probe_permitted: bool,
+    pub probes_in_window: u32,
+    pub probe_cap: u32,
+    pub safe_fallback: bool,
+    pub exact_score_tie: bool,
+    pub identical_feature_tie: bool,
+    pub defer_reason: Option<String>,
+    pub scores: Vec<DecisionRiskV1>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DecisionRiskV1 {
+    pub action_id: String,
+    pub context: u8,
+    pub raw_score: f64,
+    pub risk_penalty: f64,
+    pub risk_adjusted_score: f64,
+    pub reason: String,
+    /// Total committed observations for this action/context bucket. Zero
+    /// means unknown; missing outcomes are never converted to zero risk.
+    pub observations: u64,
+    pub effective_observations: f64,
+    pub support: u64,
+    pub blocked: bool,
+    pub stale: bool,
+    pub selected: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -173,11 +233,30 @@ pub struct CancelReceiptV1 {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct QueryReceiptV1 {
-    /// pending, committed, rejected, expired, unknown or deferred.
+    /// pending, committed, rejected, expired, unknown or deferred. This is a
+    /// historical reconciliation status, never a new execution authorization.
     pub status: String,
     pub decision_id: Option<String>,
     pub action_id: Option<String>,
     pub state: EvidenceStateV1,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub observation: Option<QueryObservationV1>,
+    #[serde(default)]
+    pub risk_observation_updates: u64,
+    #[serde(default)]
+    pub policy_digest: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct QueryObservationV1 {
+    pub reward: f64,
+    pub outcome_time_ms: u64,
+    pub outcome: AdaptiveOutcomeV1,
+    pub feedback_request_id: String,
+    pub learning_update: bool,
+    #[serde(default)]
+    pub risk_update: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -239,15 +318,44 @@ struct DecisionRecordV1 {
     feedback_request_id: Option<String>,
     #[serde(default)]
     learning_update: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    risk_update: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct RequestIndexEntryV1 {
+    /// Durable per-partition correlation order, independent of decision
+    /// sequence numbers. A deferred decide consumes one of these but no
+    /// decision sequence or pending record.
+    request_sequence: u64,
     kind: String,
     request_hash: String,
+    /// Decision sequence for decide/feedback/cancel. Zero for a defer.
     sequence: u64,
     decision_id: Option<String>,
+    /// Pending decide correlations are pinned until their decision reaches a
+    /// terminal state. Other entries use the bounded FIFO retention window.
+    pinned: bool,
+    created_at_ms: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RiskStatV1 {
+    action_id: String,
+    context: u8,
+    observations: u64,
+    /// Effective count after event-time half-life decay. Persisted at the
+    /// latest observation; selection decays it to logical decision time.
+    effective_observations: f64,
+    latency_error_ewma: f64,
+    timeout_rate_ewma: f64,
+    cost_error_ewma: f64,
+    last_observed_at_ms: u64,
+    /// Last decision support is persisted independently of bounded decision
+    /// records, so pruning cannot make old actions artificially least-supported.
+    support: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -256,7 +364,11 @@ struct PartitionStateV1 {
     epoch: u64,
     revision: u64,
     next_sequence: u64,
+    next_request_sequence: u64,
     decisions_seen: u64,
+    /// Trusted receive-time high watermark. Wall-clock can move backwards;
+    /// logical time must not resurrect an expired authorization.
+    last_received_at_ms: u64,
     probe_window: u64,
     probes_in_window: u32,
     /// Last `decisions_seen` step covered by recovery mode. Decision steps
@@ -266,6 +378,14 @@ struct PartitionStateV1 {
     recovery_until_decision: u64,
     drift: PageHinkley,
     learner: SharedLearnerV1,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    risk_stats: BTreeMap<String, RiskStatV1>,
+    /// Global selected-feedback support by action ID, independent of context
+    /// buckets and pruned ledger records. Used only for fair probe ordering.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    action_support: BTreeMap<String, u64>,
+    #[serde(default, skip_serializing_if = "u64_is_zero")]
+    risk_observation_updates: u64,
     records: BTreeMap<u64, DecisionRecordV1>,
     requests: BTreeMap<String, RequestIndexEntryV1>,
     retained_floor: u64,
@@ -285,6 +405,8 @@ struct GoodCheckpointV1 {
     learning_updates: u64,
     marked_at_ms: u64,
     model_state_sha256: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    source_asset_identity: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -298,6 +420,8 @@ pub struct AdaptiveRuntimeSnapshotV1 {
     pub encoder_version: String,
     pub projection_hash: String,
     pub configuration_sha256: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asset_identity: Option<String>,
     partitions: Vec<(AdaptiveScopeV1, PartitionStateV1)>,
     pub checksum_sha256: String,
 }
@@ -313,16 +437,31 @@ pub struct AdaptiveRuntimeConfigV1 {
     /// SHA-256 of the exact signed configuration bytes when loaded from a
     /// Preview model pack. Unit tests may use the canonical JSON config.
     pub configuration_sha256: String,
+    /// Immutable digest of the exact signed initial model state, parsed
+    /// configuration bytes and optional handler module. `None` is restricted
+    /// to unit/test constructions; CLI restoration requires a real digest.
+    pub asset_identity: Option<String>,
     pub feature_count: usize,
     /// When true, learner predicts reward minus `routing_heuristic_v4` and
     /// selection adds that fixed baseline. Bound to the signed configuration.
     pub residual_heuristic: bool,
-    /// Evaluation/deployment freeze switch. When false, feedback is durably
-    /// recorded and deduplicated but the learner and drift state do not move.
+    /// Legacy three-mode compatibility switch. false freezes only the
+    /// learner/optimizer ("frozen weights"); risk/support/recovery may still
+    /// adapt. Use `frozen_policy` for the H07 completely frozen policy.
     pub learning_enabled: bool,
+    /// H07 full policy freeze: no learner, optimizer, drift, risk, support,
+    /// recovery or adaptive probe-selection mutation. Ledger, receive clock,
+    /// revision and the fixed step-based probe schedule still advance.
+    pub frozen_policy: bool,
     pub ttl_ms: u64,
     pub max_pending: usize,
     pub max_records: usize,
+    /// Hard upper bound on request correlation entries per scope. Pending
+    /// decide pins can temporarily reach max_pending plus the retention bound.
+    pub max_requests: usize,
+    /// Number of most recent unpinned terminal correlations retained per
+    /// scope. Must leave room for every pending decision pin.
+    pub request_retention: usize,
     pub max_snapshot_bytes: usize,
     pub max_future_skew_ms: u64,
 }
@@ -337,12 +476,16 @@ impl AdaptiveRuntimeConfigV1 {
             encoder_version: "1".into(),
             projection_hash: "00".repeat(32),
             configuration_sha256: String::new(),
+            asset_identity: None,
             feature_count: 24,
             residual_heuristic: false,
             learning_enabled: true,
+            frozen_policy: false,
             ttl_ms: DEFAULT_DECISION_TTL_MS,
             max_pending: DEFAULT_MAX_PENDING,
             max_records: DEFAULT_MAX_RECORDS,
+            max_requests: DEFAULT_MAX_REQUESTS,
+            request_retention: DEFAULT_REQUEST_RETENTION,
             max_snapshot_bytes: DEFAULT_MAX_SNAPSHOT_BYTES,
             max_future_skew_ms: 250,
         }
@@ -364,12 +507,19 @@ impl AdaptiveRuntimeConfigV1 {
             || self.encoder_version.len() > 48
             || !is_sha256_hex(&self.projection_hash)
             || (!self.configuration_sha256.is_empty() && !is_sha256_hex(&self.configuration_sha256))
+            || (self
+                .asset_identity
+                .as_deref()
+                .is_some_and(|v| !is_sha256_hex(v)))
             || self.feature_count == 0
             || self.feature_count > 128
             || (self.residual_heuristic && self.feature_count != 24)
             || self.ttl_ms == 0
             || self.max_pending == 0
             || self.max_records < self.max_pending
+            || self.request_retention == 0
+            || self.request_retention > self.max_requests
+            || self.max_requests < self.max_pending.saturating_add(self.request_retention)
             || self.max_snapshot_bytes < 64 * 1024
         {
             return Err(AdaptiveError::new(
@@ -460,6 +610,7 @@ impl AdaptiveRuntimeEngineV1 {
                 encoder_version: config.encoder_version.clone(),
                 projection_hash: config.projection_hash.clone(),
                 configuration_sha256: config.configuration_sha256.clone(),
+                asset_identity: config.asset_identity.clone(),
                 partitions: Vec::new(),
                 checksum_sha256: String::new(),
             }),
@@ -543,12 +694,17 @@ impl AdaptiveRuntimeEngineV1 {
             epoch: 1,
             revision: 0,
             next_sequence: 1,
+            next_request_sequence: 1,
             decisions_seen: 0,
+            last_received_at_ms: 0,
             probe_window: 0,
             probes_in_window: 0,
             recovery_until_decision: 0,
             drift: self.initial_drift.clone(),
             learner: self.initial_learner.clone(),
+            risk_stats: BTreeMap::new(),
+            action_support: BTreeMap::new(),
+            risk_observation_updates: 0,
             records: BTreeMap::new(),
             requests: BTreeMap::new(),
             retained_floor: 1,
@@ -578,18 +734,17 @@ impl AdaptiveRuntimeEngineV1 {
         F: FnOnce(&AdaptiveRuntimeSnapshotV1) -> Result<(), String>,
     {
         scope.validate()?;
-        self.ensure_commit_known()?;
         let mut state = self
             .state
             .lock()
-            .map_err(|_| internal("state lock poisoned"))?
-            .clone();
-        if state
+            .map_err(|_| internal("state lock poisoned"))?;
+        self.ensure_commit_known_locked()?;
+        if let Some((_, partition)) = state
             .partitions
             .iter()
-            .any(|(existing, _)| existing == scope)
+            .find(|(existing, _)| existing == scope)
         {
-            return self.inspect(scope);
+            return Ok(self.evidence(partition));
         }
         if state.partitions.len() >= 64 {
             return Err(AdaptiveError::new(
@@ -601,11 +756,12 @@ impl AdaptiveRuntimeEngineV1 {
         let partition = self.initial_partition()?;
         let evidence = self.evidence(&partition);
         state.partitions.push((scope.clone(), partition));
-        self.commit(state, persist)?;
+        sort_partitions(&mut state);
+        self.commit_locked(&mut state, persist)?;
         Ok(evidence)
     }
 
-    fn ensure_commit_known(&self) -> Result<(), AdaptiveError> {
+    fn ensure_commit_known_locked(&self) -> Result<(), AdaptiveError> {
         if self
             .commit_unknown
             .load(std::sync::atomic::Ordering::Acquire)
@@ -621,11 +777,11 @@ impl AdaptiveRuntimeEngineV1 {
     }
 
     pub fn inspect(&self, scope: &AdaptiveScopeV1) -> Result<EvidenceStateV1, AdaptiveError> {
-        self.ensure_commit_known()?;
         let state = self
             .state
             .lock()
             .map_err(|_| internal("state lock poisoned"))?;
+        self.ensure_commit_known_locked()?;
         state
             .partitions
             .iter()
@@ -642,29 +798,65 @@ impl AdaptiveRuntimeEngineV1 {
 
     pub fn last_logical_now(&self, scope: &AdaptiveScopeV1) -> Result<Option<u64>, AdaptiveError> {
         let state = self.state.lock().map_err(|_| internal("lock"))?;
+        self.ensure_commit_known_locked()?;
         Ok(state
             .partitions
             .iter()
             .find(|(s, _)| s == scope)
-            .and_then(|(_, p)| p.records.values().map(|r| r.created_at_ms).max()))
+            .map(|(_, p)| p.last_received_at_ms)
+            .filter(|value| *value > 0))
     }
 
+    /// Export the last published candidate for offline recovery/diagnostics.
+    /// After an ambiguous commit this is explicitly not reliable Evidence;
+    /// callers must inspect the verified durable file before continuing.
     pub fn export_snapshot(&self) -> Result<AdaptiveRuntimeSnapshotV1, AdaptiveError> {
-        self.state
+        let state = self
+            .state
             .lock()
-            .map(|s| s.clone())
-            .map_err(|_| internal("state lock poisoned"))
+            .map_err(|_| internal("state lock poisoned"))?;
+        Ok(state.clone())
     }
 
     pub fn restore_snapshot(
         &self,
         snapshot: AdaptiveRuntimeSnapshotV1,
     ) -> Result<(), AdaptiveError> {
-        self.validate_snapshot(&snapshot)?;
+        self.restore_snapshot_mode(snapshot, false)
+    }
+
+    /// Explicit one-way migration for pre-asset-identity adaptive candidate
+    /// snapshots. All existing identities, checksums and ledger semantics are
+    /// validated before the single new field is attached.
+    pub fn restore_snapshot_migrating_asset(
+        &self,
+        snapshot: AdaptiveRuntimeSnapshotV1,
+    ) -> Result<(), AdaptiveError> {
+        self.restore_snapshot_mode(snapshot, true)
+    }
+
+    fn restore_snapshot_mode(
+        &self,
+        mut snapshot: AdaptiveRuntimeSnapshotV1,
+        migrate_missing_asset: bool,
+    ) -> Result<(), AdaptiveError> {
         let mut state = self
             .state
             .lock()
             .map_err(|_| internal("state lock poisoned"))?;
+        let migrating = migrate_missing_asset
+            && snapshot.asset_identity.is_none()
+            && self.config.asset_identity.is_some();
+        if migrating {
+            // Validate the exact legacy bytes before changing any identity.
+            self.validate_snapshot_with_asset(&snapshot, None)?;
+            snapshot.asset_identity = self.config.asset_identity.clone();
+            snapshot.checksum_sha256 = snapshot_checksum(&snapshot)?;
+        }
+        // Restore is an explicit process-start/recovery operation. It takes
+        // the same lock as in-flight transactions and must validate the
+        // candidate before replacing the last known-good state.
+        self.validate_snapshot(&snapshot)?;
         *state = snapshot;
         self.commit_unknown
             .store(false, std::sync::atomic::Ordering::Release);
@@ -697,40 +889,19 @@ impl AdaptiveRuntimeEngineV1 {
     {
         validate_request_id(request_id)?;
         scope.validate()?;
-        self.ensure_commit_known()?;
         let read_only = matches!(
             method,
             AdaptiveMethodV1::Inspect
                 | AdaptiveMethodV1::Handshake
                 | AdaptiveMethodV1::Health
                 | AdaptiveMethodV1::Predict { .. }
-                | AdaptiveMethodV1::Query { .. }
                 | AdaptiveMethodV1::Diagnostics
         );
-        if read_only {
-            let state = self
-                .state
-                .lock()
-                .map_err(|_| internal("state lock poisoned"))?;
-            let (_, partition) = state
-                .partitions
-                .iter()
-                .find(|(s, _)| s == scope)
-                .ok_or_else(|| {
-                    AdaptiveError::new(
-                        "unknown_scope",
-                        "scope has no initialized durable state",
-                        false,
-                    )
-                })?;
-            return self.read_only(scope, partition, method);
-        }
-
         let mut state = self
             .state
             .lock()
-            .map_err(|_| internal("state lock poisoned"))?
-            .clone();
+            .map_err(|_| internal("state lock poisoned"))?;
+        self.ensure_commit_known_locked()?;
         let index = state
             .partitions
             .iter()
@@ -742,37 +913,100 @@ impl AdaptiveRuntimeEngineV1 {
                     false,
                 )
             })?;
-        let partition = &mut state.partitions[index].1;
+        if read_only {
+            let partition = &state.partitions[index].1;
+            return self.read_only(scope, partition, method, now_ms);
+        }
+
+        // Work on a candidate copy while holding the transaction lock. A
+        // validation error leaves business state untouched; a persist error
+        // poisons commit outcomes and requires verified restart.
+        let mut candidate = state.clone();
+        let effective_now = candidate.partitions[index]
+            .1
+            .last_received_at_ms
+            .max(now_ms);
+        candidate.partitions[index].1.last_received_at_ms = effective_now;
+        let expired = {
+            let partition = &mut candidate.partitions[index].1;
+            self.expire_pending(partition, effective_now)?
+        };
+        // If the request later fails, persist only the already-performed
+        // expiry/receive-time transition, never a partially computed policy
+        // mutation from the failed request.
+        let expiry_only = if expired > 0 {
+            Some(candidate.clone())
+        } else {
+            None
+        };
+        let partition = &mut candidate.partitions[index].1;
+        if matches!(method, AdaptiveMethodV1::Query { .. }) {
+            if expired == 0 {
+                return self.read_only(scope, partition, method, effective_now);
+            }
+            partition.revision = partition.revision.checked_add(1).ok_or_else(|| {
+                AdaptiveError::new("revision_overflow", "state revision overflow", false)
+            })?;
+            self.finalize_partition(partition)?;
+            let mut reply = self.read_only(scope, partition, method, effective_now)?;
+            set_reply_evidence(&mut reply, self.evidence(partition));
+            sort_partitions(&mut candidate);
+            self.commit_locked(&mut candidate, persist)?;
+            *state = candidate;
+            return Ok(reply);
+        }
+        let before_revision = partition.revision;
         let mut replayed = false;
-        let mut reply = self.mutate(scope, partition, request_id, method, now_ms, &mut replayed)?;
-        if replayed {
+        let mutation = self.mutate(
+            scope,
+            partition,
+            request_id,
+            method,
+            effective_now,
+            &mut replayed,
+        );
+        let mut reply = match mutation {
+            Ok(reply) => reply,
+            Err(error) => {
+                if let Some(mut cleanup) = expiry_only {
+                    let cleanup_partition = &mut cleanup.partitions[index].1;
+                    cleanup_partition.revision =
+                        cleanup_partition.revision.checked_add(1).ok_or_else(|| {
+                            AdaptiveError::new(
+                                "revision_overflow",
+                                "state revision overflow",
+                                false,
+                            )
+                        })?;
+                    self.finalize_partition(cleanup_partition)?;
+                    sort_partitions(&mut cleanup);
+                    self.commit_locked(&mut cleanup, persist)?;
+                    *state = cleanup;
+                }
+                return Err(error);
+            }
+        };
+        if replayed && partition.revision == before_revision && expired == 0 {
             // Exact idempotent replay: return the retained receipt without a
-            // new revision, write or learning update.
+            // new revision, write or learning update. Lazy expiry may have
+            // made a durable transition even when the replay itself fails.
             return Ok(reply);
         }
         partition.revision = partition.revision.checked_add(1).ok_or_else(|| {
             AdaptiveError::new("revision_overflow", "state revision overflow", false)
         })?;
-        partition.durable_sha256 = partition_digest(partition)?;
+        self.finalize_partition(partition)?;
         let evidence = self.evidence(partition);
         set_reply_evidence(&mut reply, evidence);
-        sort_partitions(&mut state);
-        state.checksum_sha256 = snapshot_checksum(&state)?;
-        let encoded = serde_json::to_vec(&state).map_err(|e| internal(&e.to_string()))?;
-        if encoded.len() > self.config.max_snapshot_bytes {
-            return Err(AdaptiveError::new(
-                "capacity_exceeded",
-                "prospective snapshot exceeds byte reservation",
-                true,
-            ));
-        }
-        // Persist BEFORE publishing the new in-memory state or acknowledging.
-        self.persist_proposed(persist, &state)?;
-        *self
-            .state
-            .lock()
-            .map_err(|_| internal("state lock poisoned"))? = state;
+        sort_partitions(&mut candidate);
+        self.commit_locked(&mut candidate, persist)?;
+        *state = candidate;
         Ok(reply)
+    }
+
+    fn finalize_partition(&self, p: &mut PartitionStateV1) -> Result<(), AdaptiveError> {
+        p.durable_sha256 = partition_digest(p)?;
+        Ok(())
     }
 
     fn read_only(
@@ -780,12 +1014,14 @@ impl AdaptiveRuntimeEngineV1 {
         scope: &AdaptiveScopeV1,
         partition: &PartitionStateV1,
         method: AdaptiveMethodV1,
+        now_ms: u64,
     ) -> Result<AdaptiveReplyV1, AdaptiveError> {
         match method {
             AdaptiveMethodV1::Inspect => Ok(AdaptiveReplyV1::Evidence(self.evidence(partition))),
             AdaptiveMethodV1::Handshake => Ok(AdaptiveReplyV1::Diagnostics(serde_json::json!({
                 "protocol": "rill-adaptive-v1", "capability": ADAPTIVE_CAPABILITY,
                 "modelIdentity": self.config.model_identity,
+                "assetIdentity": self.config.asset_identity,
                 "featureSchemaHash": self.config.feature_schema_hash,
                 "rewardSpec": self.config.reward_spec,
                 "encoderId": self.config.encoder_id,
@@ -796,6 +1032,16 @@ impl AdaptiveRuntimeEngineV1 {
                 "handlerApiVersion": 2, "stateSchemaVersion": ADAPTIVE_STATE_FORMAT_V1,
                 "residualHeuristic": self.config.residual_heuristic,
                 "learningEnabled": self.config.learning_enabled,
+                "learningMode": if self.config.frozen_policy { "policy" } else if self.config.learning_enabled { "weights" } else { "frozenWeights" },
+                "frozenPolicy": self.config.frozen_policy,
+                "riskModel": {
+                    "version": "selected-action-context-ewma-v1",
+                    "units": "normalized-v4; latency/cost actual minus decision-time estimate; SLA timeout separate",
+                    "halfLifeMs": RISK_HALF_LIFE_MS,
+                    "blockMinEffectiveObservations": RISK_BLOCK_MIN_EFFECTIVE_OBSERVATIONS,
+                    "blockTimeoutRate": RISK_BLOCK_TIMEOUT_RATE,
+                    "maxBuckets": MAX_POLICY_ENTRIES,
+                },
                 "scope": {"clientIdentityName": scope.client_identity_name, "partitionKey": scope.partition_key},
             }))),
             AdaptiveMethodV1::Health => {
@@ -838,15 +1084,16 @@ impl AdaptiveRuntimeEngineV1 {
             }
             AdaptiveMethodV1::Predict { view } => {
                 validate_view(&view)?;
-                let action = choose_action(
+                let selection = choose_action(
                     self,
                     partition,
                     &view,
                     false,
                     false,
                     self.config.residual_heuristic,
-                )?
-                .0;
+                    now_ms,
+                )?;
+                let action = selection.selected;
                 Ok(AdaptiveReplyV1::Decision(DecisionReceiptV1 {
                     decision_mode: if action.is_some() {
                         "exploit".into()
@@ -856,23 +1103,25 @@ impl AdaptiveRuntimeEngineV1 {
                     action_id: action.map(|a| a.id),
                     decision_id: None,
                     state: self.evidence(partition),
+                    policy: Some(selection.diagnostics),
                 }))
             }
             AdaptiveMethodV1::Query {
                 decision_id,
                 request_id,
             } => {
+                let effective_now = partition.last_received_at_ms.max(now_ms);
                 let indexed = request_id
                     .as_deref()
                     .and_then(|id| partition.requests.get(id));
-                if let (Some(requested), Some(entry)) = (decision_id.as_deref(), indexed) {
-                    if entry.decision_id.as_deref() != Some(requested) {
-                        return Err(AdaptiveError::new(
-                            "decision_request_mismatch",
-                            "decision ID does not belong to the supplied request correlation ID",
-                            false,
-                        ));
-                    }
+                if let (Some(requested), Some(entry)) = (decision_id.as_deref(), indexed)
+                    && entry.decision_id.as_deref() != Some(requested)
+                {
+                    return Err(AdaptiveError::new(
+                        "decision_request_mismatch",
+                        "decision ID does not belong to the supplied request correlation ID",
+                        false,
+                    ));
                 }
                 let resolved_decision_id = decision_id
                     .clone()
@@ -891,7 +1140,11 @@ impl AdaptiveRuntimeEngineV1 {
                             .and_then(|entry| partition.records.get(&entry.sequence))
                     });
                 let status = if let Some(record) = record {
-                    record.status.clone()
+                    if record.status == "pending" && effective_now >= record.expires_at_ms {
+                        "expired".to_owned()
+                    } else {
+                        record.status.clone()
+                    }
                 } else if resolved_decision_id.is_some() {
                     "unknown".into()
                 } else if let Some(entry) = indexed {
@@ -908,6 +1161,26 @@ impl AdaptiveRuntimeEngineV1 {
                     decision_id: resolved_decision_id,
                     action_id: record.and_then(|r| r.selected.as_ref().map(|a| a.id.clone())),
                     state: self.evidence(partition),
+                    observation: record.and_then(|r| {
+                        match (r.status.as_str(), &r.outcome, r.reward, r.outcome_time_ms) {
+                            ("committed", Some(outcome), Some(reward), Some(time)) => {
+                                Some(QueryObservationV1 {
+                                    reward,
+                                    outcome_time_ms: time,
+                                    outcome: outcome.clone(),
+                                    feedback_request_id: r
+                                        .feedback_request_id
+                                        .clone()
+                                        .unwrap_or_default(),
+                                    learning_update: r.learning_update,
+                                    risk_update: r.risk_update,
+                                })
+                            }
+                            _ => None,
+                        }
+                    }),
+                    risk_observation_updates: partition.risk_observation_updates,
+                    policy_digest: policy_digest(partition)?,
                 }))
             }
             AdaptiveMethodV1::Diagnostics => Ok(AdaptiveReplyV1::Diagnostics(serde_json::json!({
@@ -919,8 +1192,19 @@ impl AdaptiveRuntimeEngineV1 {
                 "retainedFloor": partition.retained_floor,
                 "learningUpdates": partition.learner.learning_updates(),
                 "optimizerSamples": partition.learner.model().samples_seen(),
+                "riskObservationUpdates": partition.risk_observation_updates,
+                "riskBuckets": partition.risk_stats.len(),
+                "riskStats": partition.risk_stats.values().cloned().collect::<Vec<_>>(),
+                "policyDigest": policy_digest(partition)?,
+                "learningMode": if self.config.frozen_policy { "policy" } else if self.config.learning_enabled { "weights" } else { "frozenWeights" },
                 "driftLevel": format!("{:?}", partition.drift.level()),
+                "recoveryActive": partition.decisions_seen <= partition.recovery_until_decision,
                 "recoveryUntilDecision": partition.recovery_until_decision,
+                "probeWindow": partition.probe_window,
+                "probesInWindow": partition.probes_in_window,
+                "probeIntervalDecisions": PROBE_INTERVAL_DECISIONS,
+                "probeWindowDecisions": PROBE_WINDOW_DECISIONS,
+                "probeCapPerWindow": MAX_PROBES_PER_WINDOW,
                 "durableSha256": partition.durable_sha256,
             }))),
             _ => Err(internal("non-readonly method dispatched incorrectly")),
@@ -942,8 +1226,9 @@ impl AdaptiveRuntimeEngineV1 {
                 probe_allowed,
             } => {
                 validate_view(&view)?;
+                let request_hash = decide_request_hash(scope, &view, probe_allowed)?;
                 if let Some(existing) = p.requests.get(request_id) {
-                    if existing.kind != "decide" || existing.request_hash != hash_json(&view)? {
+                    if existing.kind != "decide" || existing.request_hash != request_hash {
                         return Err(AdaptiveError::new(
                             "conflicting_request",
                             "request id reused with different payload",
@@ -951,27 +1236,34 @@ impl AdaptiveRuntimeEngineV1 {
                         ));
                     }
                     let sequence = existing.sequence;
-                    if let Some(record) = p.records.get(&sequence) {
-                        if record.status != "pending" && record.status != "committed" {
+                    if let Some(record) = p.records.get_mut(&sequence) {
+                        if record.status == "pending" && now_ms >= record.expires_at_ms {
+                            record.status = "expired".into();
+                        }
+                        if record.status != "pending" {
+                            let code = match record.status.as_str() {
+                                "expired" => "expired_decision",
+                                "cancelled" => "decision_cancelled",
+                                "committed" => "decision_already_committed",
+                                _ => "decision_not_redeemable",
+                            };
+                            unpin_decision_requests(p, sequence);
                             return Err(AdaptiveError::new(
-                                match record.status.as_str() {
-                                    "expired" => "expired_decision",
-                                    "cancelled" => "decision_cancelled",
-                                    _ => "decision_not_redeemable",
-                                },
-                                "original decision is no longer a valid execution authorization",
+                                code,
+                                "historical decide receipt is not a new execution authorization",
                                 false,
                             ));
                         }
                         *replayed = true;
+                        let action_id = record.selected.as_ref().map(|a| a.id.clone());
+                        let decision_id = record.decision_id.clone();
+                        let decision_mode = record_decision_mode(record);
                         return Ok(AdaptiveReplyV1::Decision(DecisionReceiptV1 {
-                            action_id: record.selected.as_ref().map(|a| a.id.clone()),
-                            decision_id: record
-                                .selected
-                                .as_ref()
-                                .map(|_| record.decision_id.clone()),
+                            action_id,
+                            decision_id: Some(decision_id),
                             state: self.evidence(p),
-                            decision_mode: record_decision_mode(record),
+                            decision_mode,
+                            policy: None,
                         }));
                     }
                     if existing.decision_id.is_none() {
@@ -984,6 +1276,7 @@ impl AdaptiveRuntimeEngineV1 {
                             decision_id: None,
                             state: self.evidence(p),
                             decision_mode: "defer".into(),
+                            policy: None,
                         }));
                     }
                     return Err(AdaptiveError::new(
@@ -992,8 +1285,8 @@ impl AdaptiveRuntimeEngineV1 {
                         true,
                     ));
                 }
-                self.expire_pending(p, now_ms)?;
                 self.prune_for_capacity(p);
+                self.prune_requests(p);
                 let pending = p.records.values().filter(|r| r.status == "pending").count();
                 if pending >= self.config.max_pending || p.records.len() >= self.config.max_records
                 {
@@ -1012,19 +1305,28 @@ impl AdaptiveRuntimeEngineV1 {
                     p.probe_window = window;
                     p.probes_in_window = 0;
                 }
-                let probe_permit =
-                    probe_allowed && (p.decisions_seen - 1) % 16 == 0 && p.probes_in_window < 16;
+                let probe_permit = probe_allowed
+                    && (p.decisions_seen - 1).is_multiple_of(PROBE_INTERVAL_DECISIONS)
+                    && p.probes_in_window < MAX_PROBES_PER_WINDOW;
                 let recovering = p.decisions_seen <= p.recovery_until_decision;
-                let (selected, mode) = choose_action(
+                let selection = choose_action(
                     self,
                     p,
                     &view,
                     probe_permit,
                     recovering,
                     self.config.residual_heuristic,
+                    now_ms,
                 )?;
+                let selected = selection.selected;
+                let mode = selection.mode;
+                let mut policy_diagnostics = selection.diagnostics;
                 if mode == "probe" {
-                    p.probes_in_window += 1;
+                    p.probes_in_window = p
+                        .probes_in_window
+                        .checked_add(1)
+                        .ok_or_else(|| internal("probe window count overflow"))?;
+                    policy_diagnostics.probes_in_window = p.probes_in_window;
                 }
                 let sequence = p.next_sequence;
                 let decision_id = if selected.is_some() {
@@ -1056,23 +1358,31 @@ impl AdaptiveRuntimeEngineV1 {
                     outcome: None,
                     feedback_request_id: None,
                     learning_update: false,
+                    risk_update: false,
                 };
                 if selected.is_some() {
                     p.records.insert(sequence, record);
                 }
-                p.requests.insert(
-                    request_id.to_owned(),
+                self.insert_request(
+                    p,
+                    request_id,
                     RequestIndexEntryV1 {
+                        request_sequence: p.next_request_sequence,
                         kind: "decide".into(),
-                        request_hash: hash_json(&view)?,
-                        sequence,
+                        request_hash,
+                        // A defer consumes a request-correlation sequence but
+                        // no decision sequence. Zero keeps it namespace-distinct
+                        // from a later selected record that reuses nextSequence.
+                        sequence: if selected.is_some() { sequence } else { 0 },
                         decision_id: if selected.is_some() {
                             Some(decision_id.clone())
                         } else {
                             None
                         },
+                        pinned: selected.is_some(),
+                        created_at_ms: now_ms,
                     },
-                );
+                )?;
                 Ok(AdaptiveReplyV1::Decision(DecisionReceiptV1 {
                     action_id: selected.map(|a| a.id),
                     decision_id: if decision_id.is_empty() {
@@ -1082,6 +1392,7 @@ impl AdaptiveRuntimeEngineV1 {
                     },
                     state: self.evidence(p),
                     decision_mode: mode,
+                    policy: Some(policy_diagnostics),
                 }))
             }
             AdaptiveMethodV1::Feedback {
@@ -1100,31 +1411,64 @@ impl AdaptiveRuntimeEngineV1 {
                     now_ms,
                     self.config.max_future_skew_ms,
                 )?;
+                let request_hash = feedback_request_hash(
+                    scope,
+                    &decision_id,
+                    &action_id,
+                    reward,
+                    outcome_time_ms,
+                    &outcome,
+                )?;
                 if let Some(existing) = p.requests.get(&request_id) {
-                    let request_hash =
-                        hash_json(&(&decision_id, &action_id, reward, outcome_time_ms, &outcome))?;
-                    if existing.kind != "feedback" || existing.request_hash != request_hash {
+                    if existing.kind != "feedback" {
+                        return Err(AdaptiveError::new(
+                            "conflicting_request",
+                            "request id reused for a different method",
+                            false,
+                        ));
+                    }
+                    if let Some(record) = p.records.get(&existing.sequence)
+                        && record.status == "committed"
+                    {
+                        let same_stable_event = record.selected.as_ref().map(|a| &a.id)
+                            == Some(&action_id)
+                            && record.reward == Some(reward)
+                            && record.outcome.as_ref() == Some(&outcome)
+                            && (record.outcome_time_ms == Some(outcome_time_ms)
+                                || existing.request_hash == request_hash);
+                        if existing.request_hash != request_hash && !same_stable_event {
+                            return Err(AdaptiveError::new(
+                                "conflicting_request",
+                                "feedback request id reused with a different stable outcome",
+                                false,
+                            ));
+                        }
+                        if !same_stable_event {
+                            return Err(AdaptiveError::new(
+                                "conflicting_duplicate",
+                                "committed feedback has a different outcome",
+                                false,
+                            ));
+                        }
+                        *replayed = true;
+                        return Ok(AdaptiveReplyV1::Feedback(FeedbackReceiptV1 {
+                            status: if record.learning_update {
+                                "learned".into()
+                            } else {
+                                "accepted_no_update".into()
+                            },
+                            decision_id,
+                            action_id,
+                            state: self.evidence(p),
+                            observation_status: "committed".into(),
+                        }));
+                    }
+                    if existing.request_hash != request_hash {
                         return Err(AdaptiveError::new(
                             "conflicting_request",
                             "feedback request id reused with different payload",
                             false,
                         ));
-                    }
-                    if let Some(record) = p.records.get(&existing.sequence) {
-                        if record.status == "committed" {
-                            *replayed = true;
-                            return Ok(AdaptiveReplyV1::Feedback(FeedbackReceiptV1 {
-                                status: if record.learning_update {
-                                    "learned".into()
-                                } else {
-                                    "accepted_no_update".into()
-                                },
-                                decision_id,
-                                action_id,
-                                state: self.evidence(p),
-                                observation_status: "committed".into(),
-                            }));
-                        }
                     }
                     return Err(AdaptiveError::new(
                         "unknown_commit",
@@ -1194,19 +1538,20 @@ impl AdaptiveRuntimeEngineV1 {
                         false,
                     ));
                 }
-                if record.expires_at_ms < now_ms || outcome_time_ms < record.created_at_ms {
-                    record.status = if outcome_time_ms < record.created_at_ms {
-                        "rejected_invalid_time".into()
-                    } else {
-                        "expired".into()
-                    };
+                if now_ms >= record.expires_at_ms || outcome_time_ms < record.created_at_ms {
+                    if outcome_time_ms < record.created_at_ms {
+                        return Err(AdaptiveError::new(
+                            "invalid_time",
+                            "outcome predates its decision; pending record retained",
+                            false,
+                        ));
+                    }
+                    record.status = "expired".into();
+                    unpin_decision_requests(p, sequence);
+                    self.prune_requests(p);
                     return Err(AdaptiveError::new(
-                        if outcome_time_ms < record.created_at_ms {
-                            "invalid_time"
-                        } else {
-                            "expired_decision"
-                        },
-                        "feedback is outside decision time window",
+                        "expired_decision",
+                        "feedback arrived at or after the decision expiry boundary",
                         false,
                     ));
                 }
@@ -1223,16 +1568,18 @@ impl AdaptiveRuntimeEngineV1 {
                     ));
                 }
                 let residual = (reward - selected.predicted_reward).abs();
-                let recovery_signal = reward > 0.10 && prior_negative_streak >= 4;
+                let policy_adapts = !self.config.frozen_policy;
+                let recovery_signal = policy_adapts && reward > 0.10 && prior_negative_streak >= 4;
+                let mut next_recovery_until = p.recovery_until_decision;
                 if recovery_signal {
                     // A clear positive observation after a sustained negative
                     // regime is evidence that opportunities have returned. The
                     // window is deliberately bounded; it does not reset the
                     // learner or cancel the independent drift detector.
-                    p.recovery_until_decision = p.decisions_seen.saturating_add(32);
+                    next_recovery_until = p.decisions_seen.saturating_add(32);
                 }
                 let weight = if now_ms.saturating_sub(outcome_time_ms) > 1_600
-                    || p.recovery_until_decision >= p.decisions_seen
+                    || next_recovery_until >= p.decisions_seen
                 {
                     1.5
                 } else {
@@ -1244,38 +1591,70 @@ impl AdaptiveRuntimeEngineV1 {
                     } else {
                         0.0
                     };
-                let learned = self.config.learning_enabled;
-                if learned {
-                    let prospective = self.learn(&p.learner, &selected.features, target, weight)?;
-                    p.learner = prospective;
-                    let _ = p.drift.update(residual);
-                    if p.drift.level() != DriftLevel::None {
-                        p.recovery_until_decision = p.decisions_seen.saturating_add(64);
-                        p.drift.reset();
+                let learned = self.config.learning_enabled && policy_adapts;
+                // Compute every fallible policy transition before publishing
+                // any of them. The outer transaction still persists reward,
+                // observation, risk and request correlation together.
+                let next_learner = if learned {
+                    Some(self.learn(&p.learner, &selected.features, target, weight)?)
+                } else {
+                    None
+                };
+                let mut next_drift = p.drift.clone();
+                if policy_adapts {
+                    let _ = next_drift.update(residual);
+                    if next_drift.level() != DriftLevel::None {
+                        next_recovery_until = p.decisions_seen.saturating_add(64);
+                        next_drift.reset();
                     }
                 }
+                let mut next_risk_stats = p.risk_stats.clone();
+                let mut next_action_support = p.action_support.clone();
+                let mut next_risk_count = p.risk_observation_updates;
+                let risk_updated = policy_adapts
+                    && update_risk_stat(
+                        &mut next_risk_stats,
+                        &mut next_action_support,
+                        &mut next_risk_count,
+                        &selected,
+                        &outcome,
+                        outcome_time_ms,
+                    )?;
+                if let Some(learner) = next_learner {
+                    p.learner = learner;
+                }
+                p.drift = next_drift;
+                p.recovery_until_decision = next_recovery_until;
+                p.risk_stats = next_risk_stats;
+                p.action_support = next_action_support;
+                p.risk_observation_updates = next_risk_count;
+                let record = p
+                    .records
+                    .get_mut(&sequence)
+                    .ok_or_else(|| internal("pending record disappeared during feedback"))?;
                 record.status = "committed".into();
                 record.reward = Some(reward);
                 record.outcome_time_ms = Some(outcome_time_ms);
                 record.outcome = Some(outcome.clone());
                 record.feedback_request_id = Some(request_id.clone());
                 record.learning_update = learned;
-                p.requests.insert(
-                    request_id,
+                record.risk_update = risk_updated;
+                unpin_decision_requests(p, sequence);
+                self.insert_request(
+                    p,
+                    &request_id,
                     RequestIndexEntryV1 {
+                        request_sequence: p.next_request_sequence,
                         kind: "feedback".into(),
-                        request_hash: hash_json(&(
-                            &decision_id,
-                            &action_id,
-                            reward,
-                            outcome_time_ms,
-                            &outcome,
-                        ))?,
+                        request_hash,
                         sequence,
                         decision_id: Some(decision_id.clone()),
+                        pinned: false,
+                        created_at_ms: now_ms,
                     },
-                );
+                )?;
                 self.prune_records(p);
+                self.prune_requests(p);
                 Ok(AdaptiveReplyV1::Feedback(FeedbackReceiptV1 {
                     status: if learned {
                         "learned".into()
@@ -1293,7 +1672,7 @@ impl AdaptiveRuntimeEngineV1 {
                 action_id,
             } => {
                 validate_request_id(&action_id)?;
-                let request_hash = hash_json(&(&decision_id, &action_id))?;
+                let request_hash = cancel_request_hash(scope, &decision_id, &action_id)?;
                 if let Some(existing) = p.requests.get(request_id) {
                     if existing.kind != "cancel" || existing.request_hash != request_hash {
                         return Err(AdaptiveError::new(
@@ -1302,16 +1681,16 @@ impl AdaptiveRuntimeEngineV1 {
                             false,
                         ));
                     }
-                    if let Some(record) = p.records.get(&existing.sequence) {
-                        if record.status == "cancelled" {
-                            *replayed = true;
-                            return Ok(AdaptiveReplyV1::Cancel(CancelReceiptV1 {
-                                status: "already_cancelled".into(),
-                                decision_id,
-                                action_id,
-                                state: self.evidence(p),
-                            }));
-                        }
+                    if let Some(record) = p.records.get(&existing.sequence)
+                        && record.status == "cancelled"
+                    {
+                        *replayed = true;
+                        return Ok(AdaptiveReplyV1::Cancel(CancelReceiptV1 {
+                            status: "already_cancelled".into(),
+                            decision_id,
+                            action_id,
+                            state: self.evidence(p),
+                        }));
                     }
                     return Err(AdaptiveError::new(
                         "unknown_commit",
@@ -1349,15 +1728,19 @@ impl AdaptiveRuntimeEngineV1 {
                     ));
                 }
                 if record.status == "cancelled" {
-                    p.requests.insert(
-                        request_id.to_owned(),
+                    self.insert_request(
+                        p,
+                        request_id,
                         RequestIndexEntryV1 {
+                            request_sequence: p.next_request_sequence,
                             kind: "cancel".into(),
                             request_hash,
                             sequence,
                             decision_id: Some(decision_id.clone()),
+                            pinned: false,
+                            created_at_ms: now_ms,
                         },
-                    );
+                    )?;
                     *replayed = true;
                     return Ok(AdaptiveReplyV1::Cancel(CancelReceiptV1 {
                         status: "already_cancelled".into(),
@@ -1373,8 +1756,10 @@ impl AdaptiveRuntimeEngineV1 {
                         false,
                     ));
                 }
-                if record.expires_at_ms < now_ms {
+                if now_ms >= record.expires_at_ms {
                     record.status = "expired".into();
+                    unpin_decision_requests(p, sequence);
+                    self.prune_requests(p);
                     return Err(AdaptiveError::new(
                         "expired_decision",
                         "decision is outside its cancellation window",
@@ -1382,16 +1767,22 @@ impl AdaptiveRuntimeEngineV1 {
                     ));
                 }
                 record.status = "cancelled".into();
-                p.requests.insert(
-                    request_id.to_owned(),
+                unpin_decision_requests(p, sequence);
+                self.insert_request(
+                    p,
+                    request_id,
                     RequestIndexEntryV1 {
+                        request_sequence: p.next_request_sequence,
                         kind: "cancel".into(),
                         request_hash,
                         sequence,
                         decision_id: Some(decision_id.clone()),
+                        pinned: false,
+                        created_at_ms: now_ms,
                     },
-                );
+                )?;
                 self.prune_records(p);
+                self.prune_requests(p);
                 Ok(AdaptiveReplyV1::Cancel(CancelReceiptV1 {
                     status: "cancelled".into(),
                     decision_id,
@@ -1430,25 +1821,43 @@ impl AdaptiveRuntimeEngineV1 {
             .filter(|r| r.decision_id == decision_id)
     }
 
-    fn expire_pending(&self, p: &mut PartitionStateV1, now: u64) -> Result<(), AdaptiveError> {
+    fn expire_pending(&self, p: &mut PartitionStateV1, now: u64) -> Result<usize, AdaptiveError> {
+        let mut expired = Vec::new();
         for record in p.records.values_mut() {
-            if record.status == "pending" && record.expires_at_ms < now {
+            if record.status == "pending" && now >= record.expires_at_ms {
                 record.status = "expired".into();
+                expired.push(record.sequence);
             }
         }
-        Ok(())
+        for sequence in &expired {
+            unpin_decision_requests(p, *sequence);
+        }
+        Ok(expired.len())
+    }
+
+    fn remove_record_and_requests(&self, p: &mut PartitionStateV1, sequence: u64) {
+        p.records.remove(&sequence);
+        p.requests
+            .retain(|_, entry| entry.decision_id.is_none() || entry.sequence != sequence);
+        let minimum_retained = p.records.keys().next().copied().unwrap_or(p.next_sequence);
+        p.retained_floor = p.retained_floor.max(minimum_retained);
     }
 
     fn prune_records(&self, p: &mut PartitionStateV1) {
         while p.records.len() > self.config.max_records {
-            let Some((&sequence, _)) = p.records.iter().next() else {
+            let candidate = p
+                .records
+                .iter()
+                .filter(|(_, record)| record.status != "pending")
+                .map(|(&sequence, _)| sequence)
+                .next()
+                .or_else(|| p.records.keys().next().copied());
+            let Some(sequence) = candidate else {
                 break;
             };
-            p.records.remove(&sequence);
-            p.retained_floor = sequence.saturating_add(1);
+            self.remove_record_and_requests(p, sequence);
         }
-        let floor = p.retained_floor;
-        p.requests.retain(|_, entry| entry.sequence >= floor);
+        self.prune_requests(p);
     }
 
     /// Reclaim only terminal records before admitting a new decision. Pending
@@ -1456,9 +1865,6 @@ impl AdaptiveRuntimeEngineV1 {
     /// redeemable within the declared TTL and byte budget.
     fn prune_for_capacity(&self, p: &mut PartitionStateV1) {
         while p.records.len() >= self.config.max_records {
-            // Prefer the oldest terminal record, but never move the stale
-            // floor past an older record that is still retained (especially
-            // a pending decision that may legally arrive late).
             let candidate = p
                 .records
                 .iter()
@@ -1466,20 +1872,78 @@ impl AdaptiveRuntimeEngineV1 {
                 .map(|(&sequence, _)| sequence)
                 .next();
             let Some(sequence) = candidate else { break };
-            p.records.remove(&sequence);
-            let minimum_retained = p
-                .records
-                .keys()
-                .next()
-                .copied()
-                .unwrap_or_else(|| p.next_sequence);
-            p.retained_floor = p.retained_floor.max(minimum_retained);
+            self.remove_record_and_requests(p, sequence);
         }
-        let floor = p.retained_floor;
-        p.requests.retain(|_, entry| entry.sequence >= floor);
+    }
+
+    fn insert_request(
+        &self,
+        p: &mut PartitionStateV1,
+        request_id: &str,
+        mut entry: RequestIndexEntryV1,
+    ) -> Result<(), AdaptiveError> {
+        if p.requests.contains_key(request_id) {
+            return Err(internal("request correlation already exists"));
+        }
+        entry.request_sequence = p.next_request_sequence;
+        p.next_request_sequence = p
+            .next_request_sequence
+            .checked_add(1)
+            .ok_or_else(|| internal("request sequence overflow"))?;
+        p.requests.insert(request_id.to_owned(), entry);
+        self.prune_requests(p);
+        if p.requests.len() > self.config.max_requests {
+            return Err(AdaptiveError::new(
+                "request_capacity_exceeded",
+                "pending decision correlation capacity exhausted; wait for expiry or cancellation",
+                true,
+            ));
+        }
+        Ok(())
+    }
+
+    fn prune_requests(&self, p: &mut PartitionStateV1) {
+        // Keep every pending decide pin regardless of age/order. Unpinned
+        // entries use an independent FIFO window; a very old pending decision
+        // therefore cannot strand unrelated defer/feedback correlations.
+        let mut unpinned = p
+            .requests
+            .iter()
+            .filter(|(_, entry)| !entry.pinned)
+            .map(|(id, entry)| (entry.request_sequence, id.clone()))
+            .collect::<Vec<_>>();
+        unpinned.sort_by_key(|(sequence, _)| *sequence);
+        let retain = self.config.request_retention.min(unpinned.len());
+        let remove_count = unpinned.len().saturating_sub(retain);
+        for (_, id) in unpinned.into_iter().take(remove_count) {
+            p.requests.remove(&id);
+        }
+        if p.requests.len() > self.config.max_requests {
+            let mut removable = p
+                .requests
+                .iter()
+                .filter(|(_, entry)| !entry.pinned)
+                .map(|(id, entry)| (entry.request_sequence, id.clone()))
+                .collect::<Vec<_>>();
+            removable.sort_by_key(|(sequence, _)| *sequence);
+            for (_, id) in removable {
+                if p.requests.len() <= self.config.max_requests {
+                    break;
+                }
+                p.requests.remove(&id);
+            }
+        }
     }
 
     fn validate_snapshot(&self, snapshot: &AdaptiveRuntimeSnapshotV1) -> Result<(), AdaptiveError> {
+        self.validate_snapshot_with_asset(snapshot, self.config.asset_identity.as_ref())
+    }
+
+    fn validate_snapshot_with_asset(
+        &self,
+        snapshot: &AdaptiveRuntimeSnapshotV1,
+        expected_asset: Option<&String>,
+    ) -> Result<(), AdaptiveError> {
         if snapshot.format_version != ADAPTIVE_STATE_FORMAT_V1
             || snapshot.model_identity != self.config.model_identity
             || snapshot.feature_schema_hash != self.config.feature_schema_hash
@@ -1488,6 +1952,7 @@ impl AdaptiveRuntimeEngineV1 {
             || snapshot.encoder_version != self.config.encoder_version
             || snapshot.projection_hash != self.config.projection_hash
             || snapshot.configuration_sha256 != self.config.configuration_sha256
+            || snapshot.asset_identity.as_ref() != expected_asset
         {
             return Err(AdaptiveError::new(
                 "state_identity_mismatch",
@@ -1531,10 +1996,75 @@ impl AdaptiveRuntimeEngineV1 {
                     false,
                 ));
             }
-            if p.next_sequence < 1 || p.epoch == 0 || p.retained_floor == 0 {
+            if p.next_sequence < 1
+                || p.next_request_sequence < 1
+                || p.epoch == 0
+                || p.retained_floor == 0
+                || p.records.len() > self.config.max_records
+                || p.requests.len() > self.config.max_requests
+                || p.records.values().filter(|r| r.status == "pending").count()
+                    > self.config.max_pending
+            {
                 return Err(AdaptiveError::new(
                     "invalid_state",
-                    "invalid epoch/revision/sequence",
+                    "invalid epoch/sequence/floor or partition resource bounds",
+                    false,
+                ));
+            }
+            if p.risk_stats.len() > MAX_POLICY_ENTRIES
+                || p.action_support.len() > MAX_POLICY_ENTRIES
+            {
+                return Err(AdaptiveError::new(
+                    "invalid_state",
+                    "risk policy bucket capacity exceeded",
+                    false,
+                ));
+            }
+            for (action, support) in &p.action_support {
+                if action.is_empty()
+                    || action.len() > MAX_ACTION_ID
+                    || *support == 0
+                    || *support > p.risk_observation_updates
+                {
+                    return Err(AdaptiveError::new(
+                        "invalid_state",
+                        "invalid global action support",
+                        false,
+                    ));
+                }
+            }
+            for (key, stat) in &p.risk_stats {
+                if stat.action_id.is_empty()
+                    || stat.action_id.len() > MAX_ACTION_ID
+                    || stat.context > 3
+                    || key != &risk_key(&stat.action_id, stat.context)
+                    || stat.observations == 0
+                    || stat.support != stat.observations
+                    || !stat.effective_observations.is_finite()
+                    || stat.effective_observations < 1.0
+                    || !stat.latency_error_ewma.is_finite()
+                    || !(0.0..=1.5).contains(&stat.latency_error_ewma)
+                    || !stat.cost_error_ewma.is_finite()
+                    || !(0.0..=1.0).contains(&stat.cost_error_ewma)
+                    || !stat.timeout_rate_ewma.is_finite()
+                    || !(0.0..=1.0).contains(&stat.timeout_rate_ewma)
+                {
+                    return Err(AdaptiveError::new(
+                        "invalid_state",
+                        "invalid risk bucket identity/count/EWMA",
+                        false,
+                    ));
+                }
+            }
+            if p.risk_observation_updates
+                < p.records
+                    .values()
+                    .filter(|record| record.risk_update)
+                    .count() as u64
+            {
+                return Err(AdaptiveError::new(
+                    "invalid_state",
+                    "risk observation total is below retained event count",
                     false,
                 ));
             }
@@ -1546,10 +2076,12 @@ impl AdaptiveRuntimeEngineV1 {
                         false,
                     ));
                 }
-                if good.learner.learning_updates() != good.learning_updates {
+                if good.learner.learning_updates() != good.learning_updates
+                    || good.source_asset_identity.as_ref() != self.config.asset_identity.as_ref()
+                {
                     return Err(AdaptiveError::new(
                         "invalid_previous_good",
-                        "previous-good update count mismatch",
+                        "previous-good update count or source asset mismatch",
                         false,
                     ));
                 }
@@ -1576,13 +2108,123 @@ impl AdaptiveRuntimeEngineV1 {
                     false,
                 ));
             }
+            let mut request_sequences = std::collections::BTreeSet::new();
             for (sequence, record) in &p.records {
-                if record.sequence != *sequence
+                if *sequence == 0
+                    || *sequence >= p.next_sequence
+                    || *sequence < p.retained_floor
+                    || record.sequence != *sequence
                     || record.decision_id != decision_id(scope, p.epoch, *sequence)
+                    || record.created_at_ms > record.expires_at_ms
+                    || record.expires_at_ms
+                        != record.created_at_ms.saturating_add(self.config.ttl_ms)
+                    || record.state_revision == 0
+                    || !matches!(
+                        record.status.as_str(),
+                        "pending" | "committed" | "cancelled" | "expired"
+                    )
                 {
                     return Err(AdaptiveError::new(
                         "invalid_state",
-                        "record sequence/id mismatch",
+                        "record sequence/id/time/status mismatch",
+                        false,
+                    ));
+                }
+                match record.status.as_str() {
+                    "pending" => {
+                        if record.reward.is_some()
+                            || record.outcome.is_some()
+                            || record.outcome_time_ms.is_some()
+                            || record.feedback_request_id.is_some()
+                            || record.learning_update
+                            || record.risk_update
+                        {
+                            return Err(AdaptiveError::new(
+                                "invalid_state",
+                                "pending record contains terminal observation",
+                                false,
+                            ));
+                        }
+                    }
+                    "committed" => {
+                        if record.reward.is_none()
+                            || record.outcome.is_none()
+                            || record.outcome_time_ms.is_none()
+                            || record.feedback_request_id.is_none()
+                        {
+                            return Err(AdaptiveError::new(
+                                "invalid_state",
+                                "committed record lacks stable observation correlation",
+                                false,
+                            ));
+                        }
+                    }
+                    _ => {
+                        if record.reward.is_some() || record.outcome.is_some() {
+                            return Err(AdaptiveError::new(
+                                "invalid_state",
+                                "terminal non-committed record contains observation",
+                                false,
+                            ));
+                        }
+                    }
+                }
+                if record.selected.is_none() {
+                    return Err(AdaptiveError::new(
+                        "invalid_state",
+                        "decision record has no selected action",
+                        false,
+                    ));
+                }
+            }
+            for (request_id, entry) in &p.requests {
+                validate_request_id(request_id)?;
+                if entry.request_sequence == 0
+                    || entry.request_sequence >= p.next_request_sequence
+                    || !request_sequences.insert(entry.request_sequence)
+                    || !matches!(entry.kind.as_str(), "decide" | "feedback" | "cancel")
+                    || entry.request_hash.len() != 64
+                    || !entry.request_hash.bytes().all(|b| b.is_ascii_hexdigit())
+                {
+                    return Err(AdaptiveError::new(
+                        "invalid_state",
+                        "request sequence/kind/hash mismatch",
+                        false,
+                    ));
+                }
+                if entry.sequence != 0 {
+                    if entry.decision_id.is_none() {
+                        return Err(AdaptiveError::new(
+                            "invalid_state",
+                            "selected request index lacks decision identity",
+                            false,
+                        ));
+                    }
+                    let Some(record) = p.records.get(&entry.sequence) else {
+                        return Err(AdaptiveError::new(
+                            "invalid_state",
+                            "request index points to a missing decision record",
+                            false,
+                        ));
+                    };
+                    if entry.decision_id.as_deref() != Some(record.decision_id.as_str()) {
+                        return Err(AdaptiveError::new(
+                            "invalid_state",
+                            "request/decision identity mismatch",
+                            false,
+                        ));
+                    }
+                    if entry.kind == "decide" && entry.pinned != (record.status == "pending") {
+                        return Err(AdaptiveError::new(
+                            "invalid_state",
+                            "pending decide pin mismatch",
+                            false,
+                        ));
+                    }
+                } else if entry.kind != "decide" || entry.decision_id.is_some() || entry.pinned {
+                    return Err(AdaptiveError::new(
+                        "invalid_state",
+                        "invalid defer request index",
                         false,
                     ));
                 }
@@ -1602,14 +2244,15 @@ impl AdaptiveRuntimeEngineV1 {
     where
         F: FnOnce(&AdaptiveRuntimeSnapshotV1) -> Result<(), String>,
     {
-        self.ensure_commit_known()?;
-        let mut state = self.state.lock().map_err(|_| internal("lock"))?.clone();
+        let mut state = self.state.lock().map_err(|_| internal("lock"))?;
+        self.ensure_commit_known_locked()?;
         let index = state
             .partitions
             .iter()
             .position(|(s, _)| s == scope)
             .ok_or_else(|| AdaptiveError::new("unknown_scope", "unknown scope", false))?;
-        let p = &mut state.partitions[index].1;
+        let mut candidate = state.clone();
+        let p = &mut candidate.partitions[index].1;
         let state_sha256 = learner_state_digest(&p.learner)?;
         p.previous_good = Some(GoodCheckpointV1 {
             learner: p.learner.clone(),
@@ -1618,8 +2261,11 @@ impl AdaptiveRuntimeEngineV1 {
             learning_updates: p.learner.learning_updates(),
             marked_at_ms: now_ms,
             model_state_sha256: state_sha256,
+            source_asset_identity: self.config.asset_identity.clone(),
         });
-        self.commit_admin_partition(state, index, persist)
+        let evidence = self.commit_admin_partition(&mut candidate, index, persist)?;
+        *state = candidate;
+        Ok(evidence)
     }
 
     /// Promote the currently staged/candidate learner. Candidate loading is
@@ -1641,19 +2287,22 @@ impl AdaptiveRuntimeEngineV1 {
                 false,
             ));
         }
-        self.ensure_commit_known()?;
-        let mut state = self.state.lock().map_err(|_| internal("lock"))?.clone();
+        let mut state = self.state.lock().map_err(|_| internal("lock"))?;
+        self.ensure_commit_known_locked()?;
         let index = state
             .partitions
             .iter()
             .position(|(s, _)| s == scope)
             .ok_or_else(|| AdaptiveError::new("unknown_scope", "unknown scope", false))?;
-        let p = &mut state.partitions[index].1;
+        let mut candidate_state = state.clone();
+        let p = &mut candidate_state.partitions[index].1;
         p.learner = candidate;
         p.drift = self.initial_drift.clone();
         p.recovery_until_decision = 0;
         self.fence_epoch(p)?;
-        self.commit_admin_partition(state, index, persist)
+        let evidence = self.commit_admin_partition(&mut candidate_state, index, persist)?;
+        *state = candidate_state;
+        Ok(evidence)
     }
 
     /// Roll back to the explicitly approved good learner. Without such a point
@@ -1666,14 +2315,15 @@ impl AdaptiveRuntimeEngineV1 {
     where
         F: FnOnce(&AdaptiveRuntimeSnapshotV1) -> Result<(), String>,
     {
-        self.ensure_commit_known()?;
-        let mut state = self.state.lock().map_err(|_| internal("lock"))?.clone();
+        let mut state = self.state.lock().map_err(|_| internal("lock"))?;
+        self.ensure_commit_known_locked()?;
         let index = state
             .partitions
             .iter()
             .position(|(s, _)| s == scope)
             .ok_or_else(|| AdaptiveError::new("unknown_scope", "unknown scope", false))?;
-        let p = &mut state.partitions[index].1;
+        let mut candidate_state = state.clone();
+        let p = &mut candidate_state.partitions[index].1;
         let good = p.previous_good.clone().ok_or_else(|| {
             AdaptiveError::new(
                 "no_previous_good",
@@ -1695,7 +2345,9 @@ impl AdaptiveRuntimeEngineV1 {
         p.drift = self.initial_drift.clone();
         p.recovery_until_decision = 0;
         self.fence_epoch(p)?;
-        self.commit_admin_partition(state, index, persist)
+        let evidence = self.commit_admin_partition(&mut candidate_state, index, persist)?;
+        *state = candidate_state;
+        Ok(evidence)
     }
 
     /// Explicit administrative epoch change used by reset/promote/rollback.
@@ -1710,16 +2362,19 @@ impl AdaptiveRuntimeEngineV1 {
         F: FnOnce(&AdaptiveRuntimeSnapshotV1) -> Result<(), String>,
     {
         let _ = now_ms;
-        self.ensure_commit_known()?;
-        let mut state = self.state.lock().map_err(|_| internal("lock"))?.clone();
+        let mut state = self.state.lock().map_err(|_| internal("lock"))?;
+        self.ensure_commit_known_locked()?;
         let index = state
             .partitions
             .iter()
             .position(|(s, _)| s == scope)
             .ok_or_else(|| AdaptiveError::new("unknown_scope", "unknown scope", false))?;
-        let p = &mut state.partitions[index].1;
+        let mut candidate_state = state.clone();
+        let p = &mut candidate_state.partitions[index].1;
         self.fence_epoch(p)?;
-        self.commit_admin_partition(state, index, persist)
+        let evidence = self.commit_admin_partition(&mut candidate_state, index, persist)?;
+        *state = candidate_state;
+        Ok(evidence)
     }
 
     fn persist_proposed<F>(
@@ -1743,9 +2398,14 @@ impl AdaptiveRuntimeEngineV1 {
             .checked_add(1)
             .ok_or_else(|| internal("epoch overflow"))?;
         p.next_sequence = 1;
+        p.next_request_sequence = 1;
         p.retained_floor = 1;
+        p.last_received_at_ms = 0;
         p.records.clear();
         p.requests.clear();
+        p.risk_stats.clear();
+        p.action_support.clear();
+        p.risk_observation_updates = 0;
         p.recovery_until_decision = 0;
         p.probe_window = p.decisions_seen / 256;
         p.probes_in_window = 0;
@@ -1754,7 +2414,7 @@ impl AdaptiveRuntimeEngineV1 {
 
     fn commit_admin_partition<F>(
         &self,
-        mut state: AdaptiveRuntimeSnapshotV1,
+        state: &mut AdaptiveRuntimeSnapshotV1,
         index: usize,
         persist: F,
     ) -> Result<EvidenceStateV1, AdaptiveError>
@@ -1762,38 +2422,59 @@ impl AdaptiveRuntimeEngineV1 {
         F: FnOnce(&AdaptiveRuntimeSnapshotV1) -> Result<(), String>,
     {
         let p = &mut state.partitions[index].1;
-        p.revision = p.revision.saturating_add(1);
+        p.revision = p.revision.checked_add(1).ok_or_else(|| {
+            AdaptiveError::new("revision_overflow", "state revision overflow", false)
+        })?;
         p.durable_sha256 = partition_digest(p)?;
         let evidence = self.evidence(p);
-        state.checksum_sha256 = snapshot_checksum(&state)?;
-        let encoded_len = serde_json::to_vec(&state)
-            .map_err(|e| internal(&e.to_string()))?
-            .len();
-        if encoded_len > self.config.max_snapshot_bytes {
-            return Err(AdaptiveError::new(
-                "capacity_exceeded",
-                "administrative state exceeds snapshot byte reservation",
-                false,
-            ));
-        }
-        self.persist_proposed(persist, &state)?;
-        *self.state.lock().map_err(|_| internal("lock"))? = state;
+        sort_partitions(state);
+        self.commit_locked(state, persist)?;
         Ok(evidence)
     }
 
-    fn commit<F>(
+    fn commit_locked<F>(
         &self,
-        mut state: AdaptiveRuntimeSnapshotV1,
+        state: &mut AdaptiveRuntimeSnapshotV1,
         persist: F,
     ) -> Result<(), AdaptiveError>
     where
         F: FnOnce(&AdaptiveRuntimeSnapshotV1) -> Result<(), String>,
     {
-        sort_partitions(&mut state);
-        state.checksum_sha256 = snapshot_checksum(&state)?;
-        self.persist_proposed(persist, &state)?;
-        *self.state.lock().map_err(|_| internal("lock"))? = state;
-        Ok(())
+        sort_partitions(state);
+        state.checksum_sha256 = snapshot_checksum(state)?;
+        let encoded = serde_json::to_vec(state).map_err(|e| internal(&e.to_string()))?;
+        let pending = state
+            .partitions
+            .iter()
+            .flat_map(|(_, p)| p.records.values())
+            .filter(|r| r.status == "pending")
+            .count();
+        // Reserve the actual terminal observation and one bounded feedback
+        // correlation for every outstanding decision. Feature/weight vectors
+        // already exist in the pending record and learner, so do not charge a
+        // hypothetical second copy of them. The JSON escaping bound covers
+        // request/action/decision IDs and finite numeric representations.
+        let per_pending = 2_048usize;
+        let required = encoded
+            .len()
+            .checked_add(pending.saturating_mul(per_pending))
+            .ok_or_else(|| internal("snapshot reservation overflow"))?;
+        if required > self.config.max_snapshot_bytes {
+            return Err(AdaptiveError::new(
+                "capacity_exceeded",
+                "prospective snapshot plus outstanding-feedback reservation exceeds byte budget",
+                true,
+            ));
+        }
+        self.persist_proposed(persist, state)
+    }
+}
+
+fn unpin_decision_requests(p: &mut PartitionStateV1, sequence: u64) {
+    for entry in p.requests.values_mut() {
+        if entry.kind == "decide" && entry.sequence == sequence {
+            entry.pinned = false;
+        }
     }
 }
 
@@ -1812,6 +2493,28 @@ fn set_reply_evidence(reply: &mut AdaptiveReplyV1, evidence: EvidenceStateV1) {
     }
 }
 
+struct ActionSelectionV1 {
+    selected: Option<SelectedActionV1>,
+    mode: String,
+    diagnostics: DecisionPolicyDiagnosticsV1,
+}
+
+#[derive(Debug, Clone)]
+struct ScoredActionV1<'a> {
+    candidate: &'a AdaptiveCandidateV1,
+    context: u8,
+    raw_score: f64,
+    penalty: f64,
+    adjusted: f64,
+    effective_observations: f64,
+    observations: u64,
+    blocked: bool,
+    stale: bool,
+    reason: String,
+    support: u64,
+    feature_tie_key: String,
+}
+
 fn choose_action(
     engine: &AdaptiveRuntimeEngineV1,
     p: &PartitionStateV1,
@@ -1819,77 +2522,376 @@ fn choose_action(
     probe_permit: bool,
     recovering: bool,
     residual_heuristic: bool,
-) -> Result<(Option<SelectedActionV1>, String), AdaptiveError> {
+    now_ms: u64,
+) -> Result<ActionSelectionV1, AdaptiveError> {
+    let mut diagnostics = DecisionPolicyDiagnosticsV1 {
+        recovery_active: recovering,
+        probe_permitted: probe_permit,
+        probes_in_window: p.probes_in_window,
+        probe_cap: MAX_PROBES_PER_WINDOW,
+        safe_fallback: false,
+        exact_score_tie: false,
+        identical_feature_tie: false,
+        defer_reason: None,
+        scores: Vec::new(),
+    };
     let allowed = view
         .candidates
         .iter()
         .filter(|c| c.allowed)
         .collect::<Vec<_>>();
     if allowed.is_empty() {
-        return Ok((None, "defer".into()));
+        diagnostics.defer_reason = Some("no_allowed_action".into());
+        return Ok(ActionSelectionV1 {
+            selected: None,
+            mode: "defer".into(),
+            diagnostics,
+        });
     }
-    let mut scored = allowed
-        .iter()
-        .map(|c| {
-            let residual = engine.predict(&p.learner, &c.features)?;
-            let prediction = residual
-                + if residual_heuristic {
-                    routing_heuristic_v4(&c.features)
-                } else {
-                    0.0
-                };
-            Ok((prediction, c))
-        })
-        .collect::<Result<Vec<_>, AdaptiveError>>()?;
-    if recovering && residual_heuristic {
-        // A drift-shocked residual model must not turn every positive-utility
-        // opportunity into a defer for dozens of steps. The frozen v4 heuristic
-        // is a safe fallback prior, not a reset: learned state and old records
-        // remain intact, and only this bounded recovery window uses it.
-        for (prediction, candidate) in &mut scored {
-            *prediction = routing_heuristic_v4(&candidate.features);
-        }
-        scored.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| b.1.id.cmp(&a.1.id)));
-    } else {
-        scored.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| b.1.id.cmp(&a.1.id)));
+
+    let mut scored = Vec::with_capacity(allowed.len());
+    for candidate in allowed {
+        let residual = engine.predict(&p.learner, &candidate.features)?;
+        let raw_score = residual
+            + if residual_heuristic {
+                routing_heuristic_v4(&candidate.features)
+            } else {
+                0.0
+            };
+        let context = risk_context(&candidate.features);
+        let risk_key = risk_key(&candidate.id, context);
+        let (penalty, effective, observations, timeout, latency_error, cost_error, last_observed) =
+            match p.risk_stats.get(&risk_key) {
+                Some(stat) => {
+                    let effective = decayed_observations(stat, now_ms);
+                    let confidence =
+                        (effective / RISK_FULL_CONFIDENCE_OBSERVATIONS).clamp(0.0, 1.0);
+                    let penalty = confidence
+                        * (RISK_TIMEOUT_PENALTY * stat.timeout_rate_ewma
+                            + RISK_LATENCY_PENALTY * stat.latency_error_ewma.clamp(0.0, 1.5)
+                            + RISK_COST_PENALTY * stat.cost_error_ewma.clamp(0.0, 1.0));
+                    (
+                        penalty,
+                        effective,
+                        stat.observations,
+                        stat.timeout_rate_ewma,
+                        stat.latency_error_ewma,
+                        stat.cost_error_ewma,
+                        Some(stat.last_observed_at_ms),
+                    )
+                }
+                None => (0.0, 0.0, 0, 0.0, 0.0, 0.0, None),
+            };
+        let blocked = effective >= RISK_BLOCK_MIN_EFFECTIVE_OBSERVATIONS
+            && timeout >= RISK_BLOCK_TIMEOUT_RATE;
+        let reason = if blocked {
+            format!(
+                "risk_block:timeout_rate={:.3},effective_observations={:.2}",
+                timeout, effective
+            )
+        } else if observations == 0 {
+            "unknown:no_selected_action_outcome;no_zero_risk_imputed".into()
+        } else if penalty > 0.0 {
+            format!(
+                "risk_adjusted:latency_error={latency_error:.3},cost_error={cost_error:.3},timeout_rate={timeout:.3},confidence={:.2}",
+                (effective / RISK_FULL_CONFIDENCE_OBSERVATIONS).clamp(0.0, 1.0)
+            )
+        } else {
+            "observed:no_positive_risk_penalty".into()
+        };
+        let stale = last_observed
+            .is_none_or(|last| now_ms.saturating_sub(last) >= RISK_HALF_LIFE_MS as u64);
+        let feature_tie_key = canonical_features(&candidate.features)?;
+        // Frozen policy keeps the support captured at freeze activation; it
+        // never increments it from later feedback.
+        let support = p.action_support.get(&candidate.id).copied().unwrap_or(0);
+        scored.push(ScoredActionV1 {
+            candidate,
+            context,
+            raw_score,
+            penalty,
+            adjusted: raw_score - penalty,
+            effective_observations: effective,
+            observations,
+            blocked,
+            stale,
+            reason,
+            support,
+            feature_tie_key,
+        });
     }
-    // IDs only break exact float ties deterministically; they never contribute
-    // to the score. Renaming therefore maps the same feature ranking.
-    let best = scored[0];
-    let least_supported = allowed.iter().min_by(|a, b| {
-        let sa = action_support(p, &a.id);
-        let sb = action_support(p, &b.id);
-        sa.cmp(&sb).then_with(|| b.id.cmp(&a.id))
+
+    scored.sort_by(|a, b| {
+        b.adjusted
+            .total_cmp(&a.adjusted)
+            .then_with(|| b.feature_tie_key.cmp(&a.feature_tie_key))
+            .then_with(|| b.candidate.id.cmp(&a.candidate.id))
     });
-    if probe_permit && (best.0 <= 0.0 || recovering || action_support(p, &best.1.id) == 0) {
-        if let Some(candidate) = least_supported {
-            let predicted = engine.predict(&p.learner, &candidate.features)?
-                + if residual_heuristic {
-                    routing_heuristic_v4(&candidate.features)
-                } else {
-                    0.0
-                };
-            return Ok((
-                Some(SelectedActionV1 {
-                    id: candidate.id.clone(),
-                    features: candidate.features.clone(),
-                    predicted_reward: predicted,
-                }),
-                "probe".into(),
-            ));
+    diagnostics.exact_score_tie = scored
+        .windows(2)
+        .any(|pair| pair[0].adjusted == pair[1].adjusted);
+    diagnostics.identical_feature_tie = scored.windows(2).any(|pair| {
+        pair[0].adjusted == pair[1].adjusted && pair[0].feature_tie_key == pair[1].feature_tie_key
+    });
+
+    // Probe selection is information-seeking only. It never overrides a hard
+    // risk block, host allowlist or budget. Under full policy freeze support is
+    // constant and the same fixed feature/ID order is used on every step.
+    let least_support = scored
+        .iter()
+        .filter(|s| !s.blocked)
+        .map(|s| s.support)
+        .min();
+    let probe_pool = scored
+        .iter()
+        .filter(|s| !s.blocked && Some(s.support) == least_support)
+        .collect::<Vec<_>>();
+    // decisions_seen has already advanced for this decision. Probe ordinal is
+    // fixed by logical step, not by feedback or by the number of prior probes
+    // actually consumed; defers therefore cannot reset exploration cadence.
+    let probe_ordinal = p
+        .decisions_seen
+        .saturating_sub(1)
+        .saturating_div(PROBE_INTERVAL_DECISIONS);
+    let probe_candidate = if probe_pool.is_empty() {
+        None
+    } else {
+        let index = (probe_ordinal as usize) % probe_pool.len();
+        Some(probe_pool[index])
+    };
+    let best_exploit = scored.iter().find(|s| !s.blocked && s.adjusted > 0.0);
+    // Match online_v6.RecoveryBaseline: permission alone does not force an
+    // information probe while a fresh positive exploit is available. During
+    // recovery or after stale/unknown support, use the permitted least-
+    // supported candidate instead of overriding risk or budget.
+    let should_probe = probe_permit
+        && probe_candidate.is_some()
+        && (best_exploit.is_none()
+            || recovering
+            || probe_pool.iter().any(|candidate| candidate.stale));
+    let chosen = if should_probe {
+        probe_candidate
+    } else {
+        best_exploit
+    };
+    let (selected, mode, defer_reason) = match chosen {
+        Some(candidate) => {
+            let mode = if should_probe { "probe" } else { "exploit" }.to_owned();
+            let selected = SelectedActionV1 {
+                id: candidate.candidate.id.clone(),
+                features: candidate.candidate.features.clone(),
+                // Preserve the original learned/heuristic reward for feedback
+                // targeting; risk is a separate decision penalty.
+                predicted_reward: candidate.raw_score,
+            };
+            (Some(selected), mode, None)
         }
+        None => {
+            let reason = if scored.iter().all(|s| s.blocked) {
+                "all_candidates_risk_blocked"
+            } else if scored.iter().all(|s| s.adjusted <= 0.0) {
+                "non_positive_risk_adjusted_score"
+            } else {
+                "no_legal_candidate"
+            };
+            (None, "defer".to_owned(), Some(reason.to_owned()))
+        }
+    };
+    diagnostics.defer_reason = defer_reason;
+    diagnostics.safe_fallback = mode == "exploit" && recovering && chosen.is_some();
+    let selected_id = selected.as_ref().map(|a| a.id.as_str());
+    diagnostics.scores = scored
+        .iter()
+        .map(|s| DecisionRiskV1 {
+            action_id: s.candidate.id.clone(),
+            context: s.context,
+            raw_score: s.raw_score,
+            risk_penalty: s.penalty,
+            risk_adjusted_score: s.adjusted,
+            reason: s.reason.clone(),
+            observations: s.observations,
+            effective_observations: s.effective_observations,
+            support: s.support,
+            blocked: s.blocked,
+            stale: s.stale,
+            selected: selected_id == Some(s.candidate.id.as_str()),
+        })
+        .collect();
+    Ok(ActionSelectionV1 {
+        selected,
+        mode,
+        diagnostics,
+    })
+}
+
+fn risk_context(features: &[f64]) -> u8 {
+    // Stable, pre-registered finite context buckets from the v4 contract.
+    ((u8::from(features[0] >= 0.5)) << 1) | u8::from(features[4] >= 0.5)
+}
+
+fn risk_key(action_id: &str, context: u8) -> String {
+    format!("{action_id}\\u{context}")
+}
+
+fn decayed_observations(stat: &RiskStatV1, now_ms: u64) -> f64 {
+    let elapsed = now_ms.saturating_sub(stat.last_observed_at_ms) as f64;
+    let decay = (-std::f64::consts::LN_2 * elapsed / RISK_HALF_LIFE_MS).exp();
+    stat.effective_observations * decay
+}
+
+fn update_risk_stat(
+    risk_stats: &mut BTreeMap<String, RiskStatV1>,
+    action_support: &mut BTreeMap<String, u64>,
+    risk_count: &mut u64,
+    selected: &SelectedActionV1,
+    outcome: &AdaptiveOutcomeV1,
+    observed_at_ms: u64,
+) -> Result<bool, AdaptiveError> {
+    if selected.features.len() < 12 {
+        return Err(internal("selected action lacks v4 budget features"));
     }
-    if best.0 <= 0.0 {
-        return Ok((None, "defer".into()));
+    let context = risk_context(&selected.features);
+    let key = risk_key(&selected.id, context);
+    let latency_error = (outcome.actual_latency - selected.features[10]).max(0.0);
+    let cost_error = (outcome.actual_cost - selected.features[9]).max(0.0);
+    let timeout = if outcome.sla_timeout { 1.0 } else { 0.0 };
+    let alpha = match risk_stats.get(&key) {
+        Some(previous) if observed_at_ms.saturating_sub(previous.last_observed_at_ms) > 1_600 => {
+            0.70
+        }
+        Some(_) => 0.20,
+        None => 1.0,
+    };
+    let next = match risk_stats.get(&key) {
+        Some(previous) => {
+            // Decay the previous effective count from its own last real
+            // observation time, then add exactly this one event.
+            let previous_effective = decayed_observations(previous, observed_at_ms);
+            RiskStatV1 {
+                action_id: selected.id.clone(),
+                context,
+                observations: previous
+                    .observations
+                    .checked_add(1)
+                    .ok_or_else(|| internal("risk observation overflow"))?,
+                effective_observations: previous_effective + 1.0,
+                latency_error_ewma: previous.latency_error_ewma
+                    + alpha * (latency_error - previous.latency_error_ewma),
+                timeout_rate_ewma: previous.timeout_rate_ewma
+                    + alpha * (timeout - previous.timeout_rate_ewma),
+                cost_error_ewma: previous.cost_error_ewma
+                    + alpha * (cost_error - previous.cost_error_ewma),
+                // Outcome time is stable event time. Delayed out-of-order
+                // delivery must not move recency backwards.
+                last_observed_at_ms: previous.last_observed_at_ms.max(observed_at_ms),
+                support: previous
+                    .support
+                    .checked_add(1)
+                    .ok_or_else(|| internal("action support overflow"))?,
+            }
+        }
+        None => RiskStatV1 {
+            action_id: selected.id.clone(),
+            context,
+            observations: 1,
+            effective_observations: 1.0,
+            latency_error_ewma: latency_error,
+            timeout_rate_ewma: timeout,
+            cost_error_ewma: cost_error,
+            last_observed_at_ms: observed_at_ms,
+            support: 1,
+        },
+    };
+    risk_stats.insert(key, next);
+    let support = action_support.entry(selected.id.clone()).or_insert(0);
+    *support = support
+        .checked_add(1)
+        .ok_or_else(|| internal("action support overflow"))?;
+    *risk_count = risk_count
+        .checked_add(1)
+        .ok_or_else(|| internal("risk observation count overflow"))?;
+    if risk_stats.len() > MAX_POLICY_ENTRIES {
+        prune_risk_stats_map(risk_stats);
     }
-    Ok((
-        Some(SelectedActionV1 {
-            id: best.1.id.clone(),
-            features: best.1.features.clone(),
-            predicted_reward: best.0,
-        }),
-        "exploit".into(),
-    ))
+    if action_support.len() > MAX_POLICY_ENTRIES {
+        prune_action_support_map(action_support);
+    }
+    Ok(true)
+}
+
+fn prune_risk_stats_map(risk_stats: &mut BTreeMap<String, RiskStatV1>) {
+    if risk_stats.len() <= MAX_POLICY_ENTRIES {
+        return;
+    }
+    // Evict stale, low-support entries first. A current high-support action is
+    // never dropped merely because a burst of one-off dynamic IDs arrived.
+    let mut candidates = risk_stats
+        .iter()
+        .map(|(key, stat)| {
+            (
+                stat.support,
+                stat.last_observed_at_ms,
+                stat.observations,
+                key.clone(),
+            )
+        })
+        .collect::<Vec<_>>();
+    candidates.sort();
+    let remove = risk_stats.len() - MAX_POLICY_ENTRIES;
+    for (_, _, _, key) in candidates.into_iter().take(remove) {
+        risk_stats.remove(&key);
+    }
+}
+
+fn prune_action_support_map(action_support: &mut BTreeMap<String, u64>) {
+    if action_support.len() <= MAX_POLICY_ENTRIES {
+        return;
+    }
+    let mut candidates = action_support
+        .iter()
+        .map(|(id, support)| (*support, id.clone()))
+        .collect::<Vec<_>>();
+    candidates.sort();
+    let remove = action_support.len() - MAX_POLICY_ENTRIES;
+    for (_, id) in candidates.into_iter().take(remove) {
+        action_support.remove(&id);
+    }
+}
+
+fn policy_digest(p: &PartitionStateV1) -> Result<String, AdaptiveError> {
+    #[derive(Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct PolicyBody<'a> {
+        learner: &'a SharedLearnerV1,
+        drift: &'a PageHinkley,
+        risk_stats: &'a BTreeMap<String, RiskStatV1>,
+        action_support: &'a BTreeMap<String, u64>,
+        risk_observation_updates: u64,
+        recovery_until_decision: u64,
+    }
+    let bytes = serde_json::to_vec(&PolicyBody {
+        learner: &p.learner,
+        drift: &p.drift,
+        risk_stats: &p.risk_stats,
+        action_support: &p.action_support,
+        risk_observation_updates: p.risk_observation_updates,
+        recovery_until_decision: p.recovery_until_decision,
+    })
+    .map_err(|e| internal(&e.to_string()))?;
+    let value: serde_json::Value =
+        serde_json::from_slice(&bytes).map_err(|e| internal(&e.to_string()))?;
+    hash_json(&value)
+}
+
+fn canonical_features(features: &[f64]) -> Result<String, AdaptiveError> {
+    // Exact feature-vector tie-break is invariant under random candidate
+    // order and renaming. JSON preserves finite -0.0 versus 0.0; normalize
+    // negative zero so mathematically identical vectors tie.
+    let normalized = features
+        .iter()
+        .map(|value| if *value == 0.0 { 0.0 } else { *value })
+        .collect::<Vec<_>>();
+    hash_json(&normalized)
 }
 
 /// Exact Rust translation of the public v4 strong heuristic, used only by the
@@ -1900,13 +2902,6 @@ pub fn routing_heuristic_v4(f: &[f64]) -> f64 {
         - f[5] * f[9]
         - f[6] * f[10]
         - 0.7 * (f[1] - (0.67 + 0.75 * f[7] - 0.67 * f[0] + 0.44 * f[4] * (f[8] - 0.5))).max(0.0)
-}
-
-fn action_support(p: &PartitionStateV1, id: &str) -> u64 {
-    p.records
-        .values()
-        .filter(|r| r.status == "committed" && r.selected.as_ref().is_some_and(|a| a.id == id))
-        .count() as u64
 }
 
 /// Length of the latest contiguous non-positive committed-outcome streak in
@@ -2092,6 +3087,54 @@ fn decision_id(scope: &AdaptiveScopeV1, epoch: u64, sequence: u64) -> String {
     format!("d-{epoch}-{sequence}-{namespace}")
 }
 
+fn decide_request_hash(
+    scope: &AdaptiveScopeV1,
+    view: &AdaptiveViewV1,
+    probe_allowed: bool,
+) -> Result<String, AdaptiveError> {
+    hash_json(&(
+        "decide-v2",
+        &scope.client_identity_name,
+        &scope.partition_key,
+        view,
+        probe_allowed,
+    ))
+}
+
+fn feedback_request_hash(
+    scope: &AdaptiveScopeV1,
+    decision_id: &str,
+    action_id: &str,
+    reward: f64,
+    outcome_time_ms: u64,
+    outcome: &AdaptiveOutcomeV1,
+) -> Result<String, AdaptiveError> {
+    hash_json(&(
+        "feedback-v2",
+        &scope.client_identity_name,
+        &scope.partition_key,
+        decision_id,
+        action_id,
+        reward,
+        outcome_time_ms,
+        outcome,
+    ))
+}
+
+fn cancel_request_hash(
+    scope: &AdaptiveScopeV1,
+    decision_id: &str,
+    action_id: &str,
+) -> Result<String, AdaptiveError> {
+    hash_json(&(
+        "cancel-v2",
+        &scope.client_identity_name,
+        &scope.partition_key,
+        decision_id,
+        action_id,
+    ))
+}
+
 fn hash_json<T: Serialize + ?Sized>(value: &T) -> Result<String, AdaptiveError> {
     let bytes = serde_json::to_vec(value).map_err(|e| internal(&e.to_string()))?;
     Ok(hex::encode(Sha256::digest(&bytes)))
@@ -2137,6 +3180,8 @@ fn snapshot_checksum(s: &AdaptiveRuntimeSnapshotV1) -> Result<String, AdaptiveEr
         encoder_version: &'a str,
         projection_hash: &'a str,
         configuration_sha256: &'a str,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        asset_identity: &'a Option<String>,
         partitions: &'a Vec<(AdaptiveScopeV1, PartitionStateV1)>,
     }
     let body = Body {
@@ -2148,6 +3193,7 @@ fn snapshot_checksum(s: &AdaptiveRuntimeSnapshotV1) -> Result<String, AdaptiveEr
         encoder_version: &s.encoder_version,
         projection_hash: &s.projection_hash,
         configuration_sha256: &s.configuration_sha256,
+        asset_identity: &s.asset_identity,
         partitions: &s.partitions,
     };
     let bytes = serde_json::to_vec(&body).map_err(|e| internal(&e.to_string()))?;
@@ -2173,6 +3219,10 @@ fn new_drift() -> Result<PageHinkley, AdaptiveError> {
     config.delta = 0.01;
     config.min_samples = 16;
     PageHinkley::new(config).map_err(|e| internal(&e.to_string()))
+}
+
+fn u64_is_zero(value: &u64) -> bool {
+    *value == 0
 }
 
 fn is_sha256_hex(value: &str) -> bool {

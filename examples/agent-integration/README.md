@@ -143,20 +143,25 @@ python3 examples/agent-integration/rillml_client.py ... query \
   --correlation-id decide-0001
 python3 examples/agent-integration/rillml_client.py ... feedback \
   --decision-id d-1-1 --action-id fast --reward 0.26824542 --now-ms 10 \
-  --outcome outcome.json --request-id feedback-0001
+  --outcome-time-ms 10 --outcome outcome.json --request-id feedback-0001
 python3 examples/agent-integration/rillml_client.py ... diagnostics
 python3 examples/agent-integration/rillml_client.py ... restart
 ```
 
-For the default wall-clock runtime, `--now-ms` in decide/feedback is not the
-clock used for TTL validation: the server uses Unix time. The value is still
-required for feedback by the current binary and is carried in the request;
-in wall mode it is not the authoritative outcome time. For test logical clock,
-start the client and server with `--logical-clock`; then `now_ms` is
-relative to the fixed `--logical-epoch-ms` (default `1800000000000`).
-Keep decide/feedback/outcome values in the same clock track. Do not send
-episode-relative zero to a wall-clock process as if it were Unix milliseconds,
-and do not mix tracks across restart.
+For the default wall-clock runtime, feedback `--now-ms` remains a required
+compatibility/delivery field. New hosts should also pass
+`--outcome-time-ms` as the actual observed completion time in Unix
+milliseconds; the Runtime validates it against trusted receive time and binds
+it to the stable feedback event. If it is omitted, the legacy server-derived
+wall-clock outcome time and old wire behavior are retained; the client cannot
+infer that server timestamp from `now_ms`. For the test logical clock, start
+client and server with `--logical-clock`; `now_ms` is relative to the fixed
+`--logical-epoch-ms` (default `1800000000000`), and omitting
+`outcome_time_ms` preserves the existing evaluator mapping where `now_ms`
+serves as both delivery and synthetic observation time. Keep all values in
+the same clock track and do not change them on an identical request-ID retry.
+Do not send episode-relative zero to a wall-clock process as Unix time, and do
+not mix tracks across restart.
 
 `outcome.json` uses host snake_case:
 
@@ -323,27 +328,40 @@ a mutating request means **Unknown**, not “rejected”. The client:
 Recovery runbook:
 
 1. `restart()` (or explicitly start a new process on the same state).
-2. For feedback, `query(decision_id=...)`:
-   - `committed`: do not resend; learning must not increase again.
-   - `pending`: the decision has not committed feedback in restored durable
-     state. Replay the **same outcome payload and same feedback request ID**.
-   - `expired`, `unknown`, `rejected*`, pruned or other status: stop and use the
-     host's incident/fallback path; do not invent success.
+2. For feedback, `query(decision_id=...)` in the **original scope and epoch**:
+   - `committed` is not sufficient by itself. Supply the original decision,
+     action, reward, structured outcome and stable outcome time through
+     `reconcile_feedback`. It verifies available query fields and replays the
+     same feedback request ID; Rust checks its authoritative request hash and
+     exact committed event. A different reward/outcome/time/action/epoch is a
+     conflict and is **not** acknowledged.
+   - `pending`: replay the identical stable payload and feedback request ID
+     once. The reconciliation helper reuses the original `now_ms`/outcome time
+     saved in memory or the ID/hash journal, so a later retry timestamp does not
+     silently become a different logical event.
+   - `expired`, `cancelled`, `unknown`, `rejected*`, pruned or other status:
+     stop and use the host's incident/fallback path; do not invent success.
 3. For decide, `query(correlation_id=original_decide_request_id)`:
-   - `pending`, `committed`, `expired` or `rejected_invalid_time` with a retained
-     decision/action proves the indexed record survives. Replay the identical
-     view and `now_ms` with the same request ID. Rust returns the retained
-     receipt without a second decision; an expired/rejected record must not be
-     treated as a valid new execution authorization.
+   - `pending` can be replayed with the identical view, probe permission, time
+     and request ID only to recover the original receipt. This is **not**
+     permission for the host to execute the tool again. Execute only if the
+     host's own idempotent execution log proves the action was never performed
+     and current permissions/TTL still allow it.
+   - `committed`, `cancelled`, `expired`, `rejected*` and pruned records are
+     history only. `reconcile_decide` raises `DecisionNotRedeemable` by default
+     and never treats them as new execution authorization.
    - `deferred` proves the original no-action decision committed. Do not create
      a replacement decision; apply the host's defer/fallback path.
-   - `unknown` is ambiguous: it can mean uncommitted, never processed, or
-     pruned. **Do not send a new request ID and do not automatically create a
-     replacement decision.** Use deterministic fallback or stop. This is a
-     current product API limitation.
-4. Reusing a request ID with a different view/outcome is a conflict. The local
-   client blocks it when it remembers the payload; Rust also hashes request
-   payloads while the index entry is retained.
+   - `unknown` is ambiguous: uncommitted, never processed, or pruned. **Do not
+     send a new request ID and do not automatically create a replacement
+     decision.** Query/reconcile only with the original correlation ID, then
+     use deterministic fallback or stop.
+4. Request identity is scoped by `(client identity, partition, request_id)`
+   and includes method plus stable semantics (scope, view/probe permission,
+   decision/action/reward/time/outcome). Reusing an ID with different content
+   is rejected locally while remembered and by Rust while retained. The Rust
+   request hash remains authoritative; the Python hash is not a compatibility
+   promise for Rust's canonical serialization.
 
 External tool execution is not part of the Runtime transaction. If the host
 crashes after performing a tool action but before feedback, query the decision,
@@ -351,12 +369,27 @@ recover the actual observation from the host's own idempotent execution log,
 and then send feedback. Never execute the selected tool a second time merely
 because the Runtime response was lost.
 
-The client keeps decision context and request-payload hashes in memory for the
-lifetime of the object; it does **not** write a separate durable host outbox.
-After a host-process restart, the host must supply the original decision ID,
-action, outcome and stable request ID from its own durable task/execution
-record. Runtime query by decision ID can confirm status but does not return the
-full original outcome or request hash.
+Request/decision caches are bounded (`max_requests=2048`,
+`max_decisions_per_scope=512` by default). Pending decisions and all Unknown
+recovery records are pinned and are not evicted merely to hit the numerical
+cache bound; a process with too many unresolved records fails closed for new
+mutations. Terminal request entries are evicted oldest-first and therefore
+must not be treated as permanent deduplication beyond the declared window.
+
+Set `request_journal_path` (CLI `--request-journal`) for a small durable
+ID/hash/epoch/action/time record across **client** restarts. It deliberately
+does **not** contain views, features, reward, structured outcomes or a full
+payload outbox. After losing that in-memory state, or without the journal, the
+host must supply the original decision ID, action, reward/outcome, times and
+stable request ID from its own durable task/execution record. If the original
+stable request is unavailable, reconcile fails closed and never invents a new
+ID or executes automatically. Runtime query by decision ID is historical and
+does not return the complete original request payload or request hash.
+
+Client traces rotate at 8 MiB with two backups by default
+(`trace_max_bytes`, `trace_backups`). They can still contain task IDs, actions
+and outcomes; protect them accordingly. The Runtime evidence log is separate
+and is not rotated by this setting.
 
 ## Fallback and permissions
 
@@ -413,6 +446,33 @@ An overall `BLOCKED` exit is `1`, as is `FAIL`; the JSON report retains every
 check and blocker. A PASS in this synthetic host suite is **not** a model
 quality, regret, real-tool, real-LLM, security, multi-tenant or production
 validation. It also does not replace the full G16–G19 gates.
+
+## Public episode runner (not the formal evaluator)
+
+`tools/rillml-run-public-episodes.py` runs packaged **public development**
+episodes through `tools/rillml-eval-adapter.py`. It is not the frozen v6
+evaluation or independent holdout entry point. There is no implicit `/tmp`
+pack root:
+
+```bash
+python3 tools/rillml-run-public-episodes.py \
+  --pack-dir '/absolute/path/to/RillML 1.9 Candidate Closeout Pack v7.1' \
+  --initial-state /absolute/path/to/initial-evidence.json \
+  --runtime "$RILL_ADAPTIVE_BIN" \
+  --model "$RILL_AGENT_MODEL" \
+  --model-trust-key "$RILL_AGENT_MODEL_TRUST_KEY" \
+  --configuration "$RILL_AGENT_CONFIG" \
+  --workdir /absolute/path/to/new-empty-workdir \
+  --output /absolute/path/to/public-report.json
+```
+
+`RILLML_PACK_DIR` may supply the pack root instead. The runner validates
+`corpus/manifest.json`, episode bytes and available `SHA256SUMS.txt` tool
+hashes; resolves asset paths; and passes every argument as an argv list with
+no shell. `--workdir` must be absent or empty, and `--output` must be a new
+file outside that workdir. The report records actual asset/adapter hashes.
+Paths containing spaces are supported; Windows requires its normal Python
+executable and absolute asset paths.
 
 ## Smoke test
 

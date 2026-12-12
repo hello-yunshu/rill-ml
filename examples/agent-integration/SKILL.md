@@ -72,9 +72,12 @@ export RILL_AGENT_EPISODES=/absolute/path/to/development-episodes.jsonl
 
 5. Send feedback with the Runtime `decision_id`, selected `action_id`, current
    epoch/context and a stable feedback request ID. In default wall-clock mode
-   the server uses Unix time for TTL; `now_ms` in the request is not an
-   episode-relative substitute. Test logical clock requires both server and
-   client `--logical-clock` and a fixed epoch base.
+   pass `outcome_time_ms` for the actual Unix-ms observation completion time;
+   `now_ms` remains the compatibility/delivery value. If `outcome_time_ms` is
+   omitted, legacy server wall-clock time is used and cannot be inferred from
+   `now_ms`. Test logical clock requires both server and client
+   `--logical-clock` and a fixed epoch base; omitting outcome time preserves
+   evaluator `now_ms` semantics. Retry the identical stable event.
 
 6. Check normalized evidence: model identity, epoch, revision, learning
    updates and durable partition hash. Distinguish `durable_sha256` from the
@@ -90,24 +93,35 @@ export RILL_AGENT_EPISODES=/absolute/path/to/development-episodes.jsonl
 A timeout, EOF, bad frame or lost response after decide/feedback is **Unknown**.
 Do not use a new request ID and do not blindly retry.
 
-1. Kill/discard the connection and restart on the same state.
-2. Feedback: query by `decision_id`.
-   - committed: do not resend.
-   - pending: replay identical outcome/payload with the same feedback request
-     ID.
-   - expired/unknown/pruned/rejected: stop or use host fallback; no success
-     claim.
+1. Kill/discard the connection and restart on the same state, in the original
+   scope/epoch. Enable `--request-journal` for IDs/hashes across client restart;
+   it is not a full payload outbox. Without the original durable task record,
+   reconciliation fails closed: never invent a new request ID or replacement
+   decision.
+2. Feedback: call `reconcile_feedback` with the original decision/action,
+   reward, outcome, times and request ID.
+   - committed: verify scope/epoch/decision/action and stable event content,
+     then replay the same request ID for Rust hash confirmation. Bare
+     `committed` or a different reward/outcome/time is not acknowledgement.
+   - pending: replay the identical stable event with the same request ID.
+   - cancelled/expired/unknown/pruned/rejected: stop or use host fallback; no
+     success claim and no late learning.
 3. Decide: query by the original `correlation_id` (the decide request ID).
-   - retained `pending`/`committed` record: replay the identical view/time with
-     that same request ID; do not create a second decision. Expired/rejected
-     records are not new execution authorization.
+   - pending: replay the identical view/probe/time with that same request ID
+     only to recover the original receipt. This is not permission to execute
+     the tool twice; consult the host idempotency/execution record and current
+     permissions/TTL first.
+   - committed/cancelled/expired/rejected/pruned: history only, never new
+     execution authorization; `reconcile_decide` refuses them by default.
    - `deferred`: the original no-action decision committed; use host fallback,
      not a replacement decision.
-   - `unknown`: ambiguous between uncommitted and pruned; automatic retry is
-     blocked by the current API. Stop or deterministic host fallback.
-4. External tool execution is not transactional with Runtime feedback. Use
-   the host's idempotent execution log; never repeat a real tool side effect
-   just to resolve Runtime uncertainty.
+   - `unknown`: ambiguous between uncommitted and pruned; query/reconcile only
+     the original ID, then stop or deterministic host fallback.
+4. Request/decision caches and traces are bounded; pending/Unknown records are
+   pinned. Do not treat cache eviction as permanent dedup beyond Runtime
+   retention. External tool execution is not transactional with Runtime
+   feedback. Use the host's idempotent execution log; never repeat a real tool
+   side effect just to resolve Runtime uncertainty.
 
 ## Simulation command
 

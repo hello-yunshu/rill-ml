@@ -200,6 +200,11 @@ impl SharedLearnerV1 {
                 "shared learner feature count does not match model".to_owned(),
             ));
         }
+        if model.samples_seen() != model.optimizer_samples_seen() {
+            return Err(RillError::InvalidState(
+                "model sample count differs from optimizer sample count".to_owned(),
+            ));
+        }
         Ok(Self { state, model })
     }
 
@@ -222,18 +227,49 @@ impl SharedLearnerV1 {
         self.learn_weighted(features, reward, 1.0)
     }
 
-    /// Apply one observed outcome with an explicit non-negative sample weight.
+    /// Apply one positive-weight outcome exactly once. A zero weight only
+    /// validates the sample and leaves the complete serialized state intact.
+    /// Every error is rejected before this learner is mutated.
     pub fn learn_weighted(
         &mut self,
         features: &[f64],
         reward: f64,
         weight: f64,
     ) -> Result<(), RillError> {
-        self.model.learn_weighted(features, reward, weight)?;
-        self.state.learning_updates = checked_increment(
+        if self.state.learning_updates != self.model.samples_seen()
+            || self.model.samples_seen() != self.model.optimizer_samples_seen()
+        {
+            return Err(RillError::InvalidState(
+                "shared learner update, model, and optimizer counts differ".to_owned(),
+            ));
+        }
+        crate::weighted::validate_weight(weight)?;
+        if weight == 0.0 {
+            // The model performs the same feature/target validation as a
+            // positive update without touching weights or either counter.
+            return self.model.learn_weighted(features, reward, weight);
+        }
+
+        let previous_samples = self.model.samples_seen();
+        let mut next_model = self.model.clone();
+        next_model.learn_weighted(features, reward, weight)?;
+        let next_samples = next_model.samples_seen();
+        let expected_samples = checked_increment(previous_samples, "linear regression sample")?;
+        let next_learning_updates = checked_increment(
             self.state.learning_updates,
             "shared learner learning update",
         )?;
+        if next_samples != expected_samples
+            || next_model.optimizer_samples_seen() != next_samples
+            || next_learning_updates != next_samples
+        {
+            return Err(RillError::InvalidState(
+                "shared learner update did not advance exactly one sample".to_owned(),
+            ));
+        }
+
+        self.model = next_model;
+        self.state.learning_updates = next_learning_updates;
         self.state.model = Snapshot::new(self.model.clone());
         Ok(())
     }
@@ -309,5 +345,188 @@ mod tests {
         let mut state = learner.export_state();
         state.learning_updates = 1;
         assert!(SharedLearnerV1::from_state(state).is_err());
+    }
+
+    fn assert_serialized_state_unchanged(
+        learner: &SharedLearnerV1,
+        expected_json: &str,
+        expected_updates: u64,
+        expected_samples: u64,
+    ) {
+        assert_eq!(
+            learner.to_json().unwrap().as_bytes(),
+            expected_json.as_bytes()
+        );
+        assert_eq!(
+            serde_json::to_vec(&learner.state).unwrap(),
+            expected_json.as_bytes(),
+            "cached learner snapshot bytes changed"
+        );
+        assert_eq!(learner.learning_updates(), expected_updates);
+        assert_eq!(learner.model().samples_seen(), expected_samples);
+    }
+
+    #[test]
+    fn h08_zero_weight_is_byte_identical_and_invalid_inputs_are_atomic() {
+        for adagrad in [false, true] {
+            let config = SharedLearnerConfigV1 {
+                adagrad,
+                ..SharedLearnerConfigV1::default()
+            };
+            let mut learner = SharedLearnerV1::new(1, config).unwrap();
+            learner.learn_weighted(&[0.25], 4.0, 0.75).unwrap();
+
+            let before_json = learner.to_json().unwrap();
+            let before_updates = learner.learning_updates();
+            let before_samples = learner.model().samples_seen();
+            let mut control = learner.clone();
+
+            for weight in [0.0, -0.0] {
+                learner.learn_weighted(&[0.5], -2.0, weight).unwrap();
+                assert_serialized_state_unchanged(
+                    &learner,
+                    &before_json,
+                    before_updates,
+                    before_samples,
+                );
+            }
+
+            let invalid_cases = [
+                (vec![0.5], 1.0, -1.0),
+                (vec![0.5], 1.0, f64::NAN),
+                (vec![0.5], 1.0, f64::INFINITY),
+                (vec![0.5], 1.0, f64::NEG_INFINITY),
+                (vec![f64::NAN], 1.0, 0.0),
+                (vec![f64::INFINITY], 1.0, 0.0),
+                (vec![], 1.0, 0.0),
+                (vec![0.5, 1.0], 1.0, 0.0),
+                (vec![0.5], f64::NAN, 0.0),
+                (vec![0.5], f64::INFINITY, 0.0),
+                (vec![0.5], f64::NEG_INFINITY, 0.0),
+                (vec![0.5], f64::NAN, 1.0),
+            ];
+            for (features, target, weight) in invalid_cases {
+                assert!(
+                    learner.learn_weighted(&features, target, weight).is_err(),
+                    "invalid sample unexpectedly accepted: {features:?}, {target}, {weight}"
+                );
+                assert_serialized_state_unchanged(
+                    &learner,
+                    &before_json,
+                    before_updates,
+                    before_samples,
+                );
+            }
+
+            learner.learn_weighted(&[0.5], -2.0, 0.5).unwrap();
+            assert_eq!(learner.learning_updates(), before_updates + 1);
+            assert_eq!(learner.model().samples_seen(), before_samples + 1);
+            let after_json = learner.to_json().unwrap();
+            assert_ne!(after_json, before_json);
+            let restored = SharedLearnerV1::from_json(&after_json).unwrap();
+            assert_eq!(restored.learning_updates(), before_updates + 1);
+            assert_eq!(restored.model().samples_seen(), before_samples + 1);
+
+            control.learn_weighted(&[0.5], -2.0, 0.5).unwrap();
+            assert_eq!(learner.to_json().unwrap(), control.to_json().unwrap());
+            assert_eq!(
+                serde_json::to_vec(&learner.state).unwrap(),
+                serde_json::to_vec(&control.state).unwrap()
+            );
+        }
+    }
+
+    fn json_with_counts(
+        learner: &SharedLearnerV1,
+        model_samples: u64,
+        optimizer_samples: u64,
+        learning_updates: u64,
+    ) -> String {
+        let mut state: serde_json::Value =
+            serde_json::from_str(&learner.to_json().unwrap()).unwrap();
+        state["learning_updates"] = serde_json::json!(learning_updates);
+        let model = &mut state["model"]["model"];
+        model["samples_seen"] = serde_json::json!(model_samples);
+        let optimizer = model["optimizer"]
+            .as_object_mut()
+            .unwrap()
+            .values_mut()
+            .next()
+            .unwrap();
+        optimizer["samples_seen"] = serde_json::json!(optimizer_samples);
+        state.to_string()
+    }
+
+    #[test]
+    fn h08_overflow_and_numeric_failures_leave_state_byte_identical() {
+        for adagrad in [false, true] {
+            let config = SharedLearnerConfigV1 {
+                huber_delta: None,
+                adagrad,
+                ..SharedLearnerConfigV1::default()
+            };
+            let mut learner = SharedLearnerV1::new(1, config).unwrap();
+            learner.learn_weighted(&[0.5], 1.0, 0.25).unwrap();
+
+            let overflow_json = json_with_counts(&learner, u64::MAX, u64::MAX, u64::MAX);
+            let mut learner = SharedLearnerV1::from_json(&overflow_json).unwrap();
+            let before_json = learner.to_json().unwrap();
+            learner.learn_weighted(&[0.5], 1.0, 0.0).unwrap();
+            assert_serialized_state_unchanged(&learner, &before_json, u64::MAX, u64::MAX);
+            assert!(learner.learn_weighted(&[0.5], 1.0, 1.0).is_err());
+            assert_serialized_state_unchanged(&learner, &before_json, u64::MAX, u64::MAX);
+
+            let mut learner = SharedLearnerV1::new(1, config).unwrap();
+            learner.learn_weighted(&[0.5], 1.0, 0.25).unwrap();
+            let before_json = learner.to_json().unwrap();
+            let before_updates = learner.learning_updates();
+            let before_samples = learner.model().samples_seen();
+            for (features, target, weight) in [
+                (vec![f64::MAX], f64::MAX, 1.0),
+                (vec![0.5], f64::MAX, f64::MAX),
+            ] {
+                assert!(learner.learn_weighted(&features, target, weight).is_err());
+                assert_serialized_state_unchanged(
+                    &learner,
+                    &before_json,
+                    before_updates,
+                    before_samples,
+                );
+            }
+
+            let optimizer_mismatch =
+                json_with_counts(&learner, before_samples, before_samples - 1, before_updates);
+            assert!(SharedLearnerV1::from_json(&optimizer_mismatch).is_err());
+
+            learner.state.learning_updates += 1;
+            let invalid_before_json = learner.to_json().unwrap();
+            let invalid_before_updates = learner.learning_updates();
+            assert!(learner.learn_weighted(&[0.5], 2.0, 1.0).is_err());
+            assert_serialized_state_unchanged(
+                &learner,
+                &invalid_before_json,
+                invalid_before_updates,
+                before_samples,
+            );
+        }
+    }
+
+    #[test]
+    fn h08_optimizer_overflow_leaves_shared_state_unchanged() {
+        let config = SharedLearnerConfigV1 {
+            learning_rate: f64::MAX,
+            huber_delta: None,
+            adagrad: false,
+            ..SharedLearnerConfigV1::default()
+        };
+        let mut learner = SharedLearnerV1::new(1, config).unwrap();
+        learner.learn_weighted(&[0.0], 1.0, 1.0).unwrap();
+        assert!(learner.model().intercept().is_finite());
+
+        let before_json = learner.to_json().unwrap();
+        let before_updates = learner.learning_updates();
+        let before_samples = learner.model().samples_seen();
+        assert!(learner.learn_weighted(&[0.0], 1.0, 1.0).is_err());
+        assert_serialized_state_unchanged(&learner, &before_json, before_updates, before_samples);
     }
 }

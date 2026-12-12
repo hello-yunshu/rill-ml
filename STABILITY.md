@@ -44,10 +44,23 @@ depending on a `1.x` crate is valid in Cargo.
 
 ## Rust public API (Stable crates)
 
-The public Rust API of each Stable crate is frozen by an API baseline stored
-under `api-baseline/` and enforced by `cargo-semver-checks` in CI.
-For the `1.5.0` admission, `1.2.0` remains the authoritative recent Stable
-baseline; `1.3.0` and `1.0.0` remain historical sanity baselines only.
+The public Rust API of each Stable crate is recorded by the text baselines under
+`api-baseline/` and checked for intentional drift in CI. `cargo-semver-checks`
+is the authoritative compatibility gate. The machine-readable
+`release-plan.toml` compatibility section designates **1.5.6** as the
+authoritative recent Stable baseline for the 1.9 candidate and subsequent 1.x
+releases. The listed 1.5.1, 1.5.0, 1.3.0, 1.2.0 and 1.0.0 entries are historical
+sanity baselines only; references to the earlier 1.5.0/1.2.0 admission policy
+are historical, not the current release baseline.
+
+The adaptive learner, adaptive runtime/receipt/risk types, and signed Preview
+model/handler pack entry points introduced for 1.9 are **opt-in Preview
+functionality within the Stable crates**. They do not alter the frozen Stable
+IPC v1/v2 schemas, WIT ABI v1, package v1 or release-index v3 contracts. Their
+Preview designation covers opt-in protocol, runtime state and pack behavior;
+it is not permission for semver-breaking changes to their public Rust names
+after release. Intentional additive API surface is recorded in the reviewed
+text baseline, while compatibility remains governed by semver.
 
 ### `#[non_exhaustive]` policy
 
@@ -210,6 +223,11 @@ by cross-version fixture coverage. Their state schema may change within
 - `WeightedMae`
 - `WeightedMse`
 - `DecisionReplayHarness`
+
+Adaptive learner and runtime snapshots introduced for 1.9 are also Preview
+state surfaces; they are versioned by their own V1 structures and are not part
+of the 26-type Stable state-freeze set. Their persisted envelopes must continue
+to validate untrusted input and migrate explicitly where supported.
 
 ### State schema manifest
 

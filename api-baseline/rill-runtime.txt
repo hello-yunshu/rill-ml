@@ -1,4 +1,34 @@
 pub mod rill_runtime
+pub enum rill_runtime::AdaptiveMethodV1
+pub rill_runtime::AdaptiveMethodV1::Cancel
+pub rill_runtime::AdaptiveMethodV1::Cancel::action_id: alloc::string::String
+pub rill_runtime::AdaptiveMethodV1::Cancel::decision_id: alloc::string::String
+pub rill_runtime::AdaptiveMethodV1::Decide
+pub rill_runtime::AdaptiveMethodV1::Decide::probe_allowed: bool
+pub rill_runtime::AdaptiveMethodV1::Decide::view: rill_runtime::AdaptiveViewV1
+pub rill_runtime::AdaptiveMethodV1::Diagnostics
+pub rill_runtime::AdaptiveMethodV1::Feedback
+pub rill_runtime::AdaptiveMethodV1::Feedback::action_id: alloc::string::String
+pub rill_runtime::AdaptiveMethodV1::Feedback::decision_id: alloc::string::String
+pub rill_runtime::AdaptiveMethodV1::Feedback::outcome: rill_runtime::AdaptiveOutcomeV1
+pub rill_runtime::AdaptiveMethodV1::Feedback::outcome_time_ms: u64
+pub rill_runtime::AdaptiveMethodV1::Feedback::request_id: alloc::string::String
+pub rill_runtime::AdaptiveMethodV1::Feedback::reward: f64
+pub rill_runtime::AdaptiveMethodV1::Handshake
+pub rill_runtime::AdaptiveMethodV1::Health
+pub rill_runtime::AdaptiveMethodV1::Inspect
+pub rill_runtime::AdaptiveMethodV1::Predict
+pub rill_runtime::AdaptiveMethodV1::Predict::view: rill_runtime::AdaptiveViewV1
+pub rill_runtime::AdaptiveMethodV1::Query
+pub rill_runtime::AdaptiveMethodV1::Query::decision_id: core::option::Option<alloc::string::String>
+pub rill_runtime::AdaptiveMethodV1::Query::request_id: core::option::Option<alloc::string::String>
+pub enum rill_runtime::AdaptiveReplyV1
+pub rill_runtime::AdaptiveReplyV1::Cancel(rill_runtime::CancelReceiptV1)
+pub rill_runtime::AdaptiveReplyV1::Decision(rill_runtime::DecisionReceiptV1)
+pub rill_runtime::AdaptiveReplyV1::Diagnostics(serde_json::value::Value)
+pub rill_runtime::AdaptiveReplyV1::Evidence(rill_runtime::EvidenceStateV1)
+pub rill_runtime::AdaptiveReplyV1::Feedback(rill_runtime::FeedbackReceiptV1)
+pub rill_runtime::AdaptiveReplyV1::Query(rill_runtime::QueryReceiptV1)
 #[non_exhaustive] pub enum rill_runtime::ArchiveError
 pub rill_runtime::ArchiveError::ChecksumCoverage
 pub rill_runtime::ArchiveError::Digest(alloc::string::String)
@@ -68,6 +98,14 @@ pub rill_runtime::ModelPackError::Manifest(alloc::string::String)
 pub rill_runtime::ModelPackError::RuntimeTooOld
 pub rill_runtime::ModelPackError::RuntimeTooOld::actual: alloc::string::String
 pub rill_runtime::ModelPackError::RuntimeTooOld::minimum: alloc::string::String
+#[non_exhaustive] pub enum rill_runtime::PreviewPackErrorV1
+pub rill_runtime::PreviewPackErrorV1::Archive(rill_runtime::ArchiveError)
+pub rill_runtime::PreviewPackErrorV1::DigestMismatch
+pub rill_runtime::PreviewPackErrorV1::Json(serde_json::error::Error)
+pub rill_runtime::PreviewPackErrorV1::Manifest(alloc::string::String)
+pub rill_runtime::PreviewPackErrorV1::RuntimeTooOld
+pub rill_runtime::PreviewPackErrorV1::RuntimeTooOld::actual: alloc::string::String
+pub rill_runtime::PreviewPackErrorV1::RuntimeTooOld::minimum: alloc::string::String
 #[non_exhaustive] pub enum rill_runtime::ReleaseIndexError
 pub rill_runtime::ReleaseIndexError::Canonical(rill_runtime::ArchiveError)
 pub rill_runtime::ReleaseIndexError::Downgrade
@@ -96,6 +134,90 @@ pub rill_runtime::StatefulHandlerErrorKindV2::MetadataMismatch
 pub rill_runtime::StatefulHandlerErrorKindV2::OutputTooLarge
 pub rill_runtime::StatefulHandlerErrorKindV2::Timeout
 pub rill_runtime::StatefulHandlerErrorKindV2::Trap
+pub struct rill_runtime::AdaptiveCandidateV1
+pub rill_runtime::AdaptiveCandidateV1::allowed: bool
+pub rill_runtime::AdaptiveCandidateV1::features: alloc::vec::Vec<f64>
+pub rill_runtime::AdaptiveCandidateV1::id: alloc::string::String
+pub struct rill_runtime::AdaptiveError
+pub rill_runtime::AdaptiveError::code: &'static str
+pub rill_runtime::AdaptiveError::message: alloc::string::String
+pub rill_runtime::AdaptiveError::retryable: bool
+impl rill_runtime::AdaptiveError
+pub fn rill_runtime::AdaptiveError::new(&'static str, impl core::convert::Into<alloc::string::String>, bool) -> Self
+impl core::error::Error for rill_runtime::AdaptiveError
+impl core::fmt::Display for rill_runtime::AdaptiveError
+pub fn rill_runtime::AdaptiveError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct rill_runtime::AdaptiveOutcomeV1
+pub rill_runtime::AdaptiveOutcomeV1::actual_cost: f64
+pub rill_runtime::AdaptiveOutcomeV1::actual_latency: f64
+pub rill_runtime::AdaptiveOutcomeV1::quality: f64
+pub rill_runtime::AdaptiveOutcomeV1::sla_timeout: bool
+pub struct rill_runtime::AdaptiveRuntimeConfigV1
+pub rill_runtime::AdaptiveRuntimeConfigV1::asset_identity: core::option::Option<alloc::string::String>
+pub rill_runtime::AdaptiveRuntimeConfigV1::configuration_sha256: alloc::string::String
+pub rill_runtime::AdaptiveRuntimeConfigV1::encoder_id: alloc::string::String
+pub rill_runtime::AdaptiveRuntimeConfigV1::encoder_version: alloc::string::String
+pub rill_runtime::AdaptiveRuntimeConfigV1::feature_count: usize
+pub rill_runtime::AdaptiveRuntimeConfigV1::feature_schema_hash: alloc::string::String
+pub rill_runtime::AdaptiveRuntimeConfigV1::frozen_policy: bool
+pub rill_runtime::AdaptiveRuntimeConfigV1::learning_enabled: bool
+pub rill_runtime::AdaptiveRuntimeConfigV1::max_future_skew_ms: u64
+pub rill_runtime::AdaptiveRuntimeConfigV1::max_pending: usize
+pub rill_runtime::AdaptiveRuntimeConfigV1::max_records: usize
+pub rill_runtime::AdaptiveRuntimeConfigV1::max_requests: usize
+pub rill_runtime::AdaptiveRuntimeConfigV1::max_snapshot_bytes: usize
+pub rill_runtime::AdaptiveRuntimeConfigV1::model_identity: alloc::string::String
+pub rill_runtime::AdaptiveRuntimeConfigV1::projection_hash: alloc::string::String
+pub rill_runtime::AdaptiveRuntimeConfigV1::request_retention: usize
+pub rill_runtime::AdaptiveRuntimeConfigV1::residual_heuristic: bool
+pub rill_runtime::AdaptiveRuntimeConfigV1::reward_spec: alloc::string::String
+pub rill_runtime::AdaptiveRuntimeConfigV1::ttl_ms: u64
+impl rill_runtime::AdaptiveRuntimeConfigV1
+pub fn rill_runtime::AdaptiveRuntimeConfigV1::new(alloc::string::String, alloc::string::String, alloc::string::String) -> Self
+pub struct rill_runtime::AdaptiveRuntimeEngineV1
+impl rill_runtime::AdaptiveRuntimeEngineV1
+pub fn rill_runtime::AdaptiveRuntimeEngineV1::advance_epoch_for_test<F>(&self, &rill_runtime::AdaptiveScopeV1, u64, F) -> core::result::Result<rill_runtime::EvidenceStateV1, rill_runtime::AdaptiveError> where F: core::ops::function::FnOnce(&rill_runtime::AdaptiveRuntimeSnapshotV1) -> core::result::Result<(), alloc::string::String>
+pub fn rill_runtime::AdaptiveRuntimeEngineV1::config(&self) -> &rill_runtime::AdaptiveRuntimeConfigV1
+pub fn rill_runtime::AdaptiveRuntimeEngineV1::export_snapshot(&self) -> core::result::Result<rill_runtime::AdaptiveRuntimeSnapshotV1, rill_runtime::AdaptiveError>
+pub fn rill_runtime::AdaptiveRuntimeEngineV1::handle<F>(&self, &rill_runtime::AdaptiveScopeV1, &str, rill_runtime::AdaptiveMethodV1, u64, F) -> core::result::Result<rill_runtime::AdaptiveReplyV1, rill_runtime::AdaptiveError> where F: core::ops::function::FnOnce(&rill_runtime::AdaptiveRuntimeSnapshotV1) -> core::result::Result<(), alloc::string::String>
+pub fn rill_runtime::AdaptiveRuntimeEngineV1::initial_evidence(&self, &rill_runtime::AdaptiveScopeV1) -> core::result::Result<rill_runtime::EvidenceStateV1, rill_runtime::AdaptiveError>
+pub fn rill_runtime::AdaptiveRuntimeEngineV1::initialize_scope<F>(&self, &rill_runtime::AdaptiveScopeV1, F) -> core::result::Result<rill_runtime::EvidenceStateV1, rill_runtime::AdaptiveError> where F: core::ops::function::FnOnce(&rill_runtime::AdaptiveRuntimeSnapshotV1) -> core::result::Result<(), alloc::string::String>
+pub fn rill_runtime::AdaptiveRuntimeEngineV1::inspect(&self, &rill_runtime::AdaptiveScopeV1) -> core::result::Result<rill_runtime::EvidenceStateV1, rill_runtime::AdaptiveError>
+pub fn rill_runtime::AdaptiveRuntimeEngineV1::last_logical_now(&self, &rill_runtime::AdaptiveScopeV1) -> core::result::Result<core::option::Option<u64>, rill_runtime::AdaptiveError>
+pub fn rill_runtime::AdaptiveRuntimeEngineV1::mark_previous_good<F>(&self, &rill_runtime::AdaptiveScopeV1, u64, F) -> core::result::Result<rill_runtime::EvidenceStateV1, rill_runtime::AdaptiveError> where F: core::ops::function::FnOnce(&rill_runtime::AdaptiveRuntimeSnapshotV1) -> core::result::Result<(), alloc::string::String>
+pub fn rill_runtime::AdaptiveRuntimeEngineV1::new(rill_runtime::AdaptiveRuntimeConfigV1, rill_ml::adaptive::SharedLearnerV1) -> core::result::Result<Self, rill_runtime::AdaptiveError>
+pub fn rill_runtime::AdaptiveRuntimeEngineV1::promote_candidate<F>(&self, &rill_runtime::AdaptiveScopeV1, rill_ml::adaptive::SharedLearnerV1, F) -> core::result::Result<rill_runtime::EvidenceStateV1, rill_runtime::AdaptiveError> where F: core::ops::function::FnOnce(&rill_runtime::AdaptiveRuntimeSnapshotV1) -> core::result::Result<(), alloc::string::String>
+pub fn rill_runtime::AdaptiveRuntimeEngineV1::restore_json(&self, &[u8]) -> core::result::Result<(), rill_runtime::AdaptiveError>
+pub fn rill_runtime::AdaptiveRuntimeEngineV1::restore_snapshot(&self, rill_runtime::AdaptiveRuntimeSnapshotV1) -> core::result::Result<(), rill_runtime::AdaptiveError>
+pub fn rill_runtime::AdaptiveRuntimeEngineV1::restore_snapshot_migrating_asset(&self, rill_runtime::AdaptiveRuntimeSnapshotV1) -> core::result::Result<(), rill_runtime::AdaptiveError>
+pub fn rill_runtime::AdaptiveRuntimeEngineV1::rollback_previous_good<F>(&self, &rill_runtime::AdaptiveScopeV1, F) -> core::result::Result<rill_runtime::EvidenceStateV1, rill_runtime::AdaptiveError> where F: core::ops::function::FnOnce(&rill_runtime::AdaptiveRuntimeSnapshotV1) -> core::result::Result<(), alloc::string::String>
+pub fn rill_runtime::AdaptiveRuntimeEngineV1::scope_for_request(&self, &rill_runtime::AdaptiveScopeV1, core::option::Option<&serde_json::value::Value>) -> core::result::Result<rill_runtime::AdaptiveScopeV1, rill_runtime::AdaptiveError>
+pub fn rill_runtime::AdaptiveRuntimeEngineV1::with_executor(self, alloc::sync::Arc<dyn rill_runtime::AdaptiveLearnerExecutorV1>) -> Self
+pub struct rill_runtime::AdaptiveRuntimeSnapshotV1
+pub rill_runtime::AdaptiveRuntimeSnapshotV1::asset_identity: core::option::Option<alloc::string::String>
+pub rill_runtime::AdaptiveRuntimeSnapshotV1::checksum_sha256: alloc::string::String
+pub rill_runtime::AdaptiveRuntimeSnapshotV1::configuration_sha256: alloc::string::String
+pub rill_runtime::AdaptiveRuntimeSnapshotV1::encoder_id: alloc::string::String
+pub rill_runtime::AdaptiveRuntimeSnapshotV1::encoder_version: alloc::string::String
+pub rill_runtime::AdaptiveRuntimeSnapshotV1::feature_schema_hash: alloc::string::String
+pub rill_runtime::AdaptiveRuntimeSnapshotV1::format_version: u32
+pub rill_runtime::AdaptiveRuntimeSnapshotV1::model_identity: alloc::string::String
+pub rill_runtime::AdaptiveRuntimeSnapshotV1::projection_hash: alloc::string::String
+pub rill_runtime::AdaptiveRuntimeSnapshotV1::reward_spec: alloc::string::String
+pub struct rill_runtime::AdaptiveScopeV1
+pub rill_runtime::AdaptiveScopeV1::client_identity_name: alloc::string::String
+pub rill_runtime::AdaptiveScopeV1::partition_key: alloc::string::String
+impl rill_runtime::AdaptiveScopeV1
+pub fn rill_runtime::AdaptiveScopeV1::new(impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, rill_runtime::AdaptiveError>
+pub fn rill_runtime::AdaptiveScopeV1::validate(&self) -> core::result::Result<(), rill_runtime::AdaptiveError>
+pub struct rill_runtime::AdaptiveViewV1
+pub rill_runtime::AdaptiveViewV1::candidates: alloc::vec::Vec<rill_runtime::AdaptiveCandidateV1>
+pub rill_runtime::AdaptiveViewV1::scenario_id: alloc::string::String
+pub struct rill_runtime::CancelReceiptV1
+pub rill_runtime::CancelReceiptV1::action_id: alloc::string::String
+pub rill_runtime::CancelReceiptV1::decision_id: alloc::string::String
+pub rill_runtime::CancelReceiptV1::state: rill_runtime::EvidenceStateV1
+pub rill_runtime::CancelReceiptV1::status: alloc::string::String
 pub struct rill_runtime::DecisionLedgerEntryV3
 pub rill_runtime::DecisionLedgerEntryV3::created_at_unix_ms: u64
 pub rill_runtime::DecisionLedgerEntryV3::decision_id: alloc::string::String
@@ -106,6 +228,47 @@ pub rill_runtime::DecisionLedgerEntryV3::selected_action_features: core::option:
 pub rill_runtime::DecisionLedgerEntryV3::selected_action_id: core::option::Option<alloc::string::String>
 pub rill_runtime::DecisionLedgerEntryV3::state_generation: u64
 impl core::cmp::Eq for rill_runtime::DecisionLedgerEntryV3
+pub struct rill_runtime::DecisionPolicyDiagnosticsV1
+pub rill_runtime::DecisionPolicyDiagnosticsV1::defer_reason: core::option::Option<alloc::string::String>
+pub rill_runtime::DecisionPolicyDiagnosticsV1::exact_score_tie: bool
+pub rill_runtime::DecisionPolicyDiagnosticsV1::identical_feature_tie: bool
+pub rill_runtime::DecisionPolicyDiagnosticsV1::probe_cap: u32
+pub rill_runtime::DecisionPolicyDiagnosticsV1::probe_permitted: bool
+pub rill_runtime::DecisionPolicyDiagnosticsV1::probes_in_window: u32
+pub rill_runtime::DecisionPolicyDiagnosticsV1::recovery_active: bool
+pub rill_runtime::DecisionPolicyDiagnosticsV1::safe_fallback: bool
+pub rill_runtime::DecisionPolicyDiagnosticsV1::scores: alloc::vec::Vec<rill_runtime::DecisionRiskV1>
+pub struct rill_runtime::DecisionReceiptV1
+pub rill_runtime::DecisionReceiptV1::action_id: core::option::Option<alloc::string::String>
+pub rill_runtime::DecisionReceiptV1::decision_id: core::option::Option<alloc::string::String>
+pub rill_runtime::DecisionReceiptV1::decision_mode: alloc::string::String
+pub rill_runtime::DecisionReceiptV1::policy: core::option::Option<rill_runtime::DecisionPolicyDiagnosticsV1>
+pub rill_runtime::DecisionReceiptV1::state: rill_runtime::EvidenceStateV1
+pub struct rill_runtime::DecisionRiskV1
+pub rill_runtime::DecisionRiskV1::action_id: alloc::string::String
+pub rill_runtime::DecisionRiskV1::blocked: bool
+pub rill_runtime::DecisionRiskV1::context: u8
+pub rill_runtime::DecisionRiskV1::effective_observations: f64
+pub rill_runtime::DecisionRiskV1::observations: u64
+pub rill_runtime::DecisionRiskV1::raw_score: f64
+pub rill_runtime::DecisionRiskV1::reason: alloc::string::String
+pub rill_runtime::DecisionRiskV1::risk_adjusted_score: f64
+pub rill_runtime::DecisionRiskV1::risk_penalty: f64
+pub rill_runtime::DecisionRiskV1::selected: bool
+pub rill_runtime::DecisionRiskV1::stale: bool
+pub rill_runtime::DecisionRiskV1::support: u64
+pub struct rill_runtime::EvidenceStateV1
+pub rill_runtime::EvidenceStateV1::decision_epoch: u64
+pub rill_runtime::EvidenceStateV1::durable_sha256: alloc::string::String
+pub rill_runtime::EvidenceStateV1::learning_updates: u64
+pub rill_runtime::EvidenceStateV1::model_identity: alloc::string::String
+pub rill_runtime::EvidenceStateV1::state_revision: u64
+pub struct rill_runtime::FeedbackReceiptV1
+pub rill_runtime::FeedbackReceiptV1::action_id: alloc::string::String
+pub rill_runtime::FeedbackReceiptV1::decision_id: alloc::string::String
+pub rill_runtime::FeedbackReceiptV1::observation_status: alloc::string::String
+pub rill_runtime::FeedbackReceiptV1::state: rill_runtime::EvidenceStateV1
+pub rill_runtime::FeedbackReceiptV1::status: alloc::string::String
 pub struct rill_runtime::HandlerIdentity
 pub rill_runtime::HandlerIdentity::effective_capabilities: alloc::vec::Vec<alloc::string::String>
 pub rill_runtime::HandlerIdentity::handler_api_version: u32
@@ -144,6 +307,12 @@ pub rill_runtime::LoadedHandlerPack::module: alloc::vec::Vec<u8>
 pub struct rill_runtime::LoadedModelPack
 pub rill_runtime::LoadedModelPack::manifest: rill_runtime_protocol::ModelPackManifest
 pub rill_runtime::LoadedModelPack::model: serde_json::value::Value
+pub struct rill_runtime::LoadedPreviewHandlerPackV1
+pub rill_runtime::LoadedPreviewHandlerPackV1::manifest: rill_runtime::PreviewHandlerManifestV1
+pub rill_runtime::LoadedPreviewHandlerPackV1::module: alloc::vec::Vec<u8>
+pub struct rill_runtime::LoadedPreviewModelPackV1
+pub rill_runtime::LoadedPreviewModelPackV1::manifest: rill_runtime::PreviewModelManifestV1
+pub rill_runtime::LoadedPreviewModelPackV1::state_json: alloc::vec::Vec<u8>
 pub struct rill_runtime::ModelPackInspection
 pub rill_runtime::ModelPackInspection::capabilities: alloc::vec::Vec<alloc::string::String>
 pub rill_runtime::ModelPackInspection::id: alloc::string::String
@@ -151,6 +320,10 @@ pub rill_runtime::ModelPackInspection::publisher_key_id: alloc::string::String
 pub rill_runtime::ModelPackInspection::runtime_api_version: u32
 pub rill_runtime::ModelPackInspection::signature_verified: bool
 pub rill_runtime::ModelPackInspection::version: alloc::string::String
+pub struct rill_runtime::NativeAdaptiveLearnerExecutorV1
+impl rill_runtime::AdaptiveLearnerExecutorV1 for rill_runtime::NativeAdaptiveLearnerExecutorV1
+pub fn rill_runtime::NativeAdaptiveLearnerExecutorV1::learn(&self, &rill_ml::adaptive::SharedLearnerV1, &[f64], f64, f64) -> core::result::Result<rill_ml::adaptive::SharedLearnerV1, rill_runtime::AdaptiveError>
+pub fn rill_runtime::NativeAdaptiveLearnerExecutorV1::predict(&self, &rill_ml::adaptive::SharedLearnerV1, &[f64]) -> core::result::Result<f64, rill_runtime::AdaptiveError>
 pub struct rill_runtime::PartitionRuntimeSnapshotV3
 pub rill_runtime::PartitionRuntimeSnapshotV3::candidate: core::option::Option<rill_runtime::StatefulStateSnapshotV2>
 pub rill_runtime::PartitionRuntimeSnapshotV3::client_identity_name: alloc::string::String
@@ -165,6 +338,55 @@ pub rill_runtime::PartitionScopeV3::client_identity_name: alloc::string::String
 pub rill_runtime::PartitionScopeV3::partition_key: alloc::string::String
 impl rill_runtime::PartitionScopeV3
 pub fn rill_runtime::PartitionScopeV3::new(impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>) -> Self
+pub struct rill_runtime::PreviewHandlerManifestV1
+pub rill_runtime::PreviewHandlerManifestV1::capability: alloc::string::String
+pub rill_runtime::PreviewHandlerManifestV1::format_version: u32
+pub rill_runtime::PreviewHandlerManifestV1::handler_api_version: u32
+pub rill_runtime::PreviewHandlerManifestV1::id: alloc::string::String
+pub rill_runtime::PreviewHandlerManifestV1::kind: alloc::string::String
+pub rill_runtime::PreviewHandlerManifestV1::min_runtime_version: alloc::string::String
+pub rill_runtime::PreviewHandlerManifestV1::module_sha256: alloc::string::String
+pub rill_runtime::PreviewHandlerManifestV1::module_size: u64
+pub rill_runtime::PreviewHandlerManifestV1::publisher_key_id: alloc::string::String
+pub rill_runtime::PreviewHandlerManifestV1::state_schema_version: u32
+pub rill_runtime::PreviewHandlerManifestV1::version: alloc::string::String
+impl rill_runtime::PreviewHandlerManifestV1
+pub fn rill_runtime::PreviewHandlerManifestV1::validate(&self) -> core::result::Result<(), rill_runtime::PreviewPackErrorV1>
+pub struct rill_runtime::PreviewModelManifestV1
+pub rill_runtime::PreviewModelManifestV1::capability: alloc::string::String
+pub rill_runtime::PreviewModelManifestV1::configuration_sha256: alloc::string::String
+pub rill_runtime::PreviewModelManifestV1::encoder_id: alloc::string::String
+pub rill_runtime::PreviewModelManifestV1::encoder_version: alloc::string::String
+pub rill_runtime::PreviewModelManifestV1::feature_count: u32
+pub rill_runtime::PreviewModelManifestV1::feature_schema_hash: alloc::string::String
+pub rill_runtime::PreviewModelManifestV1::format_version: u32
+pub rill_runtime::PreviewModelManifestV1::id: alloc::string::String
+pub rill_runtime::PreviewModelManifestV1::kind: alloc::string::String
+pub rill_runtime::PreviewModelManifestV1::min_runtime_version: alloc::string::String
+pub rill_runtime::PreviewModelManifestV1::model_state_schema: u32
+pub rill_runtime::PreviewModelManifestV1::model_state_sha256: alloc::string::String
+pub rill_runtime::PreviewModelManifestV1::projection_hash: alloc::string::String
+pub rill_runtime::PreviewModelManifestV1::publisher_key_id: alloc::string::String
+pub rill_runtime::PreviewModelManifestV1::reward_spec: alloc::string::String
+pub rill_runtime::PreviewModelManifestV1::training_manifest_sha256: alloc::string::String
+pub rill_runtime::PreviewModelManifestV1::version: alloc::string::String
+impl rill_runtime::PreviewModelManifestV1
+pub fn rill_runtime::PreviewModelManifestV1::validate(&self) -> core::result::Result<(), rill_runtime::PreviewPackErrorV1>
+pub struct rill_runtime::QueryObservationV1
+pub rill_runtime::QueryObservationV1::feedback_request_id: alloc::string::String
+pub rill_runtime::QueryObservationV1::learning_update: bool
+pub rill_runtime::QueryObservationV1::outcome: rill_runtime::AdaptiveOutcomeV1
+pub rill_runtime::QueryObservationV1::outcome_time_ms: u64
+pub rill_runtime::QueryObservationV1::reward: f64
+pub rill_runtime::QueryObservationV1::risk_update: bool
+pub struct rill_runtime::QueryReceiptV1
+pub rill_runtime::QueryReceiptV1::action_id: core::option::Option<alloc::string::String>
+pub rill_runtime::QueryReceiptV1::decision_id: core::option::Option<alloc::string::String>
+pub rill_runtime::QueryReceiptV1::observation: core::option::Option<rill_runtime::QueryObservationV1>
+pub rill_runtime::QueryReceiptV1::policy_digest: alloc::string::String
+pub rill_runtime::QueryReceiptV1::risk_observation_updates: u64
+pub rill_runtime::QueryReceiptV1::state: rill_runtime::EvidenceStateV1
+pub rill_runtime::QueryReceiptV1::status: alloc::string::String
 pub struct rill_runtime::RuntimeDiagnosticsV1
 pub rill_runtime::RuntimeDiagnosticsV1::candidate_available: bool
 pub rill_runtime::RuntimeDiagnosticsV1::channel: alloc::string::String
@@ -265,6 +487,12 @@ pub struct rill_runtime::StderrLogSink
 impl rill_runtime::HostLogSink for rill_runtime::StderrLogSink
 pub fn rill_runtime::StderrLogSink::emit(&self, &str)
 pub struct rill_runtime::TrustStore(pub alloc::collections::btree::map::BTreeMap<alloc::string::String, ed25519_dalek::verifying::VerifyingKey>)
+pub struct rill_runtime::WasmAdaptiveLearnerExecutorV1
+impl rill_runtime::WasmAdaptiveLearnerExecutorV1
+pub fn rill_runtime::WasmAdaptiveLearnerExecutorV1::new(rill_runtime::WasmStatefulHandlerV2) -> Self
+impl rill_runtime::AdaptiveLearnerExecutorV1 for rill_runtime::WasmAdaptiveLearnerExecutorV1
+pub fn rill_runtime::WasmAdaptiveLearnerExecutorV1::learn(&self, &rill_ml::adaptive::SharedLearnerV1, &[f64], f64, f64) -> core::result::Result<rill_ml::adaptive::SharedLearnerV1, rill_runtime::AdaptiveError>
+pub fn rill_runtime::WasmAdaptiveLearnerExecutorV1::predict(&self, &rill_ml::adaptive::SharedLearnerV1, &[f64]) -> core::result::Result<f64, rill_runtime::AdaptiveError>
 pub struct rill_runtime::WasmInvokeHandler
 impl rill_runtime::WasmInvokeHandler
 pub fn rill_runtime::WasmInvokeHandler::engine(&self) -> &wasmtime::engine::Engine
@@ -290,10 +518,20 @@ pub const rill_runtime::MAX_DETAIL_BYTES: usize
 pub const rill_runtime::MAX_IO_BYTES: usize
 pub const rill_runtime::MAX_MEMORY_BYTES: usize
 pub const rill_runtime::MAX_TABLE_ELEMENTS: u32
+pub const rill_runtime::PREVIEW_ADAPTIVE_CAPABILITY_V1: &str
 pub const rill_runtime::STATEFUL_CONFIGURE_FUEL: u64
 pub const rill_runtime::STATEFUL_EPOCH_DEADLINE: u64
 pub const rill_runtime::STATEFUL_EPOCH_TICK_INTERVAL: core::time::Duration
 pub const rill_runtime::STATEFUL_HANDLE_FUEL: u64
+pub trait rill_runtime::AdaptiveLearnerExecutorV1: core::marker::Send + core::marker::Sync + core::fmt::Debug
+pub fn rill_runtime::AdaptiveLearnerExecutorV1::learn(&self, &rill_ml::adaptive::SharedLearnerV1, &[f64], f64, f64) -> core::result::Result<rill_ml::adaptive::SharedLearnerV1, rill_runtime::AdaptiveError>
+pub fn rill_runtime::AdaptiveLearnerExecutorV1::predict(&self, &rill_ml::adaptive::SharedLearnerV1, &[f64]) -> core::result::Result<f64, rill_runtime::AdaptiveError>
+impl rill_runtime::AdaptiveLearnerExecutorV1 for rill_runtime::NativeAdaptiveLearnerExecutorV1
+pub fn rill_runtime::NativeAdaptiveLearnerExecutorV1::learn(&self, &rill_ml::adaptive::SharedLearnerV1, &[f64], f64, f64) -> core::result::Result<rill_ml::adaptive::SharedLearnerV1, rill_runtime::AdaptiveError>
+pub fn rill_runtime::NativeAdaptiveLearnerExecutorV1::predict(&self, &rill_ml::adaptive::SharedLearnerV1, &[f64]) -> core::result::Result<f64, rill_runtime::AdaptiveError>
+impl rill_runtime::AdaptiveLearnerExecutorV1 for rill_runtime::WasmAdaptiveLearnerExecutorV1
+pub fn rill_runtime::WasmAdaptiveLearnerExecutorV1::learn(&self, &rill_ml::adaptive::SharedLearnerV1, &[f64], f64, f64) -> core::result::Result<rill_ml::adaptive::SharedLearnerV1, rill_runtime::AdaptiveError>
+pub fn rill_runtime::WasmAdaptiveLearnerExecutorV1::predict(&self, &rill_ml::adaptive::SharedLearnerV1, &[f64]) -> core::result::Result<f64, rill_runtime::AdaptiveError>
 pub trait rill_runtime::HostLogSink: core::marker::Send + core::marker::Sync + core::fmt::Debug
 pub fn rill_runtime::HostLogSink::emit(&self, &str)
 impl rill_runtime::HostLogSink for rill_runtime::StderrLogSink
@@ -314,12 +552,19 @@ pub trait rill_runtime::StatefulStateMigratorV1: core::marker::Send + core::mark
 pub fn rill_runtime::StatefulStateMigratorV1::migrate(&self, u32, &[u8]) -> core::result::Result<(u32, alloc::vec::Vec<u8>), rill_runtime::StatefulHandlerErrorV2>
 pub fn rill_runtime::build_signed_handler_pack(&rill_runtime_protocol::HandlerPackManifest, &[u8], &ed25519_dalek::signing::SigningKey) -> core::result::Result<alloc::vec::Vec<u8>, rill_runtime::HandlerPackError>
 pub fn rill_runtime::build_signed_model_pack(&rill_runtime_protocol::ModelPackManifest, &serde_json::value::Value, &ed25519_dalek::signing::SigningKey) -> core::result::Result<alloc::vec::Vec<u8>, rill_runtime::ModelPackError>
+pub fn rill_runtime::build_signed_preview_handler_pack_v1(&rill_runtime::PreviewHandlerManifestV1, &[u8], &ed25519_dalek::signing::SigningKey) -> core::result::Result<alloc::vec::Vec<u8>, rill_runtime::PreviewPackErrorV1>
+pub fn rill_runtime::build_signed_preview_model_pack_v1(&rill_runtime::PreviewModelManifestV1, &[u8], &ed25519_dalek::signing::SigningKey) -> core::result::Result<alloc::vec::Vec<u8>, rill_runtime::PreviewPackErrorV1>
 pub fn rill_runtime::canonical_json(&[u8]) -> core::result::Result<alloc::vec::Vec<u8>, rill_runtime::ArchiveError>
 pub fn rill_runtime::effective_capabilities(&[alloc::string::String], &[alloc::string::String]) -> core::result::Result<alloc::vec::Vec<alloc::string::String>, rill_runtime::HandlerLoadError>
 pub fn rill_runtime::load_handler_pack<R: alloc::io::read::Read + core::io::seek::Seek>(R, &rill_runtime::TrustStore) -> core::result::Result<(rill_runtime::LoadedHandlerPack, rill_runtime::HandlerPackInspection), rill_runtime::HandlerPackError>
 pub fn rill_runtime::load_model_pack<R: alloc::io::read::Read + core::io::seek::Seek>(R, &rill_runtime::TrustStore) -> core::result::Result<(rill_runtime::LoadedModelPack, rill_runtime::ModelPackInspection), rill_runtime::ModelPackError>
+pub fn rill_runtime::load_preview_handler_pack_v1<R: std::io::Read + core::io::seek::Seek>(R, &rill_runtime::TrustStore) -> core::result::Result<rill_runtime::LoadedPreviewHandlerPackV1, rill_runtime::PreviewPackErrorV1>
+pub fn rill_runtime::load_preview_model_pack_v1<R: std::io::Read + core::io::seek::Seek>(R, &rill_runtime::TrustStore) -> core::result::Result<rill_runtime::LoadedPreviewModelPackV1, rill_runtime::PreviewPackErrorV1>
+pub fn rill_runtime::routing_feature_schema_v4() -> core::result::Result<rill_ml::descriptor::FeatureSchema, rill_runtime::AdaptiveError>
+pub fn rill_runtime::routing_heuristic_v4(&[f64]) -> f64
 pub fn rill_runtime::sign_release_index(rill_runtime_protocol::ReleaseIndexPayload, &ed25519_dalek::signing::SigningKey) -> core::result::Result<rill_runtime_protocol::SignedReleaseIndex, rill_runtime::ReleaseIndexError>
 pub fn rill_runtime::sign_release_index_with_generation(rill_runtime_protocol::ReleaseIndexPayload, u64, &ed25519_dalek::signing::SigningKey) -> core::result::Result<rill_runtime_protocol::SignedReleaseIndexWithGenerationV1, rill_runtime::ReleaseIndexError>
 pub fn rill_runtime::trust_metadata_digest(&rill_runtime_protocol::TrustMetadataV1) -> core::result::Result<alloc::string::String, rill_runtime::ReleaseIndexError>
+pub fn rill_runtime::validate_v4_features(&[f64]) -> core::result::Result<(), rill_runtime::AdaptiveError>
 pub fn rill_runtime::verify_release_index(&rill_runtime_protocol::SignedReleaseIndex, &rill_runtime::TrustStore) -> core::result::Result<(), rill_runtime::ReleaseIndexError>
 pub fn rill_runtime::verify_release_index_with_trust_metadata(&rill_runtime_protocol::SignedReleaseIndexWithGenerationV1, &rill_runtime_protocol::TrustMetadataV1, &rill_runtime_protocol::TrustVerificationFloorV1, u64) -> core::result::Result<(), rill_runtime::ReleaseIndexError>

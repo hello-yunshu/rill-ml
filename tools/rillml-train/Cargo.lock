@@ -258,7 +258,7 @@ dependencies = [
 
 [[package]]
 name = "rill-ml"
-version = "1.5.6"
+version = "1.9.0-rc.1"
 dependencies = [
  "rand",
  "serde",

@@ -1,19 +1,25 @@
 //! Offline Rust supervision trainer. It is not part of the Runtime package and
 //! never uses Python, reference weights, or an external model provider.
 
+mod input;
+
 use std::{
     collections::BTreeMap,
     fs::{self, OpenOptions},
-    io::{BufRead, BufReader},
+    io::Write,
     path::{Path, PathBuf},
 };
 
 use clap::Parser;
 use rill_ml::adaptive::{SharedLearnerConfigV1, SharedLearnerV1};
 use rill_ml::descriptor::{FeatureConstraint, FeatureDescriptor, FeatureSchema};
-use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+
+use input::{
+    DataMode, InputReport, Limits, ModeSelection, ValidationTable, read_supervision_table,
+    read_validation,
+};
 
 const FEATURE_NAMES: [&str; 24] = [
     "complexity",
@@ -81,98 +87,10 @@ struct Cli {
     /// Learn reward minus the frozen public v4 heuristic (residual model).
     #[arg(long)]
     residual_heuristic: bool,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "snake_case")]
-struct ScenarioRow {
-    scenario_id: String,
-    candidates: Vec<ScenarioCandidate>,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "snake_case")]
-struct ScenarioCandidate {
-    id: String,
-    allowed: bool,
-    features: Vec<f64>,
-    teacher_target: Option<f64>,
-}
-
-fn read_validation_rows(
-    path: &Path,
-    expected_features: usize,
-) -> Result<Vec<SupervisionRow>, String> {
-    let raw = fs::read(path).map_err(|e| e.to_string())?;
-    let mut out = Vec::new();
-    for (index, line) in raw
-        .split(|b| *b == b'\n')
-        .filter(|line| !line.is_empty())
-        .enumerate()
-    {
-        // Supervision control files carry one target per row, while raw
-        // scenario files carry candidates and optional teacher_target fields.
-        if let Ok(row) = serde_json::from_slice::<SupervisionRow>(line) {
-            if row.features.len() != expected_features || !row.target.is_finite() {
-                return Err(format!(
-                    "validation {}:{}: invalid feature count/target",
-                    path.display(),
-                    index + 1
-                ));
-            }
-            out.push(row);
-            continue;
-        }
-        let row: ScenarioRow = serde_json::from_slice(line)
-            .map_err(|e| format!("validation {}:{}: {e}", path.display(), index + 1))?;
-        for candidate in row.candidates {
-            if !candidate.allowed || candidate.features.len() != expected_features {
-                continue;
-            }
-            // Validation MAE here is only a data-fit diagnostic against the
-            // public procedural outcome, never a training label for runtime.
-            // Raw scenario files do not contain oracle outcomes; use teacher
-            // targets only where supplied, otherwise skip MAE evaluation.
-            if let Some(target) = candidate.teacher_target {
-                out.push(SupervisionRow {
-                    schema: String::new(),
-                    feature_id: String::new(),
-                    reward_spec: String::new(),
-                    scenario_id: row.scenario_id.clone(),
-                    action_id: candidate.id,
-                    features: candidate.features,
-                    target,
-                    weight: 1.0,
-                    source: "validation".into(),
-                });
-            }
-        }
-    }
-    Ok(out)
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "snake_case", deny_unknown_fields)]
-struct SupervisionRow {
-    schema: String,
-    feature_id: String,
-    reward_spec: String,
-    scenario_id: String,
-    action_id: String,
-    features: Vec<f64>,
-    target: f64,
-    weight: f64,
-    source: String,
-}
-
-#[derive(Debug, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-struct InputReport {
-    path: PathBuf,
-    sha256: String,
-    rows: usize,
-    weight_sum: f64,
-    sources: BTreeMap<String, usize>,
+    /// auto preserves old commands; routing enforces interactions/admission,
+    /// math-control accepts independent mathematical control vectors.
+    #[arg(long, default_value = "auto")]
+    data_mode: String,
 }
 
 fn main() {
@@ -183,11 +101,7 @@ fn main() {
 }
 
 fn run(cli: Cli) -> Result<(), String> {
-    if cli.epochs == 0 || cli.epochs > 100 || cli.label.is_empty() || cli.source_sha.len() != 40 {
-        return Err(
-            "epochs must be 1..=100, label nonempty and --source-sha a 40-char commit".into(),
-        );
-    }
+    validate_cli(&cli)?;
     if cli.output_dir.exists() {
         return Err(format!(
             "output directory already exists: {}",
@@ -200,20 +114,40 @@ fn run(cli: Cli) -> Result<(), String> {
     if cli.cold_start && cli.validation.is_some() {
         return Err("--cold-start does not accept --validation".into());
     }
-    let mut rows = Vec::new();
-    let mut reports = Vec::new();
-    for path in &cli.input {
-        let (input_rows, report) = read_input(path, cli.feature_count)?;
-        rows.extend(input_rows);
-        reports.push(report);
+    let selection = ModeSelection::parse(&cli.data_mode)?;
+    if cli.cold_start && selection != ModeSelection::Auto && selection != ModeSelection::Routing {
+        return Err("--cold-start only supports routing data mode".into());
     }
-    if rows.is_empty() && !cli.cold_start {
-        return Err("no supervision rows".into());
+    let limits = Limits::default();
+
+    // Parse and validate every input before constructing the output directory.
+    let imported = if cli.cold_start {
+        None
+    } else {
+        Some(read_supervision_table(
+            &cli.input,
+            cli.feature_count,
+            selection,
+            limits,
+        )?)
+    };
+    let data_mode = imported
+        .as_ref()
+        .map_or(DataMode::Routing, |table| table.mode);
+    if cli.residual_heuristic && data_mode != DataMode::Routing {
+        return Err("--residual-heuristic is not valid for math-control mode".into());
+    }
+    if cli.residual_heuristic && cli.feature_count != 24 {
+        return Err("--residual-heuristic requires exactly 24 features".into());
     }
     let validation = match &cli.validation {
-        Some(path) => Some(read_validation_rows(path, cli.feature_count)?),
+        Some(path) => Some(read_validation(path, cli.feature_count, data_mode, limits)?),
         None => None,
     };
+    let rows = imported
+        .as_ref()
+        .map_or(&[][..], |table| table.rows.as_slice());
+
     let config = SharedLearnerConfigV1 {
         learning_rate: cli.learning_rate,
         l2: cli.l2,
@@ -224,59 +158,168 @@ fn run(cli: Cli) -> Result<(), String> {
     let initial_updates = learner.learning_updates();
     let mut updates = 0u64;
     for _ in 0..cli.epochs {
-        for row in &rows {
-            let target = row.target
+        for row in rows {
+            let target = row.target()
                 - if cli.residual_heuristic {
-                    routing_heuristic_v4(&row.features)
+                    routing_heuristic_checked(row.features())?
                 } else {
                     0.0
                 };
+            if !target.is_finite() {
+                return Err(format!(
+                    "training target is non-finite after residual transform at {}",
+                    row.scenario_id()
+                ));
+            }
             learner
-                .learn_weighted(&row.features, target, row.weight)
-                .map_err(|e| format!("learn {}: {e}", row.scenario_id))?;
+                .learn_weighted(row.features(), target, row.weight())
+                .map_err(|e| format!("learn {}: {e}", row.scenario_id()))?;
             updates += 1;
         }
     }
     let state_json = learner.to_json().map_err(|e| e.to_string())?;
-    // Prove the artifact restores through the validated trust boundary.
+    // Prove the exact serialized artifact restores through the trust boundary.
     let restored = SharedLearnerV1::from_json(&state_json).map_err(|e| e.to_string())?;
     if restored.learning_updates() != updates {
         return Err("restored update count mismatch".into());
     }
+    let restored_json = restored.to_json().map_err(|e| e.to_string())?;
+    let state_value: Value =
+        serde_json::from_str(&state_json).map_err(|e| format!("state JSON: {e}"))?;
+    let restored_value: Value =
+        serde_json::from_str(&restored_json).map_err(|e| format!("restored JSON: {e}"))?;
+    if state_value != restored_value {
+        return Err("restored semantic state differs from training state".into());
+    }
     let validation_metrics = validation
         .as_ref()
-        .map(|rows| evaluate(&restored, rows, cli.residual_heuristic))
+        .map(|table| evaluate(&restored, table, cli.residual_heuristic))
         .transpose()?;
     let feature_schema = feature_schema(cli.feature_count)?;
     let feature_hash = feature_schema.hash().map_err(|e| e.to_string())?.to_hex();
-    fs::create_dir(&cli.output_dir).map_err(|e| format!("create output: {e}"))?;
-    write_new(
-        &cli.output_dir.join("student-state.json"),
-        state_json.as_bytes(),
-    )?;
-    let manifest = json!({
+
+    let input_reports: Vec<InputReport> = imported
+        .as_ref()
+        .map_or_else(Vec::new, |table| table.reports.clone());
+    let input_totals = imported.as_ref().map(|table| {
+        json!({
+            "bytes": table.bytes,
+            "records": table.records,
+            "rows": table.rows.len(),
+            "epochs": cli.epochs,
+            "sampleUpdates": updates,
+        })
+    });
+    let reward_spec = "routing-utility-v4".to_owned();
+    let argv: Vec<PathBuf> = std::env::args_os().map(PathBuf::from).collect();
+    let cwd = std::env::current_dir().map_err(|e| format!("current_dir: {e}"))?;
+    let executable = std::env::current_exe().ok();
+    let state_sha256 = sha256_hex(state_json.as_bytes());
+    let mut manifest = json!({
         "schema": "rillml-training-manifest-v1",
         "label": cli.label,
         "sourceSha": cli.source_sha,
         "sourceDirty": cli.source_dirty,
+        "sourceIdentity": {
+            "declaredByCli": true,
+            "commitFormat": "40-hex git object id; HEAD/dirty diff must be verified by release evidence"
+        },
         "coldStart": cli.cold_start,
+        "dataMode": data_mode.as_str(),
+        "dataModeSelection": cli.data_mode,
         "featureSchemaHash": feature_hash,
         "featureCount": cli.feature_count,
-        "rewardSpec": if cli.cold_start { "routing-utility-v4".to_owned() } else { rows[0].reward_spec.clone() },
+        "rewardSpec": reward_spec,
+        "targetSemantics": match data_mode {
+            DataMode::Routing => "routing-utility-v4 supervision/residual target",
+            DataMode::MathControl => "independent mathematical positive or shuffled negative control; not routing reward",
+        },
+        "controlOnly": data_mode == DataMode::MathControl,
+        "deploymentAuthorization": "NOT_GRANTED_BY_TRAINER",
         "initialLearningUpdates": initial_updates,
         "learningUpdates": updates,
         "epochs": cli.epochs,
-        "optimizer": {"learningRate": cli.learning_rate, "l2": cli.l2, "huberDelta": cli.huber_delta, "adagrad": cli.adagrad, "residualHeuristic": cli.residual_heuristic},
-        "inputs": reports,
+        "optimizer": {
+            "learningRate": cli.learning_rate,
+            "l2": cli.l2,
+            "huberDelta": cli.huber_delta,
+            "adagrad": cli.adagrad,
+            "residualHeuristic": cli.residual_heuristic
+        },
+        "parameters": {
+            "input": cli.input,
+            "validation": cli.validation,
+            "outputDir": cli.output_dir,
+            "epochs": cli.epochs,
+            "learningRate": cli.learning_rate,
+            "l2": cli.l2,
+            "huberDelta": cli.huber_delta,
+            "adagrad": cli.adagrad,
+            "featureCount": cli.feature_count,
+            "residualHeuristic": cli.residual_heuristic,
+            "dataMode": data_mode.as_str()
+        },
+        "command": {
+            "argv": argv,
+            "cwd": cwd,
+            "executable": executable,
+            "trainerVersion": env!("CARGO_PKG_VERSION"),
+            "coreVersion": rill_ml::RILL_VERSION,
+        },
+        "importLimits": {
+            "maxFileBytes": limits.max_file_bytes,
+            "maxTotalBytes": limits.max_total_bytes,
+            "maxLineBytes": limits.max_line_bytes,
+            "maxRecords": limits.max_records,
+            "maxSupervisionSamples": limits.max_samples,
+            "globalIdentityUniqueness": ["scenario_id", "action_id"],
+            "hashScope": "exact streamed JSONL bytes, including original newlines and final newline presence"
+        },
+        "inputTotals": input_totals,
+        "inputs": input_reports,
         "validation": validation_metrics,
-        "stateSha256": sha256(state_json.as_bytes()),
+        "restore": {
+            "validated": true,
+            "learningUpdates": restored.learning_updates(),
+            "stateSha256": state_sha256,
+            "semanticallyIdentical": true
+        },
+        "stateSha256": state_sha256,
         "provenance": "real Rust Core LinearRegression::learn_weighted; no Python fitting",
     });
+    if let Some(table) = &validation {
+        let Some(metrics) = manifest
+            .get_mut("validation")
+            .and_then(Value::as_object_mut)
+        else {
+            return Err("internal validation manifest object missing".into());
+        };
+        metrics.insert("input".into(), json!(table.report));
+        metrics.insert("inputBytes".into(), json!(table.report.bytes));
+        metrics.insert("inputSha256".into(), json!(table.report.sha256));
+    }
     let manifest_bytes = serde_json::to_vec_pretty(&manifest).map_err(|e| e.to_string())?;
-    write_new(
-        &cli.output_dir.join("training-manifest.json"),
-        &manifest_bytes,
-    )?;
+
+    // Only now publish. If a write fails, remove files created by this run and
+    // the new directory; never leave a seemingly valid partial candidate.
+    fs::create_dir(&cli.output_dir).map_err(|e| format!("create output: {e}"))?;
+    let mut published = Vec::new();
+    let write_result = (|| -> Result<(), String> {
+        let state_path = cli.output_dir.join("student-state.json");
+        write_new(&state_path, state_json.as_bytes())?;
+        published.push(state_path);
+        let manifest_path = cli.output_dir.join("training-manifest.json");
+        write_new(&manifest_path, &manifest_bytes)?;
+        published.push(manifest_path);
+        Ok(())
+    })();
+    if let Err(error) = write_result {
+        for path in published {
+            let _ = fs::remove_file(path);
+        }
+        let _ = fs::remove_dir(&cli.output_dir);
+        return Err(error);
+    }
     println!(
         "{}",
         serde_json::to_string_pretty(&manifest).map_err(|e| e.to_string())?
@@ -284,104 +327,106 @@ fn run(cli: Cli) -> Result<(), String> {
     Ok(())
 }
 
-fn read_input(
-    path: &Path,
-    expected_features: usize,
-) -> Result<(Vec<SupervisionRow>, InputReport), String> {
-    let file = fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let raw = fs::read(path).map_err(|e| e.to_string())?;
-    if raw.len() > 128 * 1024 * 1024 {
-        return Err("input exceeds 128 MiB bound".into());
+fn validate_cli(cli: &Cli) -> Result<(), String> {
+    if cli.epochs == 0 || cli.epochs > 100 {
+        return Err("epochs must be 1..=100".into());
     }
-    let mut seen = std::collections::BTreeSet::new();
-    let mut rows = Vec::new();
-    let mut sources = BTreeMap::new();
-    let mut weight_sum = 0.0;
-    for (index, line) in BufReader::new(file).lines().enumerate() {
-        let line = line.map_err(|e| e.to_string())?;
-        if line.len() > 65_536 {
-            return Err(format!("{}:{} line too large", path.display(), index + 1));
-        }
-        let row: SupervisionRow = serde_json::from_str(&line)
-            .map_err(|e| format!("{}:{}: {e}", path.display(), index + 1))?;
-        if row.schema != "routing-supervision-v4"
-            || row.feature_id != "routing-features-v4-24"
-            || row.reward_spec != "routing-utility-v4"
-        {
-            return Err("unsupported supervision identity".into());
-        }
-        if row.features.len() != expected_features
-            || row
-                .features
-                .iter()
-                .any(|x| !x.is_finite() || !(0.0..=1.0).contains(x))
-        {
-            return Err(format!(
-                "invalid feature vector at {}:{}",
-                path.display(),
-                index + 1
-            ));
-        }
-        if !row.target.is_finite()
-            || !(-2.0..=2.0).contains(&row.target)
-            || !row.weight.is_finite()
-            || row.weight <= 0.0
-            || row.weight > 1.0
-        {
-            return Err(format!(
-                "invalid target/weight at {}:{}",
-                path.display(),
-                index + 1
-            ));
-        }
-        if row.action_id.is_empty()
-            || row.scenario_id.is_empty()
-            || !seen.insert((row.scenario_id.clone(), row.action_id.clone()))
-        {
-            return Err(format!(
-                "duplicate or empty scenario/action at {}:{}",
-                path.display(),
-                index + 1
-            ));
-        }
-        *sources.entry(row.source.clone()).or_insert(0) += 1;
-        weight_sum += row.weight;
-        rows.push(row);
+    if cli.label.is_empty() || cli.label.len() > 128 {
+        return Err("label must be 1..=128 bytes".into());
     }
-    let report = InputReport {
-        path: path.to_owned(),
-        sha256: sha256(&raw),
-        rows: rows.len(),
-        weight_sum,
-        sources,
-    };
-    Ok((rows, report))
+    if cli.source_sha.len() != 40 || !cli.source_sha.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("--source-sha must be a 40-character hexadecimal git object id".into());
+    }
+    if !cli.learning_rate.is_finite() || cli.learning_rate <= 0.0 {
+        return Err("learning rate must be finite and > 0".into());
+    }
+    if !cli.l2.is_finite() || cli.l2 < 0.0 {
+        return Err("l2 must be finite and >= 0".into());
+    }
+    if cli
+        .huber_delta
+        .is_some_and(|delta| !delta.is_finite() || delta <= 0.0)
+    {
+        return Err("huber delta must be finite and > 0".into());
+    }
+    if cli.feature_count != 24 {
+        return Err("this prepared v4 trainer currently requires 24 features".into());
+    }
+    Ok(())
 }
 
 fn evaluate(
     learner: &SharedLearnerV1,
-    rows: &[SupervisionRow],
+    table: &ValidationTable,
     residual: bool,
 ) -> Result<Value, String> {
+    let rows = &table.rows;
     let mut absolute = 0.0;
     let mut squared = 0.0;
     for row in rows {
-        let prediction = learner.predict(&row.features).map_err(|e| e.to_string())?
+        let prediction = learner.predict(row.features()).map_err(|e| e.to_string())?
             + if residual {
-                routing_heuristic_v4(&row.features)
+                routing_heuristic_checked(row.features())?
             } else {
                 0.0
             };
-        absolute += (prediction - row.target).abs();
-        squared += (prediction - row.target).powi(2);
+        let error = prediction - row.target();
+        absolute += error.abs();
+        squared += error * error;
     }
+    let no_labels_note = match table.kind {
+        "static-scenario-v4" => {
+            "static scenarios validated; no explicit teacher targets, so MAE/RMSE are unavailable; compute route regret with the independent evaluator"
+        }
+        _ => {
+            "no explicit supervised target rows; compute route regret with the independent evaluator"
+        }
+    };
     if rows.is_empty() {
-        return Ok(
-            json!({"rows": 0, "mae": null, "rmse": null, "note": "no explicit teacher targets; use evaluator route metrics"}),
-        );
+        return Ok(json!({
+            "kind": table.kind,
+            "status": "NO_TEACHER_TARGETS",
+            "rows": 0,
+            "mae": null,
+            "rmse": null,
+            "routeRegret": null,
+            "routeRegretStatus": "NOT_COMPUTED_USE_EVALUATE_V6",
+            "scenarios": table.scenarios,
+            "candidates": table.candidates,
+            "labelledCandidates": table.labelled_candidates,
+            "note": no_labels_note,
+        }));
     }
     let n = rows.len() as f64;
-    Ok(json!({"rows": rows.len(), "mae": absolute / n, "rmse": (squared / n).sqrt()}))
+    let mae = absolute / n;
+    let rmse = (squared / n).sqrt();
+    if !mae.is_finite() || !rmse.is_finite() {
+        return Err("validation produced non-finite MAE/RMSE".into());
+    }
+    Ok(json!({
+        "kind": table.kind,
+        "status": "EXPLICIT_TARGET_FIT_ONLY",
+        "rows": rows.len(),
+        "mae": mae,
+        "rmse": rmse,
+        "routeRegret": null,
+        "routeRegretStatus": "NOT_COMPUTED_USE_EVALUATE_V6",
+        "scenarios": table.scenarios,
+        "candidates": table.candidates,
+        "labelledCandidates": table.labelled_candidates,
+        "note": "MAE/RMSE cover explicit teacher/supervision targets only and are not Validation route regret",
+    }))
+}
+
+fn routing_heuristic_checked(features: &[f64]) -> Result<f64, String> {
+    if features.len() != 24
+        || features
+            .iter()
+            .any(|value| !value.is_finite() || !(0.0..=1.0).contains(value))
+    {
+        return Err("residual heuristic requires 24 finite normalized features".into());
+    }
+    Ok(routing_heuristic_v4(features))
 }
 
 fn routing_heuristic_v4(f: &[f64]) -> f64 {
@@ -409,9 +454,10 @@ fn feature_schema(count: usize) -> Result<FeatureSchema, String> {
     FeatureSchema::new(4, features).map_err(|e| e.to_string())
 }
 
-fn sha256(bytes: &[u8]) -> String {
+fn sha256_hex(bytes: impl AsRef<[u8]>) -> String {
     hex::encode(Sha256::digest(bytes))
 }
+
 mod hex {
     pub fn encode(bytes: impl AsRef<[u8]>) -> String {
         bytes.as_ref().iter().map(|b| format!("{b:02x}")).collect()
@@ -424,13 +470,23 @@ fn write_new(path: &Path, bytes: &[u8]) -> Result<(), String> {
         .write(true)
         .open(path)
         .map_err(|e| format!("{}: {e}", path.display()))?;
-    std::io::Write::write_all(&mut file, bytes).map_err(|e| e.to_string())?;
-    file.sync_all().map_err(|e| e.to_string())
+    if let Err(error) = file.write_all(bytes) {
+        drop(file);
+        let _ = fs::remove_file(path);
+        return Err(format!("{}: {error}", path.display()));
+    }
+    if let Err(error) = file.sync_all() {
+        drop(file);
+        let _ = fs::remove_file(path);
+        return Err(format!("{}: {error}", path.display()));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
     #[test]
     fn schema_hash_is_stable() {
         assert_eq!(
@@ -438,6 +494,7 @@ mod tests {
             64
         );
     }
+
     #[test]
     fn known_linear_samples_change_weights() {
         let mut model = SharedLearnerV1::new(24, SharedLearnerConfigV1::default()).unwrap();
@@ -450,5 +507,47 @@ mod tests {
         }
         assert!(model.model().weights() != before);
         assert!(model.learning_updates() == 20);
+    }
+
+    #[test]
+    fn residual_indexing_requires_24_valid_features() {
+        assert!(routing_heuristic_checked(&[]).is_err());
+        assert!(routing_heuristic_checked(&[0.0; 14]).is_err());
+        assert!(routing_heuristic_checked(&[f64::NAN; 24]).is_err());
+        assert!(routing_heuristic_checked(&[0.0; 24]).is_ok());
+    }
+
+    #[test]
+    fn legacy_training_arguments_and_data_mode_parse() {
+        let cli = Cli::try_parse_from([
+            "rillml-train",
+            "--input",
+            "train.jsonl",
+            "--validation",
+            "validation.jsonl",
+            "--output-dir",
+            "out",
+            "--epochs",
+            "2",
+            "--learning-rate",
+            "0.05",
+            "--l2",
+            "0",
+            "--adagrad",
+            "--label",
+            "paired",
+            "--source-sha",
+            "e1757aebaea4cfccb446d95cc96ac72fe37a000f",
+            "--source-dirty",
+            "--residual-heuristic",
+        ])
+        .unwrap();
+        assert_eq!(cli.input.len(), 1);
+        assert!(cli.residual_heuristic);
+        assert_eq!(cli.data_mode, "auto");
+        assert_eq!(
+            ModeSelection::parse("math-control").unwrap(),
+            ModeSelection::MathControl
+        );
     }
 }
