@@ -394,10 +394,14 @@ and is not rotated by this setting.
 ## Fallback and permissions
 
 The host owns task context, candidate IDs, feature normalization, permissions,
-budgets, execution and fallback. A safe fallback is deterministic selection
-among currently allowed/executable actions, or no action. In this example,
-`deterministic_fallback()` minimizes advertised cost plus latency and returns
-`null` when no legal action exists.
+budgets, execution and fallback. `SafeFallbackPolicy` is an **explicit host-side
+policy**, not the Runtime default and not a model/learner change. After
+`not_requested` or a real Runtime `defer`, it deterministically selects the
+allowed/executable candidate minimizing advertised cost plus latency, or
+returns no action. For `unknown`, `expired`, `cancelled`, `pruned`, `rejected`
+or `error`, it stops without selecting a new action. `AG-SAFE` exercises these
+rules and the real all-forbidden defer path; it does not execute a real tool
+or produce Runtime learning feedback.
 
 A fallback action that was not returned by `decide` has **no runtime decision
 ID** and must not be sent as if it were a Runtime-selected action. Record it as

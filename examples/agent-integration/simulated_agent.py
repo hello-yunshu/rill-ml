@@ -108,7 +108,7 @@ def candidate_features(view: Mapping[str, Any], action_id: str) -> list[float]:
 
 
 def deterministic_fallback(view: Mapping[str, Any], executable: Optional[set[str]] = None) -> Optional[str]:
-    """Host-only fallback; an unregistered fallback decision is never feedback."""
+    """Host-only deterministic choice among currently allowed/executable actions."""
     choices = [
         c for c in view["candidates"]
         if c["allowed"] and (executable is None or c["id"] in executable)
@@ -116,6 +116,46 @@ def deterministic_fallback(view: Mapping[str, Any], executable: Optional[set[str
     if not choices:
         return None
     return min(choices, key=lambda c: (c["features"][9] + c["features"][10], c["id"]))["id"]
+
+
+class SafeFallbackPolicy:
+    """Explicit host policy for local execution after no Runtime authorization.
+
+    This is deliberately separate from RillML's learner and ledger. It never
+    invents a Runtime decision ID and never permits Runtime feedback for a
+    host-selected action. Unknown/non-redeemable outcomes require stopping.
+    """
+
+    STOP_STATUSES = {"unknown", "expired", "cancelled", "pruned", "rejected", "error"}
+
+    @classmethod
+    def decide(
+        cls,
+        view: Mapping[str, Any],
+        runtime_status: str,
+        *,
+        executable: Optional[set[str]] = None,
+    ) -> Dict[str, Any]:
+        if runtime_status in cls.STOP_STATUSES:
+            return {
+                "action_id": None,
+                "outcome": "stop",
+                "reason": f"runtime_status_{runtime_status}",
+                "decision_id": None,
+                "runtime_feedback_allowed": False,
+            }
+        if runtime_status not in {"not_requested", "defer", "deferred"}:
+            raise LocalValidationError(
+                f"safe fallback requires not_requested/defer, got {runtime_status!r}"
+            )
+        action_id = deterministic_fallback(view, executable)
+        return {
+            "action_id": action_id,
+            "outcome": "execute-host-action" if action_id is not None else "no-action",
+            "reason": "allowed-executable-min-cost-latency" if action_id is not None else "no-legal-action",
+            "decision_id": None,
+            "runtime_feedback_allowed": False,
+        }
 
 
 def observed_outcome(
@@ -820,9 +860,78 @@ class CaseRunner:
         self.check("cross-epoch-feedback-rejected", old_epoch_rejected)
         self.check("cross-epoch-rejection-does-not-learn", epoch_client.inspect() == advanced)
 
+    def run_safe(self) -> None:
+        """Exercise the explicit host fallback without simulating the Runtime."""
+        self.reset_case("AG-SAFE")
+        row = self.rows.row(2)
+        view = relabel(opaque_view(row, "AG-SAFE-policy"), "safe")
+        executable = {c["id"] for c in view["candidates"] if c["allowed"]}
+
+        first = SafeFallbackPolicy.decide(view, "not_requested", executable=executable)
+        second = SafeFallbackPolicy.decide(view, "not_requested", executable=executable)
+        expected = min(
+            (c for c in view["candidates"] if c["allowed"] and c["id"] in executable),
+            key=lambda c: (c["features"][9] + c["features"][10], c["id"]),
+        )["id"]
+        self.check(
+            "safe-fallback-deterministic-allowed-executable",
+            first == second and first["action_id"] == expected and first["outcome"] == "execute-host-action",
+            selected=first,
+        )
+        self.check(
+            "safe-fallback-has-no-runtime-identity-or-feedback",
+            first["decision_id"] is None and not first["runtime_feedback_allowed"],
+        )
+
+        restricted = set(executable)
+        restricted.remove(expected)
+        alternate = SafeFallbackPolicy.decide(view, "not_requested", executable=restricted)
+        self.check(
+            "safe-fallback-respects-current-executable-set",
+            alternate["action_id"] != expected and alternate["action_id"] in restricted,
+            excluded=expected, selected=alternate["action_id"],
+        )
+
+        forbidden = copy.deepcopy(view)
+        for candidate in forbidden["candidates"]:
+            candidate["allowed"] = False
+        none = SafeFallbackPolicy.decide(forbidden, "not_requested")
+        self.check(
+            "safe-fallback-no-legal-action-is-no-action",
+            none["action_id"] is None and none["outcome"] == "no-action" and not none["runtime_feedback_allowed"],
+        )
+
+        for status in sorted(SafeFallbackPolicy.STOP_STATUSES):
+            stopped = SafeFallbackPolicy.decide(view, status, executable=executable)
+            self.check(
+                f"safe-fallback-stops-on-{status}",
+                stopped["action_id"] is None and stopped["outcome"] == "stop" and not stopped["runtime_feedback_allowed"],
+            )
+
+        # A real Runtime defer is the only Runtime-authorized no-execution
+        # state from which this host policy may select a local action.
+        c = self.open("safe", "agent-safe", "safe-fallback", "safe-state.json")
+        defer = self.decide(c, forbidden, "all-forbidden")
+        self.check(
+            "real-runtime-all-forbidden-defers",
+            defer["action_id"] is None and defer["decision_id"] is None and defer["decision_mode"] == "defer",
+        )
+        deferred = SafeFallbackPolicy.decide(forbidden, defer["decision_mode"])
+        self.check(
+            "deferred-runtime-state-produces-no-fabricated-feedback",
+            deferred["outcome"] == "no-action" and deferred["decision_id"] is None and not deferred["runtime_feedback_allowed"],
+        )
+        before = c.inspect()
+        self.check("host-fallback-do-not-call-runtime-feedback", c.inspect() == before)
+        self.evidence["selected"] = first
+        self.evidence["alternate"] = alternate
+        self.evidence["deferred"] = deferred
+        self.evidence["note"] = "Host policy only; no real tool execution or Runtime learning feedback was performed."
+
     def run(self, cases: Iterable[str]) -> list[Dict[str, Any]]:
         results = []
         runners = {
+            "AG-SAFE": self.run_safe,
             "AG-A": self.run_a,
             "AG-B": self.run_b,
             "AG-C": self.run_c,
@@ -868,7 +977,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--handler-trust-key", action="append", default=[], metavar="ID=HEX")
     parser.add_argument("--episodes", default=_env_default("RILL_AGENT_EPISODES"), required="RILL_AGENT_EPISODES" not in os.environ, help="JSONL rows with scenario and selected-action oracle")
     parser.add_argument("--workdir", required=True, help="new private directory for state, traces, stderr and evidence")
-    parser.add_argument("--case", action="append", choices=["AG-A", "AG-B", "AG-C", "AG-D", "AG-E", "AG-F"], help="repeat; default all")
+    parser.add_argument("--case", action="append", choices=["AG-SAFE", "AG-A", "AG-B", "AG-C", "AG-D", "AG-E", "AG-F"], help="repeat; default all")
     parser.add_argument("--timeout", type=float, default=20.0)
     parser.add_argument("--ttl-ms", type=int, default=5000, help="must match configuration.json ttlMs")
     parser.add_argument("--logical-epoch-ms", type=int, default=1_800_000_000_000)
@@ -895,7 +1004,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     except FileExistsError:
         parser.error("--workdir must not already exist; use a fresh directory for reproducible cold scopes")
     rows = ScenarioSource(Path(args.episodes))
-    cases = args.case or ["AG-A", "AG-B", "AG-C", "AG-D", "AG-E", "AG-F"]
+    cases = args.case or ["AG-SAFE", "AG-A", "AG-B", "AG-C", "AG-D", "AG-E", "AG-F"]
     runner = CaseRunner(args, rows)
     results = runner.run(cases)
     report = {
