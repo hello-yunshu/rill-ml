@@ -887,6 +887,7 @@ fn scopes_are_isolated_and_cross_scope_feedback_cannot_mutate_either_partition()
 }
 
 #[test]
+#[ignore = "20,001 durable writes; run explicitly in release CI or with --ignored"]
 fn same_scope_10000_decisions_and_feedback_remain_bounded_across_midpoint_restore() {
     const TOTAL: u64 = 10_000;
     const MAX_RECORDS: usize = 512;

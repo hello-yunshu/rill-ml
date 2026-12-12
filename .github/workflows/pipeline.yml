@@ -100,6 +100,13 @@ jobs:
         run: cargo check --locked --workspace --all-targets --all-features
       - name: cargo test workspace
         run: cargo test --locked --workspace --all-targets --all-features --exclude rill-ml-python
+      - name: cargo test durable 10k ledger (release, Ubuntu)
+        if: matrix.os == 'ubuntu-latest'
+        run: >-
+          cargo test --locked --release -p rill-runtime --all-features
+          --test adaptive_ledger_contract
+          same_scope_10000_decisions_and_feedback_remain_bounded_across_midpoint_restore
+          -- --exact --ignored
       - name: cargo test docs
         run: cargo test --locked --workspace --doc --all-features --exclude rill-ml-python
 
