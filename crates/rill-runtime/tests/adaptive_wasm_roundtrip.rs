@@ -27,8 +27,9 @@ fn component() -> Vec<u8> {
     let path = std::env::var("ADAPTIVE_LEARNER_V2_WASM")
         .map(PathBuf::from)
         .unwrap_or_else(|_| {
-            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                .join("../../target/test-adaptive-learner-v2.wasm")
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(
+                "../../handlers/test-adaptive-learner-v2/fixtures/test-adaptive-learner-v2.wasm",
+            )
         });
     let bytes = std::fs::read(&path).unwrap_or_else(|error| {
         panic!("read {}: {error}; build the real component", path.display())

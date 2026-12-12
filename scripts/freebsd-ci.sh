@@ -66,6 +66,9 @@ else
 fi
 
 # ── 3. Full workspace tests ─────────────────────────────────────────────────
+# Real adaptive/stateful WASM fixtures are committed and SHA-pinned; missing
+# fixture files must fail rather than silently skip.
+export RILL_RUN_WASM_FIXTURE_TESTS=1
 echo "==> cargo test (all targets / all features)"
 cargo test --locked --workspace --all-targets --all-features --exclude rill-ml-python
 
