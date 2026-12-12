@@ -98,14 +98,18 @@ jobs:
       - uses: Swatinem/rust-cache@v2 # v2
       - name: cargo check workspace
         run: cargo check --locked --workspace --all-targets --all-features
-      - name: cargo test workspace
-        # Adaptive real-component tests run in the dedicated Ubuntu WASM job
-        # below, which builds and hashes the exact fixture. Skip only those
-        # seven test names here; do not skip the whole test target or any
-        # native adaptive tests.
+      - name: cargo test workspace (except rill-runtime)
+        # Do not pass libtest --skip flags to Criterion benches in rill-ml.
         run: >-
           cargo test --locked --workspace --all-targets --all-features
-          --exclude rill-ml-python --
+          --exclude rill-ml-python --exclude rill-runtime
+      - name: cargo test rill-runtime native/unit targets
+        # The seven real-component WASM tests run in the dedicated Ubuntu WASM
+        # job below, which builds and hashes the exact fixture. Skip only those
+        # names here; all native adaptive tests and the explicit 10k release
+        # test remain covered.
+        run: >-
+          cargo test --locked -p rill-runtime --all-targets --all-features --
           --skip executor_enforces_native_sequence_counts_configuration_and_zero_weight
           --skip interleaved_scope_payloads_cannot_leak_hidden_guest_state
           --skip malicious_learn_results_fail_closed_and_instance_recovers
