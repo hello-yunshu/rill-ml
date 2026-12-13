@@ -414,6 +414,12 @@ fn run(cli: Cli) -> Result<(), String> {
                 None,
             )?;
             if let Some(active_model) = active_model {
+                if !state.exists() {
+                    return Err(
+                        "--active-model requires an existing promoted state; refusing to initialize A as active B"
+                            .into(),
+                    );
+                }
                 let active = load_candidate_learner(&active_model, &model_trust_keys)?;
                 validate_candidate_manifest(
                     &active.1,
@@ -444,7 +450,7 @@ fn run(cli: Cli) -> Result<(), String> {
                     .map_err(|e| format!("invalid state JSON: {e}"))?;
                 if migrate_candidate_asset
                     && (parsed.asset_identity.is_none()
-                        || parsed.asset_identity != engine.config().asset_identity)
+                        || parsed.asset_identity == engine.config().legacy_asset_identity)
                 {
                     let backup = migration_backup_path(&state)?;
                     let mut options = OpenOptions::new();

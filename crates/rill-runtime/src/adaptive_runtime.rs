@@ -524,7 +524,10 @@ struct GoodCheckpointV1 {
     model_state_sha256: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     source_asset_identity: Option<String>,
-    #[serde(default = "legacy_provenance_status")]
+    #[serde(
+        default = "legacy_provenance_status",
+        skip_serializing_if = "is_legacy_status"
+    )]
     source_provenance_status: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     source_distribution_sha256: Option<String>,
@@ -534,7 +537,7 @@ struct GoodCheckpointV1 {
     source_model_state_sha256: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     source_handler_module_sha256: Option<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     policy_restored: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     policy: Option<PolicyCheckpointV1>,
@@ -1046,13 +1049,13 @@ impl AdaptiveRuntimeEngineV1 {
         if migrating && legacy_v1_match {
             // Verify the complete old state against its exact v1 identity
             // before rebinding the top-level initial asset to semantic v2.
-            self.validate_snapshot_with_asset(
+            self.validate_snapshot_for_migration(
                 &snapshot,
                 self.config.legacy_asset_identity.as_ref(),
             )?;
         } else if migrating {
             // Validate the exact pre-asset bytes before changing any identity.
-            self.validate_snapshot_with_asset(&snapshot, None)?;
+            self.validate_snapshot_for_migration(&snapshot, None)?;
         } else {
             self.validate_snapshot(&snapshot)?;
         }
@@ -1083,6 +1086,27 @@ impl AdaptiveRuntimeEngineV1 {
             for record in &p.admin_records {
                 if record.kind == "rollback" && record.policy_restored == Some(false) {
                     p.last_rollback_policy_restored = Some(false);
+                }
+            }
+            if migrating {
+                if let Some(good) = &mut p.previous_good {
+                    if good.source_provenance_status == "legacyUnverified"
+                        && (good.source_asset_identity.is_some()
+                            || good.source_distribution_sha256.is_some()
+                            || good.source_manifest_sha256.is_some()
+                            || good.source_model_state_sha256.is_some()
+                            || good.source_handler_module_sha256.is_some())
+                    {
+                        // Old mark-good could contain the initial A even after
+                        // B was active. Preserve only "unknown", not a false
+                        // verified provenance claim.
+                        good.source_asset_identity = None;
+                        good.source_distribution_sha256 = None;
+                        good.source_manifest_sha256 = None;
+                        good.source_model_state_sha256 = None;
+                        good.source_handler_module_sha256 = None;
+                        normalized = true;
+                    }
                 }
             }
             if normalized {
@@ -2318,13 +2342,22 @@ impl AdaptiveRuntimeEngineV1 {
     }
 
     fn validate_snapshot(&self, snapshot: &AdaptiveRuntimeSnapshotV1) -> Result<(), AdaptiveError> {
-        self.validate_snapshot_with_asset(snapshot, self.config.asset_identity.as_ref())
+        self.validate_snapshot_with_asset(snapshot, self.config.asset_identity.as_ref(), false)
+    }
+
+    fn validate_snapshot_for_migration(
+        &self,
+        snapshot: &AdaptiveRuntimeSnapshotV1,
+        expected_asset: Option<&String>,
+    ) -> Result<(), AdaptiveError> {
+        self.validate_snapshot_with_asset(snapshot, expected_asset, true)
     }
 
     fn validate_snapshot_with_asset(
         &self,
         snapshot: &AdaptiveRuntimeSnapshotV1,
         expected_asset: Option<&String>,
+        migration_precheck: bool,
     ) -> Result<(), AdaptiveError> {
         if snapshot.format_version != ADAPTIVE_STATE_FORMAT_V1
             || snapshot.model_identity != self.config.model_identity
@@ -2519,6 +2552,16 @@ impl AdaptiveRuntimeEngineV1 {
                     return Err(AdaptiveError::new(
                         "invalid_previous_good",
                         "previous-good update count mismatch",
+                        false,
+                    ));
+                }
+                if !migration_precheck
+                    && good.source_asset_identity.is_some()
+                    && good.source_provenance_status == "legacyUnverified"
+                {
+                    return Err(AdaptiveError::new(
+                        "invalid_previous_good",
+                        "legacy-unverified previous-good must not claim a verified asset identity",
                         false,
                     ));
                 }
@@ -4118,6 +4161,10 @@ fn legacy_execution_mode() -> String {
 
 fn legacy_provenance_status() -> String {
     "legacyUnverified".into()
+}
+
+fn is_legacy_status(value: &str) -> bool {
+    value == "legacyUnverified"
 }
 
 fn p_active_identity(p: &PartitionStateV1) -> Option<&String> {
