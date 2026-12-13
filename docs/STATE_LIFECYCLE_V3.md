@@ -42,3 +42,51 @@ Every v3 request carries `partitionKey`. The namespace is exactly
 metadata and never selects a second learner state. Resource limits include
 `maxPartitions`, `maxTotalStateBytes`, per-partition state bytes, and
 per-partition pending/completed decision capacities.
+
+## Adaptive feedback ordering and rollback facts
+
+Preview adaptive local values and risk statistics persist the decision
+`(epoch, sequence)` that last updated them. A later-arriving older decision is
+still retained as its own committed observation and may train the long-term
+shared learner, but it does not overwrite newer local reward/risk estimates or
+advance drift/recovery ordering. Zero ordering fields in older snapshots are a
+legacy representation; the next committed observation supplies the real epoch
+and sequence. Epoch fencing invalidates old execution identities, while the
+combination of epoch and sequence prevents restored pre-rollback knowledge
+from rejecting the first legitimate feedback of the new epoch.
+
+`probe_window`, `probes_in_window`, `decisions_seen` and request replay
+boundaries are external execution/authorization facts. They are not restored
+from a previous-good policy checkpoint. Promotion, rollback and restart cannot
+refund an already consumed probe or reuse a retired execution identity. Model
+weights, optimizer state, learned policy values and recovery heuristics are the
+rollbackable policy knowledge; actual observations and request history remain
+subject to the ledger's bounded retention rules.
+
+## Adaptive temporal profiles
+
+The signed configuration selects one temporal profile:
+
+| Profile | Risk half-life | Stale threshold | Late/recovery shared-learner boost | Qualification |
+|---|---:|---:|---:|---|
+| `evaluationV6` (default) | 1,600 ms | 1,600 ms | 1.5 | Frozen synthetic evaluation behavior. |
+| `agentToolCallsV1` | 60,000 ms | 300,000 ms | 1.0 | Hypothesis for ordinary agent tool calls; pending real consumer data. |
+| `longRunningTasksV1` | 900,000 ms | 3,600,000 ms | 1.0 | Hypothesis for minute-scale tasks; pending real consumer data. |
+| `customV1` | Required `riskHalfLifeMs` | Required `staleAfterMs` | Required `lateFeedbackBoost` | Explicit bounded configuration; no preset override mixing. |
+
+The allowed ranges are 1–86,400,000 ms for risk half-life, 1–604,800,000 ms
+for stale threshold, and 0.0–2.0 inclusive for the learning boost. These are
+caller-clocked event-time scales, not wall-clock background jobs. They do not
+change episode time, rewards, host permissions, the 16-probe/256-step cap or
+any acceptance threshold. Preset names and their three numeric values are
+validated together; programmatic callers cannot keep a preset name while
+silently overriding one number. `evaluationV6` preserves the original numeric
+behavior. The public `delayed` event-time diagnostic found identical outcomes
+for boosts 1.5 and 1.0 over five seeds, so it supplies no evidence for retaining
+1.5 as a real-agent default; the two real-agent presets use 1.0 pending data.
+Real-agent presets are starting configuration values, not proven optima.
+`valueMode` remains `shared`, `actionEwma`, `contextEwma` or the experimental
+`blendedEwma`; `recoveryOpportunisticProbe` is also an experiment flag and must
+not be treated as validated default behavior. `actionEwma`/`contextEwma` and the
+fast positive-recovery alpha path are likewise explicit options, not a new
+proven global default.

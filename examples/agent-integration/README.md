@@ -417,32 +417,61 @@ and is not rotated by this setting.
 
 The host owns task context, candidate IDs, feature normalization, permissions,
 budgets, execution and fallback. `SafeFallbackPolicy` is an **explicit host-side
-policy**, not the Runtime default and not a model/learner change. When Runtime
-was not called or is unavailable (`not_requested`/`unavailable`), it may
-deterministically select the allowed/executable candidate minimizing advertised
-cost plus latency, or return no action. A real Runtime defer is classified from
-`policy.deferReason` and score/block evidence:
+policy**, not the Runtime default and not a model/learner change. Request state
+is part of the safety decision:
+
+- `not_requested` / `not_sent`: no request crossed the wire; host fallback may
+  be considered after current permission/budget checks;
+- `transport_unavailable`: the process/Runtime was explicitly unavailable
+  before a send attempt; this is not an unknown commit;
+- `sent_unknown`: a write was attempted but timeout/EOF/framing made the result
+  ambiguous; reconcile first and **stop**, never automatic host replacement;
+- `unknown_commit`, `commit_failure_unknown`, `history_unavailable`,
+  `decision_not_redeemable`: **stop** and follow reconciliation/incident flow.
+
+A definite Runtime defer is classified from `policy.deferReason` and per-action
+score/block evidence:
 
 - hard constraint, host admission/budget/permission denial: **stop**;
 - SLA/risk block or other risk rejection: **stop**;
 - unknown commit, pruned history or non-redeemable decision: **stop**;
 - non-positive/advisory score rejection: **stop by default**.
 
+Candidate-level blocks are retained separately in `blocked_candidates`.
 A host may override only the last, advisory category by passing
 `advisory_override=True` plus a separate `host-advisory-risk-override`
 authorization (`policy_id`, `approved_by`, `approved=True`) and evidence with a
-nonempty `reason`. The returned host record retains that authorization/evidence.
-The override never applies to risk, hard constraints, unknown commits or
-historical decisions. Unclassified defers fail closed. `AG-SAFE` exercises
-these rules and the real all-forbidden defer path; it does not execute a real
-tool or produce Runtime learning feedback.
+nonempty `reason`. The returned host record retains that authorization/evidence
+and the reason. **The override applies only to the advisory rejection itself**:
+blocked candidates stay excluded, even if they are the cheapest or if other
+candidates merely had non-positive scores. Risk, SLA, hard constraints, unknown
+commits and historical decisions can never be overridden. Unclassified defers
+fail closed.
+
+Before the actual tool side effect, call `recheck_execution()` with the current
+view and **current** `executable`, `budget`, `execution_authorized` and
+`runtime_receipt`/`blocked_actions`; for an advisory override also pass the
+current `override_authorization` and `override_evidence`. Missing current
+evidence, withdrawal of authorization, loss of `allowed`/executable status,
+insufficient budget, or a changed risk/hard-constraint block set returns `stop`.
+The check is intentionally separate from fallback selection; omitting current
+inputs or passing planning-time values again is not a current revalidation.
+`AG-SAFE` and offline unit tests exercise these rules and the real all-forbidden
+defer path; no real tool is executed.
+
+The request journal records `send_state`. New mutations are pinned before the
+first write; a crash after the `sending` transition is treated as ambiguous.
+Legacy pending records without `send_state` also fail closed as possibly sent.
+Only a durable `pending + not_sent` record may be recovered as definitely
+unsent. This local journal state does not replace Runtime reconciliation.
 
 A fallback action that was not returned by `decide` has **no runtime decision
-ID** and must not be sent as if it were a Runtime-selected action. Record it as
-host fallback and either supply no Runtime feedback or use a separately
-versioned host policy/accounting path. Do not call `predict` to obtain an
-exploration permit; `probe_allowed` is required for decide exploration and the
-Runtime applies its own probe schedule and limits.
+ID/request ID** and must not be sent as if it were a Runtime-selected action.
+The host result explicitly sets `runtime_feedback_allowed=False`; do not fabricate
+feedback, learning updates, `decision_id`, `request_id` or `feedback` receipts.
+Use a separately versioned host execution/accounting record instead. Do not
+call `predict` to obtain an exploration permit; `probe_allowed` is required for
+decide exploration and the Runtime applies its own probe schedule and limits.
 
 ## Run AG-A–F
 

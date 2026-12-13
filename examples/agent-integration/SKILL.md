@@ -62,11 +62,17 @@ export RILL_AGENT_EPISODES=/absolute/path/to/development-episodes.jsonl
 
 3. Filter candidates using host permissions **before** decide. Include only
    opaque action IDs and bounded features. Revalidate the returned action
-   before executing it. If Runtime was unavailable, the host may use its
-   deterministic allowed-action fallback. A real defer/error fails closed for
-   hard constraints, risk and unknown commits; only a classified advisory
-   non-positive rejection may be overridden with explicit host authorization
-   and recorded evidence. Never invent a decision ID.
+   before executing it. `not_requested`/`not_sent` and explicit pre-send
+   `transport_unavailable` may use deterministic host fallback; `sent_unknown`,
+   unknown commit, unavailable history and non-redeemable decisions require
+   reconciliation/stop, never automatic replacement. A real defer/error fails
+   closed for hard constraints, risk and unknown commits. Only a classified
+   advisory non-positive rejection may be overridden with explicit host
+   authorization and a recorded reason; the override never re-enables a
+   risk/SLA/hard-constraint-blocked candidate. Immediately before execution,
+   call `recheck_execution()` with current executable set, budget, execution
+   authorization and block diagnostics; missing/changed evidence or insufficient
+   budget means stop. Never invent a decision/request ID or Runtime feedback.
 
 4. Execute only the selected action. Record actual quality/cost/latency/SLA
    observations. Missing observation means no feedback; do not send zeroes.

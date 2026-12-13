@@ -230,6 +230,16 @@ struct FileConfig {
     value_mode: String,
     #[serde(default)]
     recovery_exploit_first: bool,
+    #[serde(default)]
+    recovery_opportunistic_probe: bool,
+    #[serde(default)]
+    temporal_profile: Option<String>,
+    #[serde(default)]
+    risk_half_life_ms: Option<u64>,
+    #[serde(default)]
+    stale_after_ms: Option<u64>,
+    #[serde(default)]
+    late_feedback_boost: Option<f64>,
     ttl_ms: u64,
     max_pending: usize,
     max_records: usize,
@@ -941,9 +951,9 @@ fn load_asset_config(
     // legacy field remains required only when learningMode is absent.
     if !matches!(
         file.value_mode.as_str(),
-        "shared" | "actionEwma" | "contextEwma"
+        "shared" | "actionEwma" | "contextEwma" | "blendedEwma"
     ) {
-        return Err("valueMode must be shared, actionEwma or contextEwma".into());
+        return Err("valueMode must be shared, actionEwma, contextEwma or blendedEwma".into());
     }
     let (learning_enabled, frozen_policy) = match file.learning_mode.as_deref() {
         None | Some("") => (
@@ -962,6 +972,40 @@ fn load_asset_config(
     if frozen_policy && file.value_mode != "shared" {
         return Err("frozen policy cannot be combined with local action-value adaptation".into());
     }
+    let temporal_profile = file
+        .temporal_profile
+        .unwrap_or_else(|| "evaluationV6".to_owned());
+    let temporal_defaults = match temporal_profile.as_str() {
+        "evaluationV6" => (1_600, 1_600, 1.5),
+        "agentToolCallsV1" => (60_000, 300_000, 1.0),
+        "longRunningTasksV1" => (900_000, 3_600_000, 1.0),
+        "customV1" => (0, 0, 0.0),
+        _ => {
+            return Err(
+                "temporalProfile must be evaluationV6|agentToolCallsV1|longRunningTasksV1|customV1"
+                    .into(),
+            );
+        }
+    };
+    let has_temporal_override = file.risk_half_life_ms.is_some()
+        || file.stale_after_ms.is_some()
+        || file.late_feedback_boost.is_some();
+    let (risk_half_life_ms, stale_after_ms, late_feedback_boost) = if temporal_profile == "customV1"
+    {
+        (
+            file.risk_half_life_ms
+                .ok_or("customV1 requires riskHalfLifeMs")?,
+            file.stale_after_ms
+                .ok_or("customV1 requires staleAfterMs")?,
+            file.late_feedback_boost
+                .ok_or("customV1 requires lateFeedbackBoost")?,
+        )
+    } else {
+        if has_temporal_override {
+            return Err("temporal preset does not accept individual overrides; use customV1 with all three fields".into());
+        }
+        temporal_defaults
+    };
     let asset_identity = Some(semantic_asset_identity(
         &pack.manifest,
         &configuration_bytes,
@@ -1000,6 +1044,11 @@ fn load_asset_config(
         frozen_policy,
         value_mode: file.value_mode,
         recovery_exploit_first: file.recovery_exploit_first,
+        recovery_opportunistic_probe: file.recovery_opportunistic_probe,
+        temporal_profile,
+        risk_half_life_ms,
+        stale_after_ms,
+        late_feedback_boost,
         ttl_ms: file.ttl_ms,
         max_pending: file.max_pending,
         max_records: file.max_records,

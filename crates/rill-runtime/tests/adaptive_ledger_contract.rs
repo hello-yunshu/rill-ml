@@ -115,6 +115,15 @@ fn one_action(id: &str) -> AdaptiveViewV1 {
     view("scenario", vec![candidate(id, 0, true)])
 }
 
+fn poor_one_action(id: &str) -> AdaptiveViewV1 {
+    let mut action = candidate(id, 0, true);
+    action.features[7] = 0.0;
+    action.features[11] = 0.0;
+    refresh_interactions(&mut action.features);
+    validate_v4_features(&action.features).expect("valid poor action");
+    view("scenario", vec![action])
+}
+
 fn outcome() -> AdaptiveOutcomeV1 {
     AdaptiveOutcomeV1 {
         quality: 0.9,
@@ -1258,7 +1267,8 @@ fn commit_one_feedback(
 
 #[test]
 fn rollback_requires_explicit_good_and_preserves_it_during_learning() {
-    let config = config();
+    let mut config = config();
+    config.value_mode = "actionEwma".into();
     let (engine, scope, writes) = setup(config.clone());
     let before = snapshot_value(&engine);
     let error = engine
@@ -1351,6 +1361,25 @@ fn rollback_requires_explicit_good_and_preserves_it_during_learning() {
     );
     let new_did = decision_id(&new_decision);
     assert!(new_did.starts_with("d-2-1-"));
+    let before_new_feedback = snapshot_value(&restored);
+    let before_values = &before_new_feedback["partitions"][0][1]["actionValues"];
+    let before_stat = before_values
+        .as_object()
+        .expect("action values serialized as a keyed map")
+        .values()
+        .next()
+        .expect("restored local value");
+    assert_eq!(before_stat["lastDecisionEpoch"], 1);
+    let before_risk = before_new_feedback["partitions"][0][1]["riskStats"]
+        .as_object()
+        .expect("risk stats map")
+        .values()
+        .next()
+        .expect("restored risk stat")
+        .clone();
+    assert_eq!(before_risk["lastDecisionEpoch"], 1);
+    let before_observations = before_stat["observations"].as_u64().unwrap();
+    let before_mean = before_stat["meanReward"].as_f64().unwrap();
     let new_feedback = try_feedback(
         &restored,
         &scope,
@@ -1361,6 +1390,44 @@ fn rollback_requires_explicit_good_and_preserves_it_during_learning() {
     )
     .expect("new epoch feedback");
     assert_eq!(new_feedback.state.learning_updates, 2);
+    let after_new_feedback = snapshot_value(&restored);
+    let after_stat = after_new_feedback["partitions"][0][1]["actionValues"]
+        .as_object()
+        .expect("action value map")
+        .values()
+        .next()
+        .expect("updated local value");
+    assert_eq!(after_stat["lastDecisionEpoch"], 2);
+    assert_eq!(after_stat["lastDecisionSequence"], 1);
+    assert_eq!(
+        after_stat["observations"].as_u64().unwrap(),
+        before_observations + 1
+    );
+    assert_ne!(after_stat["meanReward"].as_f64().unwrap(), before_mean);
+    let after_risk = after_new_feedback["partitions"][0][1]["riskStats"]
+        .as_object()
+        .expect("risk stats map")
+        .values()
+        .next()
+        .expect("updated risk stat");
+    assert_eq!(after_risk["lastDecisionEpoch"], 2);
+    assert_eq!(after_risk["lastDecisionSequence"], 1);
+    assert_eq!(
+        after_risk["observations"].as_u64().unwrap(),
+        before_risk["observations"].as_u64().unwrap() + 1
+    );
+    assert_eq!(
+        after_risk["lastObservedAtMs"].as_u64().unwrap(),
+        before_risk["lastObservedAtMs"].as_u64().unwrap().max(650)
+    );
+    assert!(after_risk["effectiveObservations"].as_f64().unwrap() >= 1.0);
+    assert_eq!(
+        after_new_feedback["partitions"][0][1]["riskObservationUpdates"],
+        before_new_feedback["partitions"][0][1]["riskObservationUpdates"]
+            .as_u64()
+            .unwrap()
+            + 1
+    );
 }
 
 #[test]
@@ -1557,20 +1624,49 @@ fn rollback_restores_recovery_probe_and_drift_policy_without_decisions_clock() {
     let drift = marked_p["drift"].clone();
     let decisions_seen = marked_p["decisionsSeen"].as_u64().unwrap();
     let probe_window = marked_p["probeWindow"].as_u64().unwrap();
+    assert_eq!(marked_p["probesInWindow"], 0);
     engine
         .mark_previous_good(&scope, 100, persist_ok(&writes))
         .unwrap();
 
     // Advance the monotonic decision clock and clear/replace policy state.
-    for i in 6..10u64 {
-        let decision = decide(
-            &engine,
-            &scope,
-            &writes,
-            &decide_rid(&scope, 1, i + 1),
-            i * 30,
-            one_action("a"),
-        );
+    // Decision 17 has non-positive scores and consumes an authorized probe;
+    // that budget survives rollback as an external execution fact.
+    for i in 6..17u64 {
+        let decision = if i == 16 {
+            let reply = engine
+                .handle(
+                    &scope,
+                    &decide_rid(&scope, 1, i + 1),
+                    AdaptiveMethodV1::Decide {
+                        view: poor_one_action("a"),
+                        probe_allowed: true,
+                    },
+                    i * 30,
+                    persist_ok(&writes),
+                )
+                .unwrap();
+            let AdaptiveReplyV1::Decision(decision) = reply else {
+                panic!("decision")
+            };
+            assert_eq!(
+                decision.decision_mode,
+                "probe",
+                "decision: {}",
+                serde_json::to_string(&decision).unwrap()
+            );
+            assert_eq!(decision.policy.as_ref().unwrap().probes_in_window, 1);
+            decision
+        } else {
+            decide(
+                &engine,
+                &scope,
+                &writes,
+                &decide_rid(&scope, 1, i + 1),
+                i * 30,
+                one_action("a"),
+            )
+        };
         let did = decision_id(&decision);
         try_feedback(
             &engine,
@@ -1590,7 +1686,12 @@ fn rollback_restores_recovery_probe_and_drift_policy_without_decisions_clock() {
     assert_eq!(p["recoveryUntilDecision"], recovery);
     assert_eq!(p["drift"], drift);
     assert_eq!(p["probeWindow"], probe_window);
-    assert_eq!(p["decisionsSeen"], decisions_seen + 4);
+    assert_eq!(
+        p["probesInWindow"].as_u64().unwrap(),
+        1,
+        "rollback must not refund a probe consumed after the checkpoint"
+    );
+    assert_eq!(p["decisionsSeen"], decisions_seen + 11);
     assert_eq!(p["records"], json!({}));
     assert_eq!(p["requests"], json!({}));
     assert_eq!(p["lastRollbackPolicyRestored"], true);

@@ -14,13 +14,13 @@ from __future__ import annotations
 import argparse
 import copy
 import json
+import math
 import os
 from pathlib import Path
 import subprocess
 import sys
 import time
 import traceback
-import uuid
 from typing import Any, Dict, Iterable, Mapping, Optional, Sequence
 
 from rillml_client import (
@@ -34,6 +34,9 @@ from rillml_client import (
     state_file_sha256,
     wire_view,
 )
+
+
+_UNSET = object()
 
 
 class Clock:
@@ -122,17 +125,22 @@ class SafeFallbackPolicy:
     """Host-only fallback with fail-closed Runtime rejection semantics.
 
     No Runtime decision ID, feedback or learning record is fabricated for a
-    host-selected action. ``not_requested``/unavailable is the ordinary local
-    fallback case. A real Runtime defer is fail-closed by default: overriding
-    an advisory non-positive-score rejection requires separate, explicit host
-    authorization and evidence. Risk, hard constraints and unknown commits
-    can never be overridden by this policy.
+    host-selected action. ``not_requested``/``not_sent``/explicit transport
+    unavailable are the ordinary local fallback cases. A sent request with an
+    unknown result, an unknown commit and unavailable history are not transport
+    outages and never permit automatic host replacement.
+
+    Risk/SLA/hard-constraint blocks are retained per candidate. An advisory
+    override can permit only the non-positive rejection itself; it can never
+    make a blocked candidate eligible. Execution must be rechecked against the
+    current allowlist, executable set, block snapshot and budget.
     """
 
     STOP_STATUSES = {
         "unknown", "expired", "cancelled", "pruned", "rejected", "error",
         "unknown_commit", "decision_not_redeemable", "history_unavailable",
         "risk_rejected", "sla_risk_rejected", "hard_constraint_rejected",
+        "sent_unknown", "request_sent", "response_unknown",
     }
     ADVISORY_DEFERRAL_REASONS = {
         "non_positive_risk_adjusted_score",
@@ -143,19 +151,212 @@ class SafeFallbackPolicy:
         "all_candidates_risk_blocked",
         "risk_block",
         "sla_risk",
+        "sla_risk_rejected",
         "risk_rejected",
+        "risk_blocked",
     }
     HARD_CONSTRAINT_REASONS = {
         "no_allowed_action",
         "admission_violation",
+        "decision_scope_mismatch",
+        "decision_mismatch",
         "hard_constraint",
         "budget_exceeded",
         "permission_denied",
     }
     UNKNOWN_STATUSES = {
-        "unknown", "unknown_commit", "decision_not_redeemable",
-        "history_unavailable", "pruned",
+        "unknown", "unknown_commit", "durable_commit_failed",
+        "decision_not_redeemable", "history_unavailable", "pruned",
+        "sent_unknown", "request_sent", "sending", "sent", "response_unknown",
     }
+    UNAVAILABLE_STATUSES = {
+        "not_requested", "not_sent", "request_not_sent",
+        "unavailable", "transport_unavailable",
+    }
+    REQUEST_STATES = {
+        "not_requested", "not_sent", "transport_unavailable", "sent_unknown",
+        "unknown", "unknown_commit", "commit_failure_unknown",
+        "history_unavailable", "decision_not_redeemable", "remote_rejected",
+    }
+
+    @staticmethod
+    def _mapping(value: Any, name: str) -> Dict[str, Any]:
+        if value is None:
+            return {}
+        if isinstance(value, RillError):
+            return value.as_dict()
+        if not isinstance(value, Mapping):
+            raise LocalValidationError(f"{name} must be an object")
+        return dict(value)
+
+    @classmethod
+    def _request_state(
+        cls,
+        status: str,
+        receipt: Mapping[str, Any],
+        failure: Mapping[str, Any],
+        explicit: Optional[str],
+    ) -> str:
+        value = str(
+            explicit
+            or receipt.get("request_state")
+            or failure.get("request_state")
+            or status
+        )
+        aliases = {
+            "request_not_sent": "not_sent",
+            "transport_error": "transport_unavailable",
+            "unavailable": "transport_unavailable",
+            "request_sent": "sent_unknown",
+            "sending": "sent_unknown",
+            "sent": "sent_unknown",
+            "response_unknown": "sent_unknown",
+            "durable_commit_failed": "commit_failure_unknown",
+            "pruned": "history_unavailable",
+            # These are definite protocol responses, not transport states.
+            "defer": "remote_rejected",
+            "deferred": "remote_rejected",
+            "advisory_rejected": "remote_rejected",
+            "non_positive_rejected": "remote_rejected",
+            "risk_rejected": "remote_rejected",
+            "sla_risk_rejected": "remote_rejected",
+            "hard_constraint_rejected": "remote_rejected",
+            "rejected": "remote_rejected",
+            "expired": "remote_rejected",
+            "cancelled": "remote_rejected",
+            "error": "remote_rejected",
+        }
+        value = aliases.get(value, value)
+        if value not in cls.REQUEST_STATES:
+            # An unrecognized state must not be downgraded to unavailable.
+            return "unknown"
+        if status == "unknown_commit" or failure.get("code") == "unknown_commit":
+            return "unknown_commit"
+        if status in {"history_unavailable", "pruned"}:
+            return "history_unavailable"
+        if status == "decision_not_redeemable":
+            return "decision_not_redeemable"
+        if status == "sent_unknown":
+            return "sent_unknown"
+        code = str(failure.get("code") or "")
+        if code == "durable_commit_failed":
+            return "commit_failure_unknown"
+        if (
+            failure.get("unknown") is True
+            or failure.get("type") == "RequestUnknown"
+            or receipt.get("unknown") is True
+        ):
+            # A vague unavailable label must never erase positive evidence
+            # that the request may have crossed the wire.
+            return "sent_unknown"
+        return value
+
+    @staticmethod
+    def _block_kind(reason: str, *, allowed: Optional[bool], blocked: Any) -> Optional[str]:
+        text = reason.lower()
+        if allowed is False or any(token in text for token in (
+            "hard_constraint", "admission_violation", "budget_exceeded",
+            "permission_denied", "no_allowed_action",
+        )):
+            return "hard_constraint"
+        if (
+            blocked is True
+            or "risk_block" in text
+            or "risk_rejected" in text
+            or "risk_blocked" in text
+            or "sla_risk" in text
+            or text == "sla_risk"
+        ):
+            return "sla_risk" if "sla" in text else "risk"
+        return None
+
+    @classmethod
+    def candidate_blocks(
+        cls,
+        runtime_receipt: Optional[Mapping[str, Any]] = None,
+        blocked_actions: Any = None,
+    ) -> Dict[str, str]:
+        """Return immutable-id -> non-overridable block category/reason.
+
+        Runtime ``policy.scores[].blocked`` and ``reason`` are supported, as
+        are host-provided candidate diagnostics. Explicit ``blocked_actions``
+        may be an ID set/list or an ``{action_id: reason}`` mapping.
+        """
+        receipt = cls._mapping(runtime_receipt, "runtime_receipt")
+        blocks: Dict[str, str] = {}
+
+        def add(action_id: Any, kind: str) -> None:
+            if not isinstance(action_id, str) or not action_id:
+                raise LocalValidationError("blocked candidate needs a nonempty action_id")
+            previous = blocks.get(action_id)
+            # Hard constraints win if conflicting diagnostic sources differ.
+            blocks[action_id] = (
+                "hard_constraint" if previous == "hard_constraint" else kind
+            ) if previous else kind
+
+        raw_explicit = blocked_actions
+        if raw_explicit is not None:
+            if isinstance(raw_explicit, Mapping):
+                items = raw_explicit.items()
+            elif isinstance(raw_explicit, (set, frozenset, list, tuple)):
+                items = ((action_id, "explicit_host_block") for action_id in raw_explicit)
+            else:
+                raise LocalValidationError("blocked_actions must be a set/list or mapping")
+            for action_id, reason in items:
+                reason_text = str(reason or "explicit_host_block")
+                kind = cls._block_kind(reason_text, allowed=None, blocked=None) or reason_text
+                add(action_id, kind)
+
+        policy = receipt.get("policy") or {}
+        if not isinstance(policy, Mapping):
+            raise LocalValidationError("runtime policy diagnostics must be an object")
+        candidates = receipt.get("candidates", [])
+        if not isinstance(candidates, list):
+            raise LocalValidationError("runtime candidates diagnostics must be a list")
+        scores = policy.get("scores", receipt.get("scores", []))
+        if not isinstance(scores, list):
+            raise LocalValidationError("runtime policy scores must be a list")
+
+        for candidate in candidates:
+            if not isinstance(candidate, Mapping):
+                raise LocalValidationError("runtime candidate diagnostic must be an object")
+            action_id = candidate.get("action_id", candidate.get("actionId", candidate.get("id")))
+            reasons = candidate.get("blocked_reasons", candidate.get("blockReasons", []))
+            if isinstance(reasons, str):
+                reasons = [reasons]
+            if not isinstance(reasons, (list, tuple)):
+                raise LocalValidationError("candidate blocked_reasons must be a list/string")
+            reason = str(
+                candidate.get("block_reason", candidate.get("blockReason", ""))
+                or " ".join(str(item) for item in reasons)
+            )
+            flags = {
+                candidate.get("risk_blocked") is True,
+                candidate.get("sla_risk_blocked") is True,
+                candidate.get("hard_constraint") is True,
+            }
+            if any(flags) or candidate.get("allowed") is False or reason:
+                kind = cls._block_kind(
+                    reason, allowed=candidate.get("allowed"), blocked=candidate.get("blocked"),
+                )
+                if candidate.get("hard_constraint") is True:
+                    kind = "hard_constraint"
+                elif candidate.get("sla_risk_blocked") is True:
+                    kind = "sla_risk"
+                elif candidate.get("risk_blocked") is True:
+                    kind = "risk"
+                if kind is not None:
+                    add(action_id, kind)
+
+        for score in scores:
+            if not isinstance(score, Mapping):
+                raise LocalValidationError("runtime policy score must be an object")
+            action_id = score.get("action_id", score.get("actionId"))
+            reason = str(score.get("reason") or score.get("block_reason") or "")
+            kind = cls._block_kind(reason, allowed=None, blocked=score.get("blocked"))
+            if kind is not None:
+                add(action_id, kind)
+        return dict(sorted(blocks.items()))
 
     @classmethod
     def classify(
@@ -163,22 +364,28 @@ class SafeFallbackPolicy:
         runtime_status: str,
         runtime_receipt: Optional[Mapping[str, Any]] = None,
         error: Optional[Mapping[str, Any]] = None,
+        *,
+        request_state: Optional[str] = None,
     ) -> str:
-        """Return unavailable/advisory/non_positive/risk/hard/unknown/stop."""
+        """Return unavailable/non_positive/risk/hard/unknown/stop categories."""
         status = str(runtime_status or "error")
-        if status in {"not_requested", "unavailable", "transport_unavailable"}:
-            return "unavailable"
-        if status in cls.UNKNOWN_STATUSES:
+        receipt = cls._mapping(runtime_receipt, "runtime_receipt")
+        failure = cls._mapping(error, "error")
+        state = cls._request_state(status, receipt, failure, request_state)
+
+        if state in {
+            "sent_unknown", "unknown", "unknown_commit", "commit_failure_unknown",
+            "history_unavailable", "decision_not_redeemable",
+        } or status in cls.UNKNOWN_STATUSES:
             return "unknown"
-        if status in {"expired", "cancelled", "rejected", "error"}:
-            return "stop"
-        if status in {"risk_rejected", "sla_risk_rejected", "non_positive_rejected"}:
-            return "risk" if status != "non_positive_rejected" else "non_positive"
-        if status == "hard_constraint_rejected":
-            return "hard_constraint"
-        receipt = runtime_receipt or {}
-        failure = error or {}
         code = str(failure.get("code") or "")
+        if code in cls.HARD_CONSTRAINT_REASONS or code in {
+            "admission_violation", "decision_scope_mismatch", "decision_mismatch",
+        }:
+            return "hard_constraint"
+        if code in {"risk_blocked", "sla_risk_rejected", "risk_rejected"}:
+            return "risk"
+
         policy = receipt.get("policy", {})
         reason = str(
             receipt.get("defer_reason")
@@ -188,30 +395,161 @@ class SafeFallbackPolicy:
             or failure.get("reason")
             or code
         )
-        if code in {"unknown_commit", "decision_not_redeemable", "stale_epoch_or_sequence"}:
-            return "unknown" if code == "unknown_commit" else "stop"
-        if code in {"admission_violation", "decision_scope_mismatch", "decision_mismatch"}:
+        receipt_candidates = receipt.get("candidates", [])
+        if reason in cls.HARD_CONSTRAINT_REASONS or (
+            isinstance(receipt_candidates, list)
+            and any(
+                candidate.get("allowed") is False for candidate in receipt_candidates
+                if isinstance(candidate, Mapping)
+            )
+            and not any(
+                candidate.get("allowed") is True for candidate in receipt_candidates
+                if isinstance(candidate, Mapping)
+            )
+        ):
             return "hard_constraint"
-        if code in {"risk_blocked", "sla_risk_rejected"}:
+        if reason in cls.RISK_DEFERRAL_REASONS or reason.startswith("risk_block"):
             return "risk"
-        if reason in cls.HARD_CONSTRAINT_REASONS or any(
-            candidate.get("allowed") is False for candidate in receipt.get("candidates", [])
-        ) and not any(candidate.get("allowed") is True for candidate in receipt.get("candidates", [])):
-            return "hard_constraint"
-        if reason in cls.RISK_DEFERRAL_REASONS:
-            return "risk"
+        if reason in cls.ADVISORY_DEFERRAL_REASONS:
+            # Candidate-level blocked flags are still subtracted from the
+            # eligible set below. An explicit advisory overall reason must not
+            # be turned into a global risk decision merely because the caller
+            # supplied a partial scores list containing one blocked arm.
+            return "non_positive"
         scores = policy.get("scores", receipt.get("scores", []))
         if isinstance(scores, list) and scores and all(
             isinstance(score, Mapping) and score.get("blocked") is True for score in scores
         ):
             return "risk"
-        if reason == "non_positive_risk_adjusted_score" or status == "non_positive_rejected":
+        if isinstance(scores, list) and scores and all(
+            isinstance(score, Mapping) and score.get("blocked") is False
+            and isinstance(score.get("risk_adjusted_score"), (int, float))
+            and math.isfinite(float(score["risk_adjusted_score"]))
+            and float(score["risk_adjusted_score"]) <= 0.0
+            for score in scores
+        ):
+            return "non_positive"
+
+        # Only a vague unavailable/error envelope may be interpreted as a
+        # pre-send outage; concrete rejection evidence above wins.
+        if state in {"not_sent", "transport_unavailable"} and status in {
+            "not_requested", "not_sent", "request_not_sent", "unavailable",
+            "transport_unavailable", "error",
+        }:
+            return "unavailable"
+        if status in {"expired", "cancelled", "rejected", "error"}:
+            return "stop"
+        if status in {"risk_rejected", "sla_risk_rejected", "non_positive_rejected"}:
+            return "risk" if status != "non_positive_rejected" else "non_positive"
+        if status == "hard_constraint_rejected":
+            return "hard_constraint"
+        if code == "stale_epoch_or_sequence":
+            return "stop"
+        if (
+            reason in cls.ADVISORY_DEFERRAL_REASONS
+            or status in {"non_positive_rejected", "advisory_rejected"}
+        ):
             return "non_positive"
         if status in {"defer", "deferred", "advisory_rejected"}:
-            # An unclassified defer is not treated as permission to bypass an
-            # unseen risk or hard constraint.
+            # An unclassified defer is not permission to bypass unseen risk.
             return "unclassified_defer"
+        if status in cls.UNAVAILABLE_STATUSES or state == "transport_unavailable":
+            return "unavailable"
         return "stop"
+
+    @staticmethod
+    def _budget_limits(budget: Any) -> Optional[Dict[str, float]]:
+        if budget is None:
+            return None
+        if not isinstance(budget, Mapping):
+            raise LocalValidationError("budget must be an object")
+        result = {}
+        for name, aliases in (
+            ("cost", ("max_cost", "cost_budget", "cost")),
+            ("latency", ("max_latency", "latency_budget", "latency")),
+        ):
+            key = next((key for key in aliases if key in budget), None)
+            if key is None:
+                continue
+            value = budget[key]
+            if type(value) not in (int, float) or not math.isfinite(float(value)) or value < 0:
+                raise LocalValidationError(f"budget needs finite nonnegative {name} limit")
+            result[name] = float(value)
+        return result
+
+    @classmethod
+    def _within_budget(cls, candidate: Mapping[str, Any], limits: Optional[Mapping[str, float]]) -> bool:
+        features = candidate.get("features")
+        if not isinstance(features, list) or len(features) < 11:
+            return False
+        try:
+            cost, latency = float(features[9]), float(features[10])
+            # The signed v4 view carries the candidate's advertised hard budget
+            # in features[2]/[3]. It remains a host-side check even when no
+            # tighter separate budget object is supplied.
+            cost_limit = (
+                float(limits["cost"]) if limits is not None and "cost" in limits
+                else float(features[2])
+            )
+            latency_limit = (
+                float(limits["latency"]) if limits is not None and "latency" in limits
+                else float(features[3])
+            )
+        except (TypeError, ValueError, IndexError):
+            return False
+        if not all(math.isfinite(value) for value in (cost, latency, cost_limit, latency_limit)):
+            return False
+        return cost <= cost_limit and latency <= latency_limit
+
+    @staticmethod
+    def _valid_override(
+        authorization: Mapping[str, Any], evidence: Mapping[str, Any],
+    ) -> bool:
+        return (
+            authorization.get("kind") == "host-advisory-risk-override"
+            and authorization.get("approved") is True
+            and isinstance(authorization.get("policy_id"), str)
+            and bool(authorization["policy_id"])
+            and isinstance(authorization.get("approved_by"), str)
+            and bool(authorization["approved_by"])
+            and isinstance(evidence.get("reason"), str)
+            and bool(evidence["reason"])
+        )
+
+    @classmethod
+    def _stopped(
+        cls,
+        reason: str,
+        *,
+        category: str,
+        request_state: str,
+        blocked: Mapping[str, str],
+        override_authorization: Optional[Mapping[str, Any]] = None,
+        override_evidence: Optional[Mapping[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        return {
+            "action_id": None,
+            "outcome": "stop",
+            "reason": reason,
+            "category": category,
+            "request_state": request_state,
+            "blocked_candidates": dict(blocked),
+            "decision_id": None,
+            "runtime_decision_id": None,
+            "request_id": None,
+            "runtime_feedback_allowed": False,
+            "override_applied": False,
+            "execution_authorized": False,
+            "override_authorization": (
+                dict(override_authorization) if override_authorization is not None else None
+            ),
+            "override_evidence": dict(override_evidence) if override_evidence is not None else None,
+            "override_reason": (
+                str(override_evidence.get("reason"))
+                if isinstance(override_evidence, Mapping) and override_evidence.get("reason")
+                else None
+            ),
+        }
 
     @classmethod
     def decide(
@@ -222,62 +560,319 @@ class SafeFallbackPolicy:
         executable: Optional[set[str]] = None,
         runtime_receipt: Optional[Mapping[str, Any]] = None,
         error: Optional[Mapping[str, Any]] = None,
+        request_state: Optional[str] = None,
+        blocked_actions: Any = None,
+        budget: Optional[Mapping[str, Any]] = None,
+        execution_authorized: bool = True,
         advisory_override: bool = False,
         override_authorization: Optional[Mapping[str, Any]] = None,
         override_evidence: Optional[Mapping[str, Any]] = None,
     ) -> Dict[str, Any]:
-        category = cls.classify(runtime_status, runtime_receipt, error)
+        receipt = cls._mapping(runtime_receipt, "runtime_receipt")
+        failure = cls._mapping(error, "error")
+        state = cls._request_state(str(runtime_status or "error"), receipt, failure, request_state)
+        category = cls.classify(
+            runtime_status, receipt, failure, request_state=request_state,
+        )
+        runtime_blocked = cls.candidate_blocks(receipt, blocked_actions)
+        blocked = dict(runtime_blocked)
+        for candidate in view.get("candidates", []):
+            if isinstance(candidate, Mapping) and candidate.get("allowed") is False:
+                action_id = candidate.get("id")
+                if isinstance(action_id, str):
+                    blocked[action_id] = "hard_constraint"
+        blocked = dict(sorted(blocked.items()))
+        try:
+            limits = cls._budget_limits(budget)
+        except LocalValidationError:
+            return cls._stopped(
+                "invalid_or_unavailable_budget", category=category,
+                request_state=state, blocked=blocked,
+                override_authorization=override_authorization,
+                override_evidence=override_evidence,
+            )
 
-        def stopped(reason: str) -> Dict[str, Any]:
-            return {
-                "action_id": None,
-                "outcome": "stop",
-                "reason": reason,
-                "category": category,
-                "decision_id": None,
-                "runtime_feedback_allowed": False,
-                "override_applied": False,
-            }
+        allowed_ids = {
+            candidate.get("id") for candidate in view.get("candidates", [])
+            if isinstance(candidate, Mapping) and candidate.get("allowed") is True
+            and isinstance(candidate.get("id"), str)
+        }
+        if category == "non_positive" and (
+            not allowed_ids or allowed_ids.issubset(blocked)
+        ):
+            block_kinds = {blocked[action_id] for action_id in allowed_ids if action_id in blocked}
+            global_category = (
+                "hard_constraint" if block_kinds and block_kinds == {"hard_constraint"}
+                else "risk" if block_kinds else "hard_constraint"
+            )
+            return cls._stopped(
+                f"runtime_{global_category}_fallback_forbidden",
+                category=global_category, request_state=state, blocked=blocked,
+                override_authorization=override_authorization,
+                override_evidence=override_evidence,
+            )
 
         if category in {"unknown", "risk", "hard_constraint", "stop", "unclassified_defer"}:
-            return stopped(f"runtime_{category}_fallback_forbidden")
+            return cls._stopped(
+                f"runtime_{category}_fallback_forbidden", category=category,
+                request_state=state, blocked=blocked,
+                override_authorization=override_authorization,
+                override_evidence=override_evidence,
+            )
+        override_applied = False
         if category == "non_positive":
             if not advisory_override:
-                return stopped("non_positive_rejection_requires_explicit_override")
+                return cls._stopped(
+                    "non_positive_rejection_requires_explicit_override",
+                    category=category, request_state=state, blocked=blocked,
+                )
             authorization = override_authorization or {}
             evidence = override_evidence or {}
-            if (
-                authorization.get("kind") != "host-advisory-risk-override"
-                or authorization.get("approved") is not True
-                or not isinstance(authorization.get("policy_id"), str)
-                or not authorization["policy_id"]
-                or not isinstance(authorization.get("approved_by"), str)
-                or not authorization["approved_by"]
-                or not isinstance(evidence.get("reason"), str)
-                or not evidence["reason"]
-            ):
-                return stopped("advisory_override_requires_independent_authorization_and_reason")
+            if not cls._valid_override(authorization, evidence):
+                return cls._stopped(
+                    "advisory_override_requires_independent_authorization_and_reason",
+                    category=category, request_state=state, blocked=blocked,
+                    override_authorization=override_authorization,
+                    override_evidence=override_evidence,
+                )
+            override_applied = True
         elif category != "unavailable":
             raise LocalValidationError(f"unsupported runtime fallback category: {category}")
 
-        action_id = deterministic_fallback(view, executable)
+        if execution_authorized is not True:
+            return cls._stopped(
+                "current_execution_authorization_missing", category=category,
+                request_state=state, blocked=blocked,
+                override_authorization=override_authorization,
+                override_evidence=override_evidence,
+            )
+
+        eligible = set()
+        for candidate in view.get("candidates", []):
+            if not isinstance(candidate, Mapping):
+                continue
+            action_id = candidate.get("id")
+            if (
+                isinstance(action_id, str) and candidate.get("allowed") is True
+                and action_id not in blocked
+                and (executable is None or action_id in executable)
+                and cls._within_budget(candidate, limits)
+            ):
+                eligible.add(action_id)
+        action_id = deterministic_fallback(view, eligible)
+        if action_id is None and any(
+            isinstance(c, Mapping) and c.get("allowed") is True
+            and (executable is None or c.get("id") in executable)
+            and c.get("id") not in blocked
+            for c in view.get("candidates", [])
+        ):
+            reason = "no-budget-compliant-action"
+        else:
+            reason = "no-legal-action"
+        if action_id is not None:
+            reason = (
+                "explicit-authorized-advisory-override-min-cost-latency"
+                if override_applied
+                else "runtime-unavailable-allowed-executable-min-cost-latency"
+            )
         return {
             "action_id": action_id,
             "outcome": "execute-host-action" if action_id is not None else "no-action",
-            "reason": (
-                "explicit-authorized-advisory-override-min-cost-latency"
-                if category == "non_positive"
-                else "runtime-unavailable-allowed-executable-min-cost-latency"
-            ) if action_id is not None else "no-legal-action",
+            "reason": reason,
             "category": category,
+            "request_state": state,
+            "blocked_candidates": dict(blocked),
+            "runtime_blocked_candidates": dict(runtime_blocked),
+            "budget": dict(limits) if limits is not None else None,
+            "execution_authorized": True,
             "decision_id": None,
             "runtime_decision_id": None,
             "request_id": None,
             "runtime_feedback_allowed": False,
-            "override_applied": category == "non_positive",
-            "override_authorization": dict(override_authorization) if category == "non_positive" else None,
-            "override_evidence": dict(override_evidence) if category == "non_positive" else None,
+            "override_applied": override_applied,
+            "override_authorization": dict(override_authorization) if override_applied else None,
+            "override_evidence": dict(override_evidence) if override_applied else None,
+            "override_reason": (
+                str(override_evidence.get("reason"))
+                if override_applied and isinstance(override_evidence, Mapping)
+                else None
+            ),
+            "execution_recheck_required": action_id is not None,
         }
+
+    @classmethod
+    def recheck_execution(
+        cls,
+        decision: Mapping[str, Any],
+        view: Mapping[str, Any],
+        *,
+        executable: Any = _UNSET,
+        runtime_receipt: Optional[Mapping[str, Any]] = None,
+        blocked_actions: Any = None,
+        budget: Any = _UNSET,
+        execution_authorized: Any = _UNSET,
+        override_authorization: Any = _UNSET,
+        override_evidence: Any = _UNSET,
+    ) -> Dict[str, Any]:
+        """Revalidate a host action immediately before its side effect.
+
+        The current block snapshot must exactly match the planning snapshot.
+        If a snapshot had blocks and no current diagnostics are supplied, this
+        fails closed rather than assuming the old blocks disappeared.
+        """
+        category = str(decision.get("category") or "stop")
+        state = str(decision.get("request_state") or "unknown")
+        planned_blocks = decision.get("blocked_candidates") or {}
+        if not isinstance(planned_blocks, Mapping):
+            planned_blocks = {}
+        receipt_supplied = runtime_receipt is not None or blocked_actions is not None
+        current_category = category
+        current_state = state
+        try:
+            current_blocks = cls.candidate_blocks(runtime_receipt, blocked_actions)
+            if runtime_receipt is not None:
+                current_category = cls.classify("defer", runtime_receipt)
+                current_state = cls._request_state("defer", runtime_receipt, {}, None)
+            for candidate in view.get("candidates", []):
+                if isinstance(candidate, Mapping) and candidate.get("allowed") is False:
+                    action_id = candidate.get("id")
+                    if isinstance(action_id, str):
+                        current_blocks[action_id] = "hard_constraint"
+            current_blocks = dict(sorted(current_blocks.items()))
+            if budget is _UNSET:
+                return cls._stopped(
+                    "current_budget_required_before_execution", category=category,
+                    request_state=state, blocked=planned_blocks,
+                )
+            limits = cls._budget_limits(budget)
+        except LocalValidationError as exc:
+            return cls._stopped(
+                f"execution_recheck_invalid: {exc}", category=category,
+                request_state=state, blocked=planned_blocks,
+            )
+        if executable is _UNSET:
+            return cls._stopped(
+                "current_executable_set_required_before_execution", category=category,
+                request_state=state, blocked=planned_blocks,
+            )
+        if not isinstance(executable, (set, frozenset)) or not all(
+            isinstance(action_id, str) for action_id in executable
+        ):
+            return cls._stopped(
+                "invalid_current_executable_set", category=category,
+                request_state=state, blocked=planned_blocks,
+            )
+        if execution_authorized is _UNSET:
+            return cls._stopped(
+                "current_execution_authorization_required_before_execution",
+                category=category, request_state=state, blocked=planned_blocks,
+            )
+        if decision.get("outcome") != "execute-host-action" or not decision.get("action_id"):
+            return cls._stopped(
+                "no_host_action_authorized_for_execution", category=category,
+                request_state=state, blocked=planned_blocks,
+            )
+        if current_category in {"unknown", "risk", "hard_constraint", "stop", "unclassified_defer"}:
+            return cls._stopped(
+                f"runtime_{current_category}_execution_forbidden", category=current_category,
+                request_state=current_state, blocked=current_blocks,
+            )
+        category = current_category
+        state = current_state
+        selected_now = next(
+            (c for c in view.get("candidates", [])
+             if isinstance(c, Mapping) and c.get("id") == decision.get("action_id")),
+            None,
+        )
+        if selected_now is None or selected_now.get("allowed") is not True:
+            return cls._stopped(
+                "selected_action_no_longer_allowed", category=category,
+                request_state=state, blocked=current_blocks,
+            )
+        if not receipt_supplied:
+            return cls._stopped(
+                "current_risk_block_set_unavailable_before_execution",
+                category=category, request_state=state, blocked=planned_blocks,
+            )
+        if current_blocks != dict(planned_blocks):
+            return cls._stopped(
+                "risk_or_hard_constraint_block_set_changed_before_execution",
+                category=category, request_state=state, blocked=current_blocks,
+            )
+        authorized = execution_authorized is True
+        if not authorized:
+            return cls._stopped(
+                "execution_authorization_withdrawn", category=category,
+                request_state=state, blocked=current_blocks,
+            )
+        authorization: Any = {}
+        evidence: Any = {}
+        if category == "non_positive":
+            if override_authorization is _UNSET or override_evidence is _UNSET:
+                return cls._stopped(
+                    "current_advisory_override_authorization_and_reason_required",
+                    category=category, request_state=state, blocked=current_blocks,
+                )
+            authorization = override_authorization
+            evidence = override_evidence
+            if not isinstance(authorization, Mapping) or not isinstance(evidence, Mapping):
+                authorization = authorization if isinstance(authorization, Mapping) else {}
+                evidence = evidence if isinstance(evidence, Mapping) else {}
+                valid = False
+            else:
+                valid = cls._valid_override(authorization, evidence)
+            if not valid:
+                return cls._stopped(
+                    "advisory_override_authorization_or_reason_withdrawn",
+                    category=category, request_state=state, blocked=current_blocks,
+                    override_authorization=authorization, override_evidence=evidence,
+                )
+
+        action_id = decision["action_id"]
+        candidate = selected_now
+        if executable is not None and action_id not in executable:
+            reason = "selected_action_no_longer_executable"
+        elif action_id in current_blocks:
+            reason = "selected_action_is_runtime_blocked"
+        elif not cls._within_budget(candidate, limits):
+            reason = "selected_action_budget_insufficient"
+        else:
+            return {
+                "action_id": action_id,
+                "outcome": "execute-host-action",
+                "reason": decision.get("reason"),
+                "category": category,
+                "request_state": state,
+                "blocked_candidates": current_blocks,
+                "budget": dict(limits) if limits is not None else None,
+                "execution_authorized": True,
+                "execution_recheck": "passed",
+                "execution_recheck_required": False,
+                "decision_id": None,
+                "runtime_decision_id": None,
+                "request_id": None,
+                "runtime_feedback_allowed": False,
+                "override_applied": category == "non_positive",
+                "override_authorization": dict(authorization) if category == "non_positive" else None,
+                "override_evidence": dict(evidence) if category == "non_positive" else None,
+                "override_reason": (
+                    str(evidence.get("reason")) if category == "non_positive" else None
+                ),
+            }
+        return cls._stopped(
+            reason, category=category, request_state=state, blocked=current_blocks,
+            override_authorization=(
+                override_authorization if isinstance(override_authorization, Mapping) else None
+            ),
+            override_evidence=(
+                override_evidence if isinstance(override_evidence, Mapping) else None
+            ),
+        )
+
+    @classmethod
+    def revalidate_before_execution(cls, *args: Any, **kwargs: Any) -> Dict[str, Any]:
+        """Alias for hosts that spell the final check as revalidation."""
+        return cls.recheck_execution(*args, **kwargs)
 
 
 def observed_outcome(
@@ -1069,6 +1664,69 @@ class CaseRunner:
             "approved_by": "local-host-policy-test",
         }
         evidence = {"reason": "operator accepted estimated advisory utility risk", "ticket": "AG-SAFE-I03"}
+        ordered_ids = sorted(
+            executable,
+            key=lambda action_id: next(
+                c["features"][9] + c["features"][10]
+                for c in view["candidates"] if c["id"] == action_id
+            ),
+        )
+        if len(ordered_ids) < 2:
+            # The public development row may contain a single candidate.
+            # Use a derived host-only pair to exercise partial blocking.
+            base = copy.deepcopy(view["candidates"][0])
+            second = copy.deepcopy(base)
+            base["id"] = "safe-blocked-cheap"
+            second["id"] = "safe-remaining-eligible"
+            base["features"][9] = min(base["features"][9], 0.10)
+            second["features"][9] = min(second["features"][9], 0.20)
+            view["candidates"] = [base, second]
+            executable = {base["id"], second["id"]}
+            ordered_ids = [base["id"], second["id"]]
+        blocked_id = ordered_ids[0]
+        partial_block_receipt = {
+            "decision_mode": "defer",
+            "policy": {
+                "defer_reason": "non_positive_risk_adjusted_score",
+                "scores": [{
+                    "action_id": blocked_id, "blocked": True,
+                    "reason": "risk_block:timeout_rate=1",
+                }],
+            },
+        }
+        partial = SafeFallbackPolicy.decide(
+            view, "defer", runtime_receipt=partial_block_receipt,
+            executable=executable, advisory_override=True,
+            override_authorization=authorization, override_evidence=evidence,
+        )
+        self.check(
+            "advisory-override-excludes-partial-risk-blocks",
+            partial["action_id"] is not None and partial["action_id"] != blocked_id
+            and partial["action_id"] not in partial["blocked_candidates"]
+            and partial["override_reason"] == evidence["reason"],
+            blocked=blocked_id, selected=partial["action_id"],
+        )
+        rechecked = SafeFallbackPolicy.recheck_execution(
+            partial, view, executable=executable, budget=None,
+            execution_authorized=True, runtime_receipt=partial_block_receipt,
+            override_authorization=authorization, override_evidence=evidence,
+        )
+        self.check(
+            "host-action-recheck-passes-with-current-evidence",
+            rechecked["outcome"] == "execute-host-action"
+            and rechecked["execution_recheck"] == "passed"
+            and not rechecked["runtime_feedback_allowed"],
+        )
+        revoked = SafeFallbackPolicy.recheck_execution(
+            partial, view, executable=executable, budget=None,
+            execution_authorized=False, runtime_receipt=partial_block_receipt,
+            override_authorization=authorization, override_evidence=evidence,
+        )
+        self.check(
+            "host-action-recheck-stops-when-authorization-withdrawn",
+            revoked["outcome"] == "stop" and revoked["action_id"] is None
+            and revoked["reason"] == "execution_authorization_withdrawn",
+        )
         overridden = SafeFallbackPolicy.decide(
             view, "defer", runtime_receipt=advisory_receipt,
             advisory_override=True, override_authorization=authorization,

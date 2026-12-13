@@ -440,6 +440,10 @@ struct ActionValueStatV1 {
     mean_reward: f64,
     last_observed_at_ms: u64,
     last_decision_sequence: u64,
+    /// Epoch paired with `last_decision_sequence`. Zero in legacy snapshots;
+    /// those entries predate epoch-aware ordering and must not block epoch 1+.
+    #[serde(default)]
+    last_decision_epoch: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -455,6 +459,10 @@ struct RiskStatV1 {
     timeout_rate_ewma: f64,
     cost_error_ewma: f64,
     last_observed_at_ms: u64,
+    #[serde(default)]
+    last_decision_epoch: u64,
+    #[serde(default)]
+    last_decision_sequence: u64,
     /// Last decision support is persisted independently of bounded decision
     /// records, so pruning cannot make old actions artificially least-supported.
     support: u64,
@@ -494,6 +502,12 @@ struct PartitionStateV1 {
     action_support: BTreeMap<String, u64>,
     #[serde(default, skip_serializing_if = "u64_is_zero")]
     risk_observation_updates: u64,
+    /// Decision-order high-water mark for drift/recovery policy updates.
+    /// Unlike ledger sequence, it survives bounded pruning and epoch fences.
+    #[serde(default)]
+    last_temporal_decision_epoch: u64,
+    #[serde(default)]
+    last_temporal_decision_sequence: u64,
     records: BTreeMap<u64, DecisionRecordV1>,
     requests: BTreeMap<String, RequestIndexEntryV1>,
     retained_floor: u64,
@@ -609,6 +623,17 @@ pub struct AdaptiveRuntimeConfigV1 {
     /// During the bounded post-negative recovery window, prefer a fresh
     /// positive exploit over an authorized least-support probe.
     pub recovery_exploit_first: bool,
+    /// Experimental: use a host-authorized probe outside the fixed cadence
+    /// when no positive exploit exists or recovery is active. The per-window
+    /// cap, risk blocks and host authorization still apply.
+    pub recovery_opportunistic_probe: bool,
+    /// Explicit event-time scale for short-term risk/value adaptation. The
+    /// default preserves the v6 synthetic evaluation profile. Real-agent
+    /// profiles are configuration hypotheses pending consumer data.
+    pub temporal_profile: String,
+    pub risk_half_life_ms: u64,
+    pub stale_after_ms: u64,
+    pub late_feedback_boost: f64,
     pub ttl_ms: u64,
     pub max_pending: usize,
     pub max_records: usize,
@@ -647,6 +672,11 @@ impl AdaptiveRuntimeConfigV1 {
             frozen_policy: false,
             value_mode: "shared".into(),
             recovery_exploit_first: false,
+            recovery_opportunistic_probe: false,
+            temporal_profile: "evaluationV6".into(),
+            risk_half_life_ms: RISK_HALF_LIFE_MS as u64,
+            stale_after_ms: RISK_HALF_LIFE_MS as u64,
+            late_feedback_boost: 1.5,
             ttl_ms: DEFAULT_DECISION_TTL_MS,
             max_pending: DEFAULT_MAX_PENDING,
             max_records: DEFAULT_MAX_RECORDS,
@@ -682,9 +712,19 @@ impl AdaptiveRuntimeConfigV1 {
             || (self.residual_heuristic && self.feature_count != 24)
             || !matches!(
                 self.value_mode.as_str(),
-                "shared" | "actionEwma" | "contextEwma"
+                "shared" | "actionEwma" | "contextEwma" | "blendedEwma"
             )
             || (self.frozen_policy && self.value_mode != "shared")
+            || !matches!(
+                self.temporal_profile.as_str(),
+                "evaluationV6" | "agentToolCallsV1" | "longRunningTasksV1" | "customV1"
+            )
+            || self.risk_half_life_ms == 0
+            || self.risk_half_life_ms > 86_400_000
+            || self.stale_after_ms == 0
+            || self.stale_after_ms > 604_800_000
+            || !self.late_feedback_boost.is_finite()
+            || !(0.0..=2.0).contains(&self.late_feedback_boost)
             || self.ttl_ms == 0
             || self.max_pending == 0
             || self.max_records < self.max_pending
@@ -692,10 +732,29 @@ impl AdaptiveRuntimeConfigV1 {
             || self.request_retention > self.max_requests
             || self.max_requests < self.max_pending.saturating_add(self.request_retention)
             || self.max_snapshot_bytes < 64 * 1024
+            || match self.temporal_profile.as_str() {
+                "evaluationV6" => {
+                    self.risk_half_life_ms != 1_600
+                        || self.stale_after_ms != 1_600
+                        || self.late_feedback_boost != 1.5
+                }
+                "agentToolCallsV1" => {
+                    self.risk_half_life_ms != 60_000
+                        || self.stale_after_ms != 300_000
+                        || self.late_feedback_boost != 1.0
+                }
+                "longRunningTasksV1" => {
+                    self.risk_half_life_ms != 900_000
+                        || self.stale_after_ms != 3_600_000
+                        || self.late_feedback_boost != 1.0
+                }
+                "customV1" => false,
+                _ => unreachable!("temporal profile was checked above"),
+            }
         {
             return Err(AdaptiveError::new(
                 "invalid_config",
-                "invalid adaptive resource/identity config",
+                "invalid adaptive resource/identity config or temporal preset values",
                 false,
             ));
         }
@@ -883,6 +942,8 @@ impl AdaptiveRuntimeEngineV1 {
             action_values: BTreeMap::new(),
             action_support: BTreeMap::new(),
             risk_observation_updates: 0,
+            last_temporal_decision_epoch: 0,
+            last_temporal_decision_sequence: 0,
             records: BTreeMap::new(),
             requests: BTreeMap::new(),
             retained_floor: 1,
@@ -1070,6 +1131,9 @@ impl AdaptiveRuntimeEngineV1 {
         // fields: a legacy state may already have been promoted.
         let mut normalized = false;
         for (_, p) in &mut snapshot.partitions {
+            // Zero ordering fields are the documented legacy representation.
+            // They do not force a rewrite on read-only restart inspection; the
+            // next committed observation supplies epoch/sequence explicitly.
             if p.active_asset.is_none() {
                 p.active_asset = Some(AssetProvenanceV1 {
                     execution_mode: self.config.execution_mode.clone(),
@@ -1373,10 +1437,13 @@ impl AdaptiveRuntimeEngineV1 {
                 "valueMode": self.config.value_mode,
                 "recoveryExploitFirst": self.config.recovery_exploit_first,
                 "frozenPolicy": self.config.frozen_policy,
+                "temporalProfile": self.config.temporal_profile,
+                "temporalProfileQualification": if self.config.temporal_profile == "evaluationV6" { "frozen synthetic evaluation timing" } else { "candidate profile pending real consumer validation" },
+                "lateFeedbackLearningBoost": self.config.late_feedback_boost,
                 "riskModel": {
                     "version": "selected-action-context-ewma-v1",
                     "units": "normalized-v4; latency/cost actual minus decision-time estimate; SLA timeout separate",
-                    "halfLifeMs": RISK_HALF_LIFE_MS,
+                    "halfLifeMs": self.config.risk_half_life_ms,
                     "blockMinEffectiveObservations": RISK_BLOCK_MIN_EFFECTIVE_OBSERVATIONS,
                     "blockTimeoutRate": RISK_BLOCK_TIMEOUT_RATE,
                     "maxBuckets": MAX_POLICY_ENTRIES,
@@ -1652,8 +1719,10 @@ impl AdaptiveRuntimeEngineV1 {
                     p.probe_window = window;
                     p.probes_in_window = 0;
                 }
+                let scheduled_probe =
+                    (p.decisions_seen - 1).is_multiple_of(PROBE_INTERVAL_DECISIONS);
                 let probe_permit = probe_allowed
-                    && (p.decisions_seen - 1).is_multiple_of(PROBE_INTERVAL_DECISIONS)
+                    && (scheduled_probe || self.config.recovery_opportunistic_probe)
                     && p.probes_in_window < MAX_PROBES_PER_WINDOW;
                 let recovering = p.decisions_seen <= p.recovery_until_decision;
                 let selection = choose_action(
@@ -1937,7 +2006,15 @@ impl AdaptiveRuntimeEngineV1 {
                 }
                 let residual = (reward - selected.predicted_reward).abs();
                 let policy_adapts = !self.config.frozen_policy;
-                let recovery_signal = policy_adapts && reward > 0.10 && prior_negative_streak >= 4;
+                let temporal_in_order = (p.epoch, sequence)
+                    >= (
+                        p.last_temporal_decision_epoch,
+                        p.last_temporal_decision_sequence,
+                    );
+                let recovery_signal = policy_adapts
+                    && temporal_in_order
+                    && reward > 0.10
+                    && prior_negative_streak >= 4;
                 let mut next_recovery_until = p.recovery_until_decision;
                 if recovery_signal {
                     // A clear positive observation after a sustained negative
@@ -1946,10 +2023,11 @@ impl AdaptiveRuntimeEngineV1 {
                     // learner or cancel the independent drift detector.
                     next_recovery_until = p.decisions_seen.saturating_add(32);
                 }
-                let weight = if now_ms.saturating_sub(outcome_time_ms) > 1_600
-                    || next_recovery_until >= p.decisions_seen
+                let weight = if now_ms.saturating_sub(outcome_time_ms)
+                    > self.config.risk_half_life_ms
+                    || (temporal_in_order && next_recovery_until >= p.decisions_seen)
                 {
-                    1.5
+                    self.config.late_feedback_boost
                 } else {
                     1.0
                 };
@@ -1969,7 +2047,7 @@ impl AdaptiveRuntimeEngineV1 {
                     None
                 };
                 let mut next_drift = p.drift.clone();
-                if policy_adapts {
+                if policy_adapts && temporal_in_order {
                     let _ = next_drift.update(residual);
                     if next_drift.level() != DriftLevel::None {
                         next_recovery_until = p.decisions_seen.saturating_add(64);
@@ -1987,17 +2065,28 @@ impl AdaptiveRuntimeEngineV1 {
                         &mut next_risk_count,
                         &selected,
                         &outcome,
+                        p.epoch,
+                        sequence,
                         outcome_time_ms,
+                        self.config.risk_half_life_ms,
                     )?;
                 if policy_adapts && self.config.value_mode != "shared" {
                     update_action_value_stat(
                         &mut next_action_values,
                         &selected,
-                        self.config.value_mode == "contextEwma",
+                        matches!(
+                            self.config.value_mode.as_str(),
+                            "contextEwma" | "blendedEwma"
+                        ),
+                        p.epoch,
                         sequence,
                         reward,
                         outcome_time_ms,
-                        prior_negative_streak >= 4 && reward > 0.10,
+                        self.config.risk_half_life_ms,
+                        temporal_in_order
+                            && (prior_negative_streak >= 4
+                                || p.decisions_seen <= p.recovery_until_decision)
+                            && reward > 0.10,
                     )?;
                     if next_action_values.len() > MAX_POLICY_ENTRIES {
                         prune_action_values_map(&mut next_action_values);
@@ -2012,6 +2101,10 @@ impl AdaptiveRuntimeEngineV1 {
                 p.action_values = next_action_values;
                 p.action_support = next_action_support;
                 p.risk_observation_updates = next_risk_count;
+                if temporal_in_order {
+                    p.last_temporal_decision_epoch = p.epoch;
+                    p.last_temporal_decision_sequence = sequence;
+                }
                 let record = p
                     .records
                     .get_mut(&sequence)
@@ -2441,6 +2534,20 @@ impl AdaptiveRuntimeEngineV1 {
                     false,
                 ));
             }
+            for stat in p.action_values.values() {
+                if stat.observations == 0
+                    || !stat.mean_reward.is_finite()
+                    || stat.last_decision_epoch > p.epoch
+                    || (stat.last_decision_epoch == p.epoch
+                        && stat.last_decision_sequence >= p.next_sequence)
+                {
+                    return Err(AdaptiveError::new(
+                        "invalid_state",
+                        "invalid action-value reward or decision order",
+                        false,
+                    ));
+                }
+            }
             for (action, support) in &p.action_support {
                 if action.is_empty()
                     || action.len() > MAX_ACTION_ID
@@ -2469,6 +2576,9 @@ impl AdaptiveRuntimeEngineV1 {
                     || !(0.0..=1.0).contains(&stat.cost_error_ewma)
                     || !stat.timeout_rate_ewma.is_finite()
                     || !(0.0..=1.0).contains(&stat.timeout_rate_ewma)
+                    || stat.last_decision_epoch > p.epoch
+                    || (stat.last_decision_epoch == p.epoch
+                        && stat.last_decision_sequence >= p.next_sequence)
                 {
                     return Err(AdaptiveError::new(
                         "invalid_state",
@@ -3048,8 +3158,9 @@ impl AdaptiveRuntimeEngineV1 {
             p.action_support = policy.action_support;
             p.risk_observation_updates = policy.risk_observation_updates;
             p.recovery_until_decision = policy.recovery_until_decision;
-            p.probe_window = policy.probe_window;
-            p.probes_in_window = policy.probes_in_window;
+            // Never restore probe_window/probes_in_window from a checkpoint:
+            // those are consumed host authorizations, not rollbackable model
+            // knowledge. fence_epoch preserved the current monotonic budget.
             true
         } else {
             // Legacy checkpoint recorded no policy shape: retain the safe
@@ -3167,8 +3278,10 @@ impl AdaptiveRuntimeEngineV1 {
         p.action_support.clear();
         p.risk_observation_updates = 0;
         p.recovery_until_decision = 0;
+        // Probe authorization already consumed by the host is an external
+        // fact. Epoch fencing invalidates execution identities, not the
+        // monotonic decision clock or this window's spent exploration budget.
         p.probe_window = p.decisions_seen / 256;
-        p.probes_in_window = 0;
         Ok(())
     }
 
@@ -3340,24 +3453,32 @@ fn choose_action(
             };
         let context = risk_context(&candidate.features);
         let risk_key_string = risk_key(&candidate.id, context);
-        let value_key = risk_key(
-            &candidate.id,
-            if engine.config.value_mode == "contextEwma" {
-                context
-            } else {
-                0
-            },
+        let contextual_values = matches!(
+            engine.config.value_mode.as_str(),
+            "contextEwma" | "blendedEwma"
         );
-        let local_value = if engine.config.value_mode == "shared" {
+        let value_key = risk_key(&candidate.id, if contextual_values { context } else { 0 });
+        let local_stat = if engine.config.value_mode == "shared" {
             None
         } else {
-            p.action_values.get(&value_key).map(|stat| stat.mean_reward)
+            p.action_values.get(&value_key)
         };
-        let raw_score = local_value.unwrap_or(raw_score);
+        let raw_score = match local_stat {
+            Some(stat) if engine.config.value_mode == "blendedEwma" => {
+                // Preserve the shared/teacher prior while local evidence is
+                // sparse. Four selected observations reach the full local
+                // estimate; this is deliberately simpler than a second model.
+                let local_weight = (stat.observations as f64 / 4.0).clamp(0.0, 1.0);
+                raw_score + local_weight * (stat.mean_reward - raw_score)
+            }
+            Some(stat) => stat.mean_reward,
+            None => raw_score,
+        };
         let (penalty, effective, observations, timeout, latency_error, cost_error, last_observed) =
             match p.risk_stats.get(&risk_key_string) {
                 Some(stat) => {
-                    let effective = decayed_observations(stat, now_ms);
+                    let effective =
+                        decayed_observations(stat, now_ms, engine.config.risk_half_life_ms);
                     let confidence =
                         (effective / RISK_FULL_CONFIDENCE_OBSERVATIONS).clamp(0.0, 1.0);
                     let penalty = confidence
@@ -3394,7 +3515,7 @@ fn choose_action(
             "observed:no_positive_risk_penalty".into()
         };
         let stale = last_observed
-            .is_none_or(|last| now_ms.saturating_sub(last) >= RISK_HALF_LIFE_MS as u64);
+            .is_none_or(|last| now_ms.saturating_sub(last) >= engine.config.stale_after_ms);
         let feature_tie_key = canonical_features(&candidate.features)?;
         // Frozen policy keeps the support captured at freeze activation; it
         // never increments it from later feedback.
@@ -3527,9 +3648,9 @@ fn risk_key(action_id: &str, context: u8) -> String {
     format!("{action_id}\\u{context}")
 }
 
-fn decayed_observations(stat: &RiskStatV1, now_ms: u64) -> f64 {
+fn decayed_observations(stat: &RiskStatV1, now_ms: u64, half_life_ms: u64) -> f64 {
     let elapsed = now_ms.saturating_sub(stat.last_observed_at_ms) as f64;
-    let decay = (-std::f64::consts::LN_2 * elapsed / RISK_HALF_LIFE_MS).exp();
+    let decay = (-std::f64::consts::LN_2 * elapsed / half_life_ms as f64).exp();
     stat.effective_observations * decay
 }
 
@@ -3538,9 +3659,11 @@ fn update_action_value_stat(
     values: &mut BTreeMap<String, ActionValueStatV1>,
     selected: &SelectedActionV1,
     contextual: bool,
+    decision_epoch: u64,
     decision_sequence: u64,
     reward: f64,
     observed_at_ms: u64,
+    half_life_ms: u64,
     recovery_positive: bool,
 ) -> Result<(), AdaptiveError> {
     if selected.features.len() < 12 {
@@ -3554,13 +3677,19 @@ fn update_action_value_stat(
     let key = risk_key(&selected.id, context);
     let next = match values.get(&key) {
         Some(previous) => {
-            if decision_sequence < previous.last_decision_sequence {
+            let previous_order = (
+                previous.last_decision_epoch,
+                previous.last_decision_sequence,
+            );
+            if (decision_epoch, decision_sequence) < previous_order {
                 // A late older decision cannot overwrite newer recovery evidence.
+                // Epoch is part of the order because fence_epoch restarts the
+                // sequence while restored local knowledge may be from epoch N-1.
                 return Ok(());
             }
             let alpha = if recovery_positive || reward > 0.10 && previous.mean_reward <= 0.0 {
                 0.65
-            } else if observed_at_ms.saturating_sub(previous.last_observed_at_ms) > 1_600 {
+            } else if observed_at_ms.saturating_sub(previous.last_observed_at_ms) > half_life_ms {
                 0.70
             } else {
                 0.20
@@ -3572,7 +3701,12 @@ fn update_action_value_stat(
                     .ok_or_else(|| internal("action-value overflow"))?,
                 mean_reward: previous.mean_reward + alpha * (reward - previous.mean_reward),
                 last_observed_at_ms: previous.last_observed_at_ms.max(observed_at_ms),
-                last_decision_sequence: previous.last_decision_sequence.max(decision_sequence),
+                last_decision_sequence: if decision_epoch == previous.last_decision_epoch {
+                    previous.last_decision_sequence.max(decision_sequence)
+                } else {
+                    decision_sequence
+                },
+                last_decision_epoch: decision_epoch.max(previous.last_decision_epoch),
             }
         }
         None => ActionValueStatV1 {
@@ -3580,6 +3714,7 @@ fn update_action_value_stat(
             mean_reward: reward,
             last_observed_at_ms: observed_at_ms,
             last_decision_sequence: decision_sequence,
+            last_decision_epoch: decision_epoch,
         },
     };
     values.insert(key, next);
@@ -3601,13 +3736,17 @@ fn prune_action_values_map(values: &mut BTreeMap<String, ActionValueStatV1>) {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn update_risk_stat(
     risk_stats: &mut BTreeMap<String, RiskStatV1>,
     action_support: &mut BTreeMap<String, u64>,
     risk_count: &mut u64,
     selected: &SelectedActionV1,
     outcome: &AdaptiveOutcomeV1,
+    decision_epoch: u64,
+    decision_sequence: u64,
     observed_at_ms: u64,
+    half_life_ms: u64,
 ) -> Result<bool, AdaptiveError> {
     if selected.features.len() < 12 {
         return Err(internal("selected action lacks v4 budget features"));
@@ -3617,8 +3756,38 @@ fn update_risk_stat(
     let latency_error = (outcome.actual_latency - selected.features[10]).max(0.0);
     let cost_error = (outcome.actual_cost - selected.features[9]).max(0.0);
     let timeout = if outcome.sla_timeout { 1.0 } else { 0.0 };
+    if risk_stats.get(&key).is_some_and(|previous| {
+        (decision_epoch, decision_sequence)
+            < (
+                previous.last_decision_epoch,
+                previous.last_decision_sequence,
+            )
+    }) {
+        // The observation remains committed in its decision record. Count it
+        // as observed support, but do not roll the current risk EWMA backwards.
+        if let Some(previous) = risk_stats.get_mut(&key) {
+            previous.observations = previous
+                .observations
+                .checked_add(1)
+                .ok_or_else(|| internal("risk observation overflow"))?;
+            previous.support = previous
+                .support
+                .checked_add(1)
+                .ok_or_else(|| internal("risk support overflow"))?;
+        }
+        let support = action_support.entry(selected.id.clone()).or_insert(0);
+        *support = support
+            .checked_add(1)
+            .ok_or_else(|| internal("action support overflow"))?;
+        *risk_count = risk_count
+            .checked_add(1)
+            .ok_or_else(|| internal("risk observation count overflow"))?;
+        return Ok(false);
+    }
     let alpha = match risk_stats.get(&key) {
-        Some(previous) if observed_at_ms.saturating_sub(previous.last_observed_at_ms) > 1_600 => {
+        Some(previous)
+            if observed_at_ms.saturating_sub(previous.last_observed_at_ms) > half_life_ms =>
+        {
             0.70
         }
         Some(_) => 0.20,
@@ -3628,7 +3797,7 @@ fn update_risk_stat(
         Some(previous) => {
             // Decay the previous effective count from its own last real
             // observation time, then add exactly this one event.
-            let previous_effective = decayed_observations(previous, observed_at_ms);
+            let previous_effective = decayed_observations(previous, observed_at_ms, half_life_ms);
             RiskStatV1 {
                 action_id: selected.id.clone(),
                 context,
@@ -3646,6 +3815,15 @@ fn update_risk_stat(
                 // Outcome time is stable event time. Delayed out-of-order
                 // delivery must not move recency backwards.
                 last_observed_at_ms: previous.last_observed_at_ms.max(observed_at_ms),
+                last_decision_epoch: decision_epoch,
+                // A new fence epoch restarts sequence numbering. Maxing across
+                // epochs would preserve an old high sequence and reject the
+                // first legal observation of the restored epoch.
+                last_decision_sequence: if decision_epoch == previous.last_decision_epoch {
+                    previous.last_decision_sequence.max(decision_sequence)
+                } else {
+                    decision_sequence
+                },
                 support: previous
                     .support
                     .checked_add(1)
@@ -3661,6 +3839,8 @@ fn update_risk_stat(
             timeout_rate_ewma: timeout,
             cost_error_ewma: cost_error,
             last_observed_at_ms: observed_at_ms,
+            last_decision_epoch: decision_epoch,
+            last_decision_sequence: decision_sequence,
             support: 1,
         },
     };
@@ -4303,20 +4483,14 @@ fn validate_policy_checkpoint(policy: &PolicyCheckpointV1) -> Result<(), Adaptiv
         }
     }
     for (key, stat) in &policy.action_values {
-        let context = key
-            .rsplit_once(':')
-            .and_then(|(_, value)| value.parse::<u8>().ok());
-        let Some(context) = context else {
+        let Some((action, context_text)) = key.rsplit_once("\\u") else {
             return Err(AdaptiveError::new(
                 "invalid_previous_good",
                 "invalid action-value key",
                 false,
             ));
         };
-        let action = key
-            .rsplit_once(':')
-            .map(|(action, _)| action)
-            .unwrap_or_default();
+        let context = context_text.parse::<u8>().unwrap_or(u8::MAX);
         if action.is_empty()
             || action.len() > MAX_ACTION_ID
             || context > 3

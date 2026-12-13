@@ -63,10 +63,11 @@ fn no_persist(_: &rill_runtime::AdaptiveRuntimeSnapshotV1) -> Result<(), String>
     Ok(())
 }
 
-fn decide(
+fn decide_with_permit(
     engine: &AdaptiveRuntimeEngineV1,
     scope: &AdaptiveScopeV1,
     n: u64,
+    probe_allowed: bool,
 ) -> rill_runtime::DecisionReceiptV1 {
     let rid = adaptive_decide_request_id(scope, 1, n).unwrap();
     match engine
@@ -75,7 +76,7 @@ fn decide(
             &rid,
             AdaptiveMethodV1::Decide {
                 view: view(),
-                probe_allowed: false,
+                probe_allowed,
             },
             n * 10,
             no_persist,
@@ -85,6 +86,14 @@ fn decide(
         AdaptiveReplyV1::Decision(d) => d,
         other => panic!("{other:?}"),
     }
+}
+
+fn decide(
+    engine: &AdaptiveRuntimeEngineV1,
+    scope: &AdaptiveScopeV1,
+    n: u64,
+) -> rill_runtime::DecisionReceiptV1 {
+    decide_with_permit(engine, scope, n, false)
 }
 
 fn feedback(
@@ -140,14 +149,60 @@ fn late_older_feedback_cannot_overwrite_newer_local_recovery_value() {
         &before_value, after_value,
         "old decision overwrote newer recovery value"
     );
+    let before_risk = &before_late["partitions"][0][1]["riskStats"];
+    let after_risk = &after_late["partitions"][0][1]["riskStats"];
+    let before_key = before_risk.as_object().unwrap().keys().next().unwrap();
+    let before_stat = &before_risk[before_key];
+    let after_stat = &after_risk[before_key];
+    assert_eq!(
+        before_stat["latencyErrorEwma"],
+        after_stat["latencyErrorEwma"]
+    );
+    assert_eq!(before_stat["costErrorEwma"], after_stat["costErrorEwma"]);
+    assert_eq!(
+        before_stat["timeoutRateEwma"],
+        after_stat["timeoutRateEwma"]
+    );
+    assert_eq!(
+        after_stat["observations"].as_u64().unwrap(),
+        before_stat["observations"].as_u64().unwrap() + 1
+    );
+    assert_eq!(
+        after_stat["support"].as_u64().unwrap(),
+        before_stat["support"].as_u64().unwrap() + 1
+    );
+    assert_eq!(
+        after_late["partitions"][0][1]["recoveryUntilDecision"],
+        before_late["partitions"][0][1]["recoveryUntilDecision"],
+        "late old feedback must not open or extend the recovery window"
+    );
+    assert_eq!(
+        after_late["partitions"][0][1]["drift"], before_late["partitions"][0][1]["drift"],
+        "late old feedback must not advance PageHinkley"
+    );
+    assert_eq!(
+        after_late["partitions"][0][1]["learner"]["learning_updates"],
+        before_late["partitions"][0][1]["learner"]["learning_updates"]
+            .as_u64()
+            .unwrap_or_else(|| panic!(
+                "learner snapshot: {}",
+                serde_json::to_string_pretty(&before_late["partitions"][0][1]["learner"]).unwrap()
+            ))
+            + 1,
+        "long-term shared learner still records the legitimate late observation"
+    );
 }
 
 #[test]
-fn negative_local_value_defers_and_positive_feedback_reenables_exploit() {
+fn same_partition_defer_probe_positive_feedback_and_exploit_recovery() {
     let runtime = engine("actionEwma");
     let scope = scope();
     runtime.initialize_scope(&scope, no_persist).unwrap();
-    let decisions = (1..=4)
+    let initial = decide(&runtime, &scope, 1);
+    assert_eq!(initial.decision_mode, "exploit");
+
+    // Four negative observations make the observed action non-positive.
+    let decisions = (2..=5)
         .map(|n| {
             (
                 n,
@@ -158,22 +213,117 @@ fn negative_local_value_defers_and_positive_feedback_reenables_exploit() {
     for (n, did) in decisions {
         feedback(&runtime, &scope, n, &did, -0.8);
     }
-    let deferred = decide(&runtime, &scope, 5);
+    let deferred = decide(&runtime, &scope, 6);
     assert!(deferred.decision_id.is_none());
     assert_eq!(deferred.decision_mode, "defer");
+    let negative = serde_json::to_value(runtime.export_snapshot().unwrap()).unwrap();
+    let p = &negative["partitions"][0][1];
+    let learning_updates = p["learner"]["learning_updates"].as_u64().unwrap();
+    let action_observations = p["actionValues"]
+        .as_object()
+        .unwrap()
+        .values()
+        .next()
+        .unwrap()["observations"]
+        .as_u64()
+        .unwrap();
+    assert!(learning_updates >= 4);
+    assert!(action_observations >= 4);
 
-    // Commit a positive outcome for an already-issued pending decision. Use a
-    // fresh scope to keep this mechanism assertion independent of TTL/defer
-    // sequence behavior in the negative streak above.
-    let positive = engine("actionEwma");
-    let other = AdaptiveScopeV1::new("host", "i06-positive").unwrap();
-    positive.initialize_scope(&other, no_persist).unwrap();
-    let selected = decide(&positive, &other, 1);
-    let did = selected.decision_id.unwrap();
-    feedback(&positive, &other, 1, &did, 0.9);
-    let next = decide(&positive, &other, 2);
-    assert_eq!(next.action_id.as_deref(), Some("a"));
-    assert_eq!(next.decision_mode, "exploit");
+    // Advance the same partition to the next fixed probe boundary. Deferred
+    // steps count toward the decision clock but consume no sequence/budget.
+    for n in 7..=16 {
+        let deferred = decide(&runtime, &scope, n);
+        assert_eq!(deferred.decision_mode, "defer");
+    }
+    let probe = decide_with_permit(&runtime, &scope, 17, true);
+    assert_eq!(probe.decision_mode, "probe", "{probe:?}");
+    let did = probe.decision_id.expect("authorized probe decision");
+    feedback(&runtime, &scope, 17, &did, 0.9);
+    let recovered = decide(&runtime, &scope, 18);
+    assert_eq!(recovered.action_id.as_deref(), Some("a"));
+    assert_eq!(recovered.decision_mode, "exploit");
+
+    let after = serde_json::to_value(runtime.export_snapshot().unwrap()).unwrap();
+    let after_p = &after["partitions"][0][1];
+    assert_eq!(after_p["epoch"], p["epoch"]);
+    assert_eq!(
+        after_p["learner"]["learning_updates"].as_u64().unwrap(),
+        learning_updates + 1
+    );
+    assert_eq!(
+        after_p["actionValues"]
+            .as_object()
+            .unwrap()
+            .values()
+            .next()
+            .unwrap()["observations"]
+            .as_u64()
+            .unwrap(),
+        action_observations + 1
+    );
+    assert!(after_p["recoveryUntilDecision"].as_u64().unwrap() > 0);
+}
+
+#[test]
+fn temporal_profiles_are_bounded_and_evaluation_default_is_unchanged() {
+    let hash = routing_feature_schema_v4()
+        .unwrap()
+        .hash()
+        .unwrap()
+        .to_hex();
+    let new_config = || {
+        AdaptiveRuntimeConfigV1::new("i06-time".into(), hash.clone(), "routing-utility-v4".into())
+    };
+    let config = new_config();
+    assert_eq!(config.temporal_profile, "evaluationV6");
+    assert_eq!(config.risk_half_life_ms, 1_600);
+    assert_eq!(config.stale_after_ms, 1_600);
+    assert_eq!(config.late_feedback_boost, 1.5);
+
+    let mut agent = new_config();
+    agent.temporal_profile = "agentToolCallsV1".into();
+    agent.risk_half_life_ms = 60_000;
+    agent.stale_after_ms = 300_000;
+    agent.late_feedback_boost = 1.0;
+    assert!(
+        AdaptiveRuntimeEngineV1::new(
+            agent,
+            SharedLearnerV1::new(24, SharedLearnerConfigV1::default()).unwrap()
+        )
+        .is_ok()
+    );
+
+    let mut long_running = new_config();
+    long_running.temporal_profile = "longRunningTasksV1".into();
+    long_running.risk_half_life_ms = 900_000;
+    long_running.stale_after_ms = 3_600_000;
+    long_running.late_feedback_boost = 1.0;
+    assert!(
+        AdaptiveRuntimeEngineV1::new(
+            long_running,
+            SharedLearnerV1::new(24, SharedLearnerConfigV1::default()).unwrap()
+        )
+        .is_ok()
+    );
+
+    for mutate in [
+        (&|c: &mut AdaptiveRuntimeConfigV1| c.risk_half_life_ms = 0) as &dyn Fn(&mut _),
+        (&|c: &mut AdaptiveRuntimeConfigV1| c.stale_after_ms = 604_800_001),
+        (&|c: &mut AdaptiveRuntimeConfigV1| c.late_feedback_boost = 2.1),
+        (&|c: &mut AdaptiveRuntimeConfigV1| c.temporal_profile = "unbounded".into()),
+        (&|c: &mut AdaptiveRuntimeConfigV1| c.risk_half_life_ms = 2_000),
+    ] {
+        let mut invalid = new_config();
+        mutate(&mut invalid);
+        assert!(
+            AdaptiveRuntimeEngineV1::new(
+                invalid,
+                SharedLearnerV1::new(24, SharedLearnerConfigV1::default()).unwrap()
+            )
+            .is_err()
+        );
+    }
 }
 
 #[test]

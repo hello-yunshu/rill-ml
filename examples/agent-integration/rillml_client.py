@@ -56,10 +56,28 @@ class RillError(Exception):
     """Base error. `unknown` means the operation may nevertheless have committed."""
 
     unknown = False
+    request_state = "local_error"
 
-    def __init__(self, message: str, *, request_id: Optional[str] = None):
+    def __init__(
+        self,
+        message: str,
+        *,
+        request_id: Optional[str] = None,
+        request_state: Optional[str] = None,
+    ):
         super().__init__(message)
         self.request_id = request_id
+        if request_state is not None:
+            self.request_state = request_state
+
+    def as_dict(self) -> Dict[str, Any]:
+        return {
+            "type": type(self).__name__,
+            "message": str(self),
+            "unknown": self.unknown,
+            "request_id": self.request_id,
+            "request_state": self.request_state,
+        }
 
 
 class LocalValidationError(RillError):
@@ -71,23 +89,53 @@ class ProtocolError(RillError):
 
 
 class TransportError(RillError):
-    def __init__(self, message: str, *, request_id: Optional[str] = None, unknown: bool = False):
-        super().__init__(message, request_id=request_id)
+    def __init__(
+        self,
+        message: str,
+        *,
+        request_id: Optional[str] = None,
+        unknown: bool = False,
+        request_state: Optional[str] = None,
+    ):
+        super().__init__(
+            message,
+            request_id=request_id,
+            request_state=request_state or ("sent_unknown" if unknown else "transport_unavailable"),
+        )
         self.unknown = unknown
 
 
-class RequestUnknown(TransportError):
-    """Timeout/EOF/framing failure after a request was sent; do not assume rejected."""
+class RequestNotSent(LocalValidationError):
+    """Local validation/admission failed before the request write attempt."""
 
-    def __init__(self, message: str, *, request_id: Optional[str] = None):
-        super().__init__(message, request_id=request_id, unknown=True)
+    request_state = "not_sent"
+
+
+class RequestUnknown(TransportError):
+    """Timeout/EOF/framing failure after a write was attempted; outcome is unknown."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        request_id: Optional[str] = None,
+        request_state: str = "sent_unknown",
+    ):
+        super().__init__(
+            message, request_id=request_id, unknown=True, request_state=request_state,
+        )
 
 
 class DecisionNotRedeemable(RillError):
     """A historical decision exists, but is not new execution authorization."""
 
     def __init__(self, message: str, *, request_id: str, query: Mapping[str, Any]):
-        super().__init__(message, request_id=request_id)
+        status = str(query.get("status") or "unknown")
+        request_state = (
+            "history_unavailable" if status in {"unknown", "pruned"}
+            else "decision_not_redeemable"
+        )
+        super().__init__(message, request_id=request_id, request_state=request_state)
         self.query = dict(query)
 
 
@@ -101,22 +149,26 @@ class RemoteError(RillError):
         request_id: Optional[str] = None,
         raw: Optional[Mapping[str, Any]] = None,
     ):
-        super().__init__(f"{code}: {message}", request_id=request_id)
         self.code = code
         self.retryable = retryable
         self.raw = dict(raw or {})
         # The Rust write-rename-fsync path can fail after a rename. A response
         # error therefore cannot prove that no snapshot became visible.
         self.unknown = code in {"durable_commit_failed", "unknown_commit"}
+        request_state = (
+            "unknown_commit" if code == "unknown_commit"
+            else "commit_failure_unknown" if code == "durable_commit_failed"
+            else "remote_rejected"
+        )
+        super().__init__(
+            f"{code}: {message}", request_id=request_id, request_state=request_state,
+        )
 
     def as_dict(self) -> Dict[str, Any]:
         return {
-            "type": type(self).__name__,
+            **super().as_dict(),
             "code": self.code,
-            "message": str(self),
             "retryable": self.retryable,
-            "unknown": self.unknown,
-            "request_id": self.request_id,
         }
 
 
@@ -176,6 +228,9 @@ class RequestRecord:
     scope: Dict[str, str]
     payload_hash: str
     status: str = "pending"
+    # not_sent is only used before the first write attempt. Once a write has
+    # been attempted, a crash/timeout is ambiguous even if status was pending.
+    send_state: str = "not_sent"
     decision_id: Optional[str] = None
     epoch: Optional[int] = None
     action_id: Optional[str] = None
@@ -191,6 +246,7 @@ class RequestRecord:
             "scope": self.scope,
             "payload_hash": self.payload_hash,
             "status": self.status,
+            "send_state": self.send_state,
             "decision_id": self.decision_id,
             "epoch": self.epoch,
             "action_id": self.action_id,
@@ -213,12 +269,24 @@ class RequestRecord:
                 raise TypeError("scope must be an object")
             if method not in MUTATING_METHODS or not isinstance(rid, str):
                 raise TypeError("unsupported request record")
+            status = str(raw.get("status", "pending"))
+            # Version-1 journals predate send_state. A pinned/pending record
+            # from those versions may have crossed the wire, so fail closed.
+            send_state = str(raw.get("send_state") or (
+                "sent_unknown" if status in {"pending", "unknown", "unknown_commit"}
+                else "sent"
+            ))
+            # sent_unknown also covers a definite unknown_commit response;
+            # record.status preserves the more specific commit state.
+            if send_state not in {"not_sent", "sending", "sent", "sent_unknown"}:
+                raise ValueError("invalid request send_state")
             value = cls(
                 request_id=rid,
                 method=method,
                 scope=dict(scope),
                 payload_hash=str(raw["payload_hash"]),
-                status=str(raw.get("status", "pending")),
+                status=status,
+                send_state=send_state,
                 decision_id=raw.get("decision_id"),
                 epoch=raw.get("epoch"),
                 action_id=raw.get("action_id"),
@@ -305,7 +373,10 @@ def request_payload_hash(method: str, scope: Mapping[str, Any], fields: Mapping[
     now_ms. New code should pass outcome_time_ms to separate stable observation
     time from delivery/retry time. Scope and method are part of the fingerprint.
     """
-    stable_fields = {k: v for k, v in fields.items() if k != "scope"}
+    # include_policy_diagnostics only changes the response projection; the
+    # Runtime's decide-v2 request hash deliberately excludes it.
+    ignored = {"scope", "include_policy_diagnostics"} if method == "decide" else {"scope"}
+    stable_fields = {k: v for k, v in fields.items() if k not in ignored}
     return hashlib.sha256(
         canonical_json({"method": method, "scope": wire_scope(scope), "fields": stable_fields}).encode("utf-8")
     ).hexdigest()
@@ -801,8 +872,15 @@ class RillAdaptiveClient:
                         limit=self.max_decisions_per_scope,
                         pinned=record.decision.status == "pending",
                     )
-                if record.pinned and record.status in {"pending", "unknown"}:
-                    record.status = "unknown"
+                if record.status in {"pending", "unknown", "unknown_commit"}:
+                    if record.send_state == "not_sent" and record.status == "pending":
+                        # Crash between journal creation and the first write:
+                        # no request was sent and no recovery obligation exists.
+                        record.pinned = False
+                        continue
+                    if record.status != "unknown_commit":
+                        record.status = "unknown"
+                    record.send_state = "sent_unknown"
                     record.pinned = True
                     self._unresolved = record
                     self._recovery_required = True
@@ -849,7 +927,10 @@ class RillAdaptiveClient:
         if len(self._requests) > self.max_requests:
             removable = [
                 k for k, r in self._requests.items()
-                if not r.pinned and r.status not in {"pending", "unknown"}
+                if not r.pinned and (
+                    r.status not in {"pending", "unknown"}
+                    or (r.status == "pending" and r.send_state == "not_sent")
+                )
             ]
             while len(self._requests) > self.max_requests and removable:
                 self._requests.pop(removable.pop(0), None)
@@ -872,7 +953,10 @@ class RillAdaptiveClient:
                 record.status = "resolved"
         if self._unresolved is None:
             self._unresolved = next(
-                (r for r in self._requests.values() if r.status == "unknown" and r.pinned),
+                (
+                    r for r in self._requests.values()
+                    if r.status in {"unknown", "unknown_commit"} and r.pinned
+                ),
                 None,
             )
         self._recovery_required = self._unresolved is not None
@@ -889,13 +973,17 @@ class RillAdaptiveClient:
                     f"request id {rid!r} was already used in this scope with different stable payload"
                 )
             self._requests.move_to_end(key)
+            if previous.status in {"rejected", "resolved"}:
+                previous.status = "pending"
+                previous.send_state = "not_sent"
+                previous.pinned = True
             return previous
         # Request identity is scoped. The same random/correlation ID in two
         # different partitions is not a cross-scope payload conflict; scope is
         # always included in the local fingerprint and sent on the wire.
         record = RequestRecord(
             request_id=rid, method=method, scope=wire, payload_hash=digest,
-            status="pending", pinned=False,
+            status="pending", pinned=True,
         )
         self._remember_request(record)
         return record
@@ -1066,9 +1154,16 @@ class RillAdaptiveClient:
                     raise RequestUnknown(
                         "previous mutation is unresolved; query/reconcile its original scope and stable ID before new work",
                         request_id=rid,
+                        request_state=(
+                            "unknown_commit" if unresolved is not None
+                            and unresolved.status == "unknown_commit" else "sent_unknown"
+                        ),
                     )
             if self.process is None or self.process.poll() is not None or self._frames is None:
-                raise TransportError("runtime is not running; call restart() before reconciliation or new work")
+                raise TransportError(
+                    "runtime is not running; call restart() before reconciliation or new work",
+                    request_id=rid,
+                )
             if method in MUTATING_METHODS:
                 request_record = self._check_request_conflict(method, scope, field_map, rid)
                 request_record.decision_id = field_map.get("decision_id")
@@ -1088,13 +1183,25 @@ class RillAdaptiveClient:
             request = {"request_id": rid, "method": method, **field_map}
             try:
                 raw = (json.dumps(request, separators=(",", ":"), allow_nan=False) + "\n").encode("utf-8")
-            except (TypeError, ValueError) as exc:
-                raise LocalValidationError(f"request is not finite JSON: {exc}") from None
-            if len(raw) - 1 > MAX_FRAME:
-                raise LocalValidationError(f"request JSON exceeds {MAX_FRAME} bytes")
+                if len(raw) - 1 > MAX_FRAME:
+                    raise LocalValidationError(f"request JSON exceeds {MAX_FRAME} bytes")
+            except (TypeError, ValueError, LocalValidationError) as exc:
+                if request_record is not None:
+                    request_record.status = "rejected"
+                    request_record.send_state = "not_sent"
+                    request_record.pinned = False
+                    self._save_journal()
+                if isinstance(exc, LocalValidationError):
+                    raise RequestNotSent(str(exc), request_id=rid) from None
+                raise RequestNotSent(f"request is not finite JSON: {exc}", request_id=rid) from None
             process = self.process
             frames = self._frames
             self._trace({"direction": "request", "request": request})
+            if request_record is not None:
+                # Persist the transition before touching stdin. A crash after
+                # this point can no longer be classified as definitely unsent.
+                request_record.send_state = "sending"
+                self._save_journal()
             try:
                 assert process.stdin is not None
                 process.stdin.write(raw)
@@ -1147,7 +1254,13 @@ class RillAdaptiveClient:
                 self._trace({"direction": "response", "request_id": rid, "response": message})
                 if error.get("code") in {"durable_commit_failed", "unknown_commit"}:
                     if request_record is not None:
-                        request_record.status = "unknown"
+                        request_record.status = (
+                            "unknown_commit" if error.get("code") == "unknown_commit"
+                            else "unknown"
+                        )
+                        # Transport phase stays sent_unknown; status retains
+                        # the Runtime's definite unknown-commit error code.
+                        request_record.send_state = "sent_unknown"
                         request_record.pinned = True
                         if self._unresolved is None:
                             self._unresolved = request_record
@@ -1156,6 +1269,7 @@ class RillAdaptiveClient:
                 elif request_record is not None and not error.get("unknown", False):
                     # A definite rejection did not commit this mutation.
                     request_record.status = "rejected"
+                    request_record.send_state = "sent"
                     request_record.pinned = False
                     self._save_journal()
                 raise RemoteError(
@@ -1189,6 +1303,7 @@ class RillAdaptiveClient:
         """Kill a possibly desynchronized process and require reconciliation."""
         if method in MUTATING_METHODS and record is not None:
             record.status = "unknown"
+            record.send_state = "sent_unknown"
             record.pinned = True
             if self._unresolved is None:
                 self._unresolved = record
