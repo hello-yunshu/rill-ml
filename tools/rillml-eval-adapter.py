@@ -49,6 +49,16 @@ class AdaptiveAdapter:
         if not runtime or not Path(runtime).is_absolute():
             raise ValueError(f'absolute --runtime required: {runtime!r}')
         self.argv = [runtime, *rest]
+        self.client_name = 'evaluator'
+        self.partition = 'default'
+        for index, arg in enumerate(rest):
+            if arg == '--client-name' and index + 1 < len(rest):
+                self.client_name = rest[index + 1]
+            elif arg == '--partition' and index + 1 < len(rest):
+                self.partition = rest[index + 1]
+        self._decision_epoch = None
+        self._next_decide_sequence = None
+        self._durable_next_decide_sequence = None
         if evidence_root:
             self.workdir = Path(evidence_root) / f'session-{os.getpid()}-{uuid.uuid4().hex[:12]}'
             self.workdir.mkdir(parents=True, mode=0o700)
@@ -156,19 +166,53 @@ class AdaptiveAdapter:
         return message['result']
 
     @staticmethod
+    def _decision_scope_namespace(client_name, partition):
+        encoded = json.dumps(
+            [len(client_name.encode('utf-8')), client_name,
+             len(partition.encode('utf-8')), partition],
+            sort_keys=True, separators=(',', ':'), ensure_ascii=False,
+        ).encode('utf-8')
+        return hashlib.sha256(encoded).hexdigest()[:32]
+
+    def _observe_evidence(self, evidence):
+        epoch = evidence['decision_epoch']
+        next_sequence = evidence['next_decide_request_sequence']
+        if self._decision_epoch != epoch:
+            self._next_decide_sequence = None
+            self._durable_next_decide_sequence = None
+        if (self._decision_epoch == epoch
+                and self._durable_next_decide_sequence is not None
+                and next_sequence < self._durable_next_decide_sequence):
+            raise ValueError('durable Decide request sequence high-water mark moved backwards')
+        self._decision_epoch = epoch
+        self._next_decide_sequence = max(next_sequence, self._next_decide_sequence or 1)
+        self._durable_next_decide_sequence = next_sequence
+        # The frozen episode evaluator authenticates the original five-field
+        # evidence object. Keep its report contract stable while retaining the
+        # new high-water mark internally and in the raw protocol trace.
+        return {k: v for k, v in evidence.items() if k != 'next_decide_request_sequence'}
+
+    @staticmethod
     def _evidence(value):
-        if set(value) != {'modelIdentity', 'decisionEpoch', 'stateRevision', 'learningUpdates', 'durableSha256'}:
+        fields = {
+            'modelIdentity', 'decisionEpoch', 'stateRevision', 'learningUpdates',
+            'durableSha256', 'nextDecideRequestSequence',
+        }
+        if set(value) != fields:
             raise ValueError(f'invalid evidence fields: {value}')
+        if type(value['nextDecideRequestSequence']) is not int or value['nextDecideRequestSequence'] < 1:
+            raise ValueError('invalid nextDecideRequestSequence')
         return {
             'model_identity': value['modelIdentity'],
             'decision_epoch': value['decisionEpoch'],
             'state_revision': value['stateRevision'],
             'learning_updates': value['learningUpdates'],
             'durable_sha256': value['durableSha256'],
+            'next_decide_request_sequence': value['nextDecideRequestSequence'],
         }
 
     def inspect(self):
-        return self._evidence(self.call('inspect'))
+        return self._observe_evidence(self._evidence(self.call('inspect')))
 
     @staticmethod
     def _wire_view(view):
@@ -191,20 +235,38 @@ class AdaptiveAdapter:
         return self.call('predict', view=self._wire_view(view))
 
     def decide(self, view, now_ms, probe_allowed):
-        result = self.call('decide', view=self._wire_view(view), now_ms=now_ms, probe_allowed=probe_allowed)
+        if self._decision_epoch is None:
+            self.inspect()
+        sequence = self._next_decide_sequence
+        if sequence >= 2**64 - 1:
+            raise ValueError('Decide request sequence exhausted')
+        namespace = self._decision_scope_namespace(self.client_name, self.partition)
+        request_id = f'r-{self._decision_epoch}-{sequence}-{namespace}'
+        # Reserve before sending so an Unknown/transport failure cannot reuse
+        # the same authorization sequence for a different logical view.
+        self._next_decide_sequence = sequence + 1
+        result = self.call(
+            'decide', request_id=request_id, view=self._wire_view(view),
+            now_ms=now_ms, probe_allowed=probe_allowed,
+        )
         if set(result) != {'action_id', 'decision_id', 'state', 'decision_mode'}:
             raise ValueError('decision receipt shape')
-        result['state'] = self._evidence(result['state'])
+        result['state'] = self._observe_evidence(self._evidence(result['state']))
         return result
 
-    def feedback(self, decision_id, action_id, reward, now_ms, outcome):
-        result = self.call(
-            'feedback', decision_id=decision_id, action_id=action_id, reward=reward,
-            now_ms=now_ms, outcome=self._wire_outcome(outcome),
-        )
+    def feedback(self, decision_id, action_id, reward, now_ms, outcome, outcome_time_ms=None):
+        request_id = uuid.uuid4().hex
+        fields = {
+            'request_id': request_id,
+            'decision_id': decision_id, action_id: action_id, 'reward': reward,
+            'now_ms': now_ms, 'outcome': self._wire_outcome(outcome),
+        }
+        if outcome_time_ms is not None:
+            fields['outcome_time_ms'] = outcome_time_ms
+        result = self.call('feedback', **fields)
         if set(result) != {'status', 'decision_id', 'action_id', 'state', 'observation_status'}:
             raise ValueError('feedback receipt shape')
-        result['state'] = self._evidence(result['state'])
+        result['state'] = self._observe_evidence(self._evidence(result['state']))
         return result
 
     def restart(self):

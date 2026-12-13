@@ -13,8 +13,8 @@ use rill_runtime::{
     AdaptiveViewV1, MAX_MEMORY_BYTES, MAX_TABLE_ELEMENTS, PREVIEW_ADAPTIVE_CAPABILITY_V1,
     PreviewHandlerManifestV1, STATEFUL_CONFIGURE_FUEL, STATEFUL_EPOCH_DEADLINE,
     STATEFUL_HANDLE_FUEL, StatefulHandlerMetadataV2, StatefulHandlerV2, TrustStore,
-    WasmAdaptiveLearnerExecutorV1, WasmStatefulHandlerV2, build_signed_preview_handler_pack_v1,
-    load_preview_handler_pack_v1, routing_heuristic_v4,
+    WasmAdaptiveLearnerExecutorV1, WasmStatefulHandlerV2, adaptive_decide_request_id,
+    build_signed_preview_handler_pack_v1, load_preview_handler_pack_v1, routing_heuristic_v4,
 };
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -485,6 +485,10 @@ fn test_scope() -> AdaptiveScopeV1 {
     AdaptiveScopeV1::new("h12-host", "partition-a").unwrap()
 }
 
+fn decide_rid(scope: &AdaptiveScopeV1, sequence: u64) -> String {
+    adaptive_decide_request_id(scope, 1, sequence).unwrap()
+}
+
 fn test_view() -> AdaptiveViewV1 {
     AdaptiveViewV1 {
         scenario_id: "h12".into(),
@@ -547,7 +551,7 @@ fn rejected_wasm_learn_is_not_learned_or_committed_and_retry_is_exactly_once() {
         .into_iter()
         .enumerate()
     {
-        let decision_id = decide(&engine, &scope, &format!("decide-{index}"));
+        let decision_id = decide(&engine, &scope, &decide_rid(&scope, index as u64 + 1));
         let before = engine.inspect(&scope).unwrap();
         let writes_before = writes.get();
         let request_id = format!("feedback-{index}");
@@ -620,7 +624,7 @@ fn trapped_feedback_is_atomic_and_fresh_executor_restores_and_learns_once() {
         .with_executor(wasm);
     let scope = test_scope();
     engine.initialize_scope(&scope, |_| Ok(())).unwrap();
-    let decision_id = decide(&engine, &scope, "trap-decision");
+    let decision_id = decide(&engine, &scope, &decide_rid(&scope, 1));
     let before = engine.inspect(&scope).unwrap();
     let snapshot = engine.export_snapshot().unwrap();
     let request_id = "trap-feedback";

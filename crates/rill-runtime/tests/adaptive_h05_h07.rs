@@ -4,7 +4,7 @@ use rill_ml::adaptive::{SharedLearnerConfigV1, SharedLearnerV1};
 use rill_runtime::{
     AdaptiveCandidateV1, AdaptiveMethodV1, AdaptiveOutcomeV1, AdaptiveReplyV1,
     AdaptiveRuntimeConfigV1, AdaptiveRuntimeEngineV1, AdaptiveScopeV1, AdaptiveViewV1,
-    DecisionReceiptV1, routing_feature_schema_v4,
+    DecisionReceiptV1, adaptive_decide_request_id, routing_feature_schema_v4,
 };
 use serde_json::Value;
 
@@ -32,6 +32,10 @@ fn engine_with(config: AdaptiveRuntimeConfigV1) -> AdaptiveRuntimeEngineV1 {
 
 fn scope() -> AdaptiveScopeV1 {
     AdaptiveScopeV1::new("host", "h05-h07").unwrap()
+}
+
+fn decide_rid(epoch: u64, sequence: u64) -> String {
+    adaptive_decide_request_id(&scope(), epoch, sequence).unwrap()
 }
 
 fn features() -> Vec<f64> {
@@ -280,7 +284,8 @@ fn selected_policy_score<'a>(
 fn h05_risk_is_atomic_and_survives_duplicates_cancel_expiry_out_of_order_and_restart() {
     let config = config();
     let engine = engine_with(config.clone());
-    let first = decide(&engine, "decide-1", 0, one("a"), false);
+    let first_request = decide_rid(1, 1);
+    let first = decide(&engine, &first_request, 0, one("a"), false);
     let did1 = first.decision_id.unwrap();
     feedback(
         &engine,
@@ -297,7 +302,7 @@ fn h05_risk_is_atomic_and_survives_duplicates_cancel_expiry_out_of_order_and_res
     let before_duplicate = serde_json::to_value(engine.export_snapshot().unwrap()).unwrap();
     let duplicate = feedback(
         &engine,
-        "feedback-duplicate",
+        "feedback-1",
         &did1,
         "a",
         0.8,
@@ -312,10 +317,10 @@ fn h05_risk_is_atomic_and_survives_duplicates_cancel_expiry_out_of_order_and_res
         before_duplicate,
         "duplicate must not mutate risk, learner, ledger or revision"
     );
-    let replay = try_decide(&engine, "decide-1", 180, one("a"), false).unwrap_err();
+    let replay = try_decide(&engine, &first_request, 180, one("a"), false).unwrap_err();
     assert_eq!(replay.code, "decision_already_committed");
 
-    let pending = decide(&engine, "decide-cancel", 100, one("a"), false);
+    let pending = decide(&engine, &decide_rid(1, 2), 100, one("a"), false);
     let cancel_did = pending.decision_id.unwrap();
     engine
         .handle(
@@ -343,8 +348,8 @@ fn h05_risk_is_atomic_and_survives_duplicates_cancel_expiry_out_of_order_and_res
     assert_eq!(cancelled.code, "decision_cancelled");
     assert_eq!(diagnostics(&engine)["riskObservationUpdates"], 1);
 
-    let second = decide(&engine, "decide-2", 200, one("a"), false);
-    let third = decide(&engine, "decide-3", 300, one("a"), false);
+    let second = decide(&engine, &decide_rid(1, 3), 200, one("a"), false);
+    let third = decide(&engine, &decide_rid(1, 4), 300, one("a"), false);
     let did2 = second.decision_id.unwrap();
     let did3 = third.decision_id.unwrap();
     feedback(
@@ -378,7 +383,7 @@ fn h05_risk_is_atomic_and_survives_duplicates_cancel_expiry_out_of_order_and_res
     );
     assert!(query(&engine, &did3).observation.unwrap().risk_update);
 
-    let fourth = decide(&engine, "decide-expire", 500, one("a"), false);
+    let fourth = decide(&engine, &decide_rid(1, 5), 500, one("a"), false);
     let did4 = fourth.decision_id.unwrap();
     let expired = try_feedback(
         &engine,
@@ -417,7 +422,8 @@ fn h05_same_reward_has_distinct_risk_scores_and_unknown_is_not_zero_filled() {
         let pending = (0..4u64)
             .map(|i| {
                 let now = i * 100;
-                let decision = decide(engine, &format!("{prefix}-d{i}"), now, one("a"), false);
+                let request_id = decide_rid(1, i + 1);
+                let decision = decide(engine, &request_id, now, one("a"), false);
                 (i, now, decision.decision_id.unwrap())
             })
             .collect::<Vec<_>>();
@@ -435,8 +441,8 @@ fn h05_same_reward_has_distinct_risk_scores_and_unknown_is_not_zero_filled() {
         }
     }
     let high_diag = diagnostics(&high);
-    let low_predict = decide(&low, "predict-low", 400, one("a"), false);
-    let high_predict = decide(&high, "predict-high", 400, one("a"), false);
+    let low_predict = decide(&low, &decide_rid(1, 5), 400, one("a"), false);
+    let high_predict = decide(&high, &decide_rid(1, 5), 400, one("a"), false);
     let low_score = selected_policy_score(&low_predict, "a");
     let high_score = selected_policy_score(&high_predict, "a");
     assert!(high_score.risk_penalty > low_score.risk_penalty);
@@ -461,7 +467,7 @@ fn h05_same_reward_has_distinct_risk_scores_and_unknown_is_not_zero_filled() {
             candidate("b", features(), true),
         ],
     );
-    let decision = decide(&high, "after-block", 500, both, false);
+    let decision = decide(&high, &decide_rid(1, 6), 500, both, false);
     assert_eq!(decision.action_id.as_deref(), Some("b"));
     let a = selected_policy_score(&decision, "a");
     let b = selected_policy_score(&decision, "b");
@@ -485,13 +491,7 @@ fn h06_recovery_does_not_bypass_risk_or_budget_and_labels_safe_exploit() {
     let pending = (0..5u64)
         .map(|i| {
             let now = i * 100;
-            let decision = decide(
-                &engine,
-                &format!("risk-recovery-d{i}"),
-                now,
-                one("a"),
-                false,
-            );
+            let decision = decide(&engine, &decide_rid(1, i + 1), now, one("a"), false);
             (i, now, decision.decision_id.unwrap())
         })
         .collect::<Vec<_>>();
@@ -514,7 +514,7 @@ fn h06_recovery_does_not_bypass_risk_or_budget_and_labels_safe_exploit() {
             .unwrap()
             > 0
     );
-    let rejected = decide(&engine, "blocked-predict", 550, one("a"), false);
+    let rejected = decide(&engine, &decide_rid(1, 6), 550, one("a"), false);
     // decisions_seen=6 is inside recovery; no probe permit means no execution.
     assert_eq!(rejected.action_id, None);
     assert_eq!(
@@ -524,13 +524,7 @@ fn h06_recovery_does_not_bypass_risk_or_budget_and_labels_safe_exploit() {
 
     for step in 7..=29u64 {
         let now = 60 + step * 10;
-        let receipt = decide(
-            &engine,
-            &format!("recovery-wait-{step}"),
-            now,
-            one("a"),
-            step % 16 == 1,
-        );
+        let receipt = decide(&engine, &decide_rid(1, step), now, one("a"), step % 16 == 1);
         assert_eq!(
             receipt.action_id, None,
             "recovery/probe must not bypass risk at step {step}"
@@ -546,7 +540,7 @@ fn h06_recovery_does_not_bypass_risk_or_budget_and_labels_safe_exploit() {
             candidate("b", features(), true),
         ],
     );
-    let fallback = decide(&engine, "safe-fallback", 360, both, false);
+    let fallback = decide(&engine, &decide_rid(1, 30), 360, both, false);
     assert_eq!(fallback.action_id.as_deref(), Some("b"));
     assert_eq!(fallback.decision_mode, "exploit");
     assert!(fallback.policy.as_ref().unwrap().safe_fallback);
@@ -559,7 +553,7 @@ fn h06_recovery_does_not_bypass_risk_or_budget_and_labels_safe_exploit() {
     let before = serde_json::to_value(engine.export_snapshot().unwrap()).unwrap();
     let error = try_decide(
         &engine,
-        "budget-bypass",
+        &decide_rid(1, 31),
         370,
         view("budget", vec![candidate("a", over_budget, true)]),
         false,
@@ -593,7 +587,7 @@ fn h06_probe_cadence_cap_restart_and_least_supported_fairness() {
     let mut storage;
     for step in 1..=300u64 {
         let now = step * 1_700;
-        let request = format!("probe-d{step}");
+        let request = decide_rid(1, step);
         let receipt = decide(active, &request, now, view(), true);
         if receipt.decision_mode == "probe" {
             assert!((step - 1) % 16 == 0);
@@ -652,7 +646,7 @@ fn h06_probe_cadence_cap_restart_and_least_supported_fairness() {
     // merely fixed ordinal rotation: b is supported after step 1, so a must be
     // chosen at step 17 even if scores/order are unchanged.
     let fairness = engine_with(config);
-    let first = decide(&fairness, "fair-d1", 0, view(), true);
+    let first = decide(&fairness, &decide_rid(1, 1), 0, view(), true);
     assert_eq!(first.decision_mode, "probe");
     let first_id = first.action_id.unwrap();
     let did = first.decision_id.unwrap();
@@ -668,7 +662,7 @@ fn h06_probe_cadence_cap_restart_and_least_supported_fairness() {
     );
     for step in 2..=17u64 {
         let now = step * 1_700;
-        let receipt = decide(&fairness, &format!("fair-d{step}"), now, view(), true);
+        let receipt = decide(&fairness, &decide_rid(1, step), now, view(), true);
         if step == 17 {
             assert_eq!(receipt.decision_mode, "probe");
             assert_ne!(receipt.action_id.as_deref(), Some(first_id.as_str()));
@@ -704,7 +698,7 @@ fn h07_frozen_weights_adapt_risk_but_frozen_policy_digest_and_output_are_stable(
         let now = i * 100;
         let reward = if i < 5 { -0.5 } else { 0.5 };
         for (engine, prefix) in [(&weights_engine, "weights"), (&policy_engine, "policy")] {
-            let decision = decide(engine, &format!("{prefix}-d{i}"), now, one("a"), false);
+            let decision = decide(engine, &decide_rid(1, i + 1), now, one("a"), false);
             let did = decision.decision_id.unwrap();
             feedback(
                 engine,
@@ -739,8 +733,15 @@ fn h07_frozen_weights_adapt_risk_but_frozen_policy_digest_and_output_are_stable(
     let restored_a = restore(&policy_engine, &frozen_policy);
     let restored_b = restore(&policy_engine, &frozen_policy);
     let view = one("a");
-    let a = decide(&restored_a, "deterministic", 1_100, view.clone(), true);
-    let b = decide(&restored_b, "deterministic", 1_100, view, true);
+    let deterministic_request = decide_rid(1, 11);
+    let a = decide(
+        &restored_a,
+        &deterministic_request,
+        1_100,
+        view.clone(),
+        true,
+    );
+    let b = decide(&restored_b, &deterministic_request, 1_100, view, true);
     assert_eq!(a.action_id, b.action_id);
     assert_eq!(a.decision_mode, b.decision_mode);
     assert_eq!(a.policy, b.policy);
@@ -748,7 +749,7 @@ fn h07_frozen_weights_adapt_risk_but_frozen_policy_digest_and_output_are_stable(
     let mut online = config();
     online.learning_enabled = true;
     let online_engine = engine_with(online);
-    let decision = decide(&online_engine, "online-d1", 0, one("a"), false);
+    let decision = decide(&online_engine, &decide_rid(1, 1), 0, one("a"), false);
     let did = decision.decision_id.unwrap();
     feedback(
         &online_engine,
@@ -795,7 +796,7 @@ fn h05_legacy_partition_without_risk_fields_restores_without_fabricated_observat
 
     let config = config();
     let engine = engine_with(config.clone());
-    let decision = decide(&engine, "legacy-d1", 0, one("a"), false);
+    let decision = decide(&engine, &decide_rid(1, 1), 0, one("a"), false);
     let did = decision.decision_id.unwrap();
     feedback(
         &engine,
@@ -878,7 +879,7 @@ fn h05_dynamic_action_policy_buckets_are_bounded() {
     for index in 0..300u64 {
         let id = format!("dynamic-{index}");
         let now = index * 10;
-        let decision = decide(&engine, &format!("dynamic-d-{index}"), now, one(&id), false);
+        let decision = decide(&engine, &decide_rid(1, index + 1), now, one(&id), false);
         let did = decision.decision_id.unwrap();
         feedback(
             &engine,
@@ -912,7 +913,7 @@ fn h16_dynamic_unknown_rename_permutation_exact_tie_and_duplicate_ids() {
             candidate("b", distinct.clone(), true),
         ],
     );
-    let first = decide(&engine, "predict-original", 0, original, false);
+    let first = decide(&engine, &decide_rid(1, 1), 0, original, false);
     let selected_original = first.action_id.unwrap();
 
     let renamed = view(
@@ -922,7 +923,7 @@ fn h16_dynamic_unknown_rename_permutation_exact_tie_and_duplicate_ids() {
             candidate("x-a", features(), true),
         ],
     );
-    let second = decide(&engine, "predict-renamed", 0, renamed, false);
+    let second = decide(&engine, &decide_rid(1, 2), 0, renamed, false);
     let selected_renamed = second.action_id.unwrap();
     let expected = if selected_original == "a" {
         "x-a"
@@ -942,7 +943,7 @@ fn h16_dynamic_unknown_rename_permutation_exact_tie_and_duplicate_ids() {
             candidate("new", features(), true),
         ],
     );
-    let tie = decide(&engine, "predict-tie", 0, tied, false);
+    let tie = decide(&engine, &decide_rid(1, 3), 0, tied, false);
     assert!(tie.policy.as_ref().unwrap().exact_score_tie);
     assert_eq!(tie.policy.as_ref().unwrap().scores.len(), 3);
     assert!(
@@ -961,11 +962,11 @@ fn h16_dynamic_unknown_rename_permutation_exact_tie_and_duplicate_ids() {
             candidate("same", features(), true),
         ],
     );
-    let error = try_decide(&engine, "duplicate-id", 0, duplicate, false).unwrap_err();
+    let error = try_decide(&engine, &decide_rid(1, 4), 0, duplicate, false).unwrap_err();
     assert_eq!(error.code, "invalid_action_id");
 
     let forbidden = view("forbidden", vec![candidate("new", features(), false)]);
-    let defer = decide(&engine, "forbidden-defer", 0, forbidden, true);
+    let defer = decide(&engine, &decide_rid(1, 5), 0, forbidden, true);
     assert_eq!(defer.action_id, None);
     assert_eq!(defer.decision_mode, "defer");
     assert_eq!(

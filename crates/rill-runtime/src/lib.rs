@@ -31,7 +31,8 @@ pub use adaptive_runtime::{
     AdaptiveRuntimeSnapshotV1, AdaptiveScopeV1, AdaptiveViewV1, CancelReceiptV1,
     DecisionPolicyDiagnosticsV1, DecisionReceiptV1, DecisionRiskV1, EvidenceStateV1,
     FeedbackReceiptV1, NativeAdaptiveLearnerExecutorV1, QueryObservationV1, QueryReceiptV1,
-    routing_feature_schema_v4, routing_heuristic_v4, validate_v4_features,
+    adaptive_decide_request_id, routing_feature_schema_v4, routing_heuristic_v4,
+    validate_v4_features,
 };
 #[cfg(feature = "wasm")]
 pub use adaptive_wasm_executor::WasmAdaptiveLearnerExecutorV1;

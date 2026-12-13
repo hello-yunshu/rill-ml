@@ -9,8 +9,8 @@ use rill_ml::adaptive::{SharedLearnerConfigV1, SharedLearnerV1};
 use rill_runtime::{
     AdaptiveCandidateV1, AdaptiveError, AdaptiveMethodV1, AdaptiveOutcomeV1, AdaptiveReplyV1,
     AdaptiveRuntimeConfigV1, AdaptiveRuntimeEngineV1, AdaptiveRuntimeSnapshotV1, AdaptiveScopeV1,
-    AdaptiveViewV1, DecisionReceiptV1, QueryReceiptV1, routing_feature_schema_v4,
-    validate_v4_features,
+    AdaptiveViewV1, DecisionReceiptV1, QueryReceiptV1, adaptive_decide_request_id,
+    routing_feature_schema_v4, validate_v4_features,
 };
 
 const MODEL: &str = "adaptive-ledger-test";
@@ -46,6 +46,10 @@ fn setup(config: AdaptiveRuntimeConfigV1) -> (AdaptiveRuntimeEngineV1, AdaptiveS
         .initialize_scope(&scope, persist_ok(&writes))
         .expect("initialize scope");
     (engine, scope, writes)
+}
+
+fn decide_rid(scope: &AdaptiveScopeV1, epoch: u64, sequence: u64) -> String {
+    adaptive_decide_request_id(scope, epoch, sequence).expect("valid Decide request ID")
 }
 
 fn persist_ok(
@@ -240,7 +244,14 @@ fn error_code<T: std::fmt::Debug>(result: Result<T, AdaptiveError>) -> String {
 #[test]
 fn duplicate_feedback_learns_exactly_once() {
     let (engine, scope, writes) = setup(config());
-    let decision = decide(&engine, &scope, &writes, "decide-1", 0, one_action("a"));
+    let decision = decide(
+        &engine,
+        &scope,
+        &writes,
+        &decide_rid(&scope, 1, 1),
+        0,
+        one_action("a"),
+    );
     let did = decision_id(&decision);
     let feedback = feedback_method(&did, "a", 0.5, 100, "feedback-1");
 
@@ -259,8 +270,8 @@ fn duplicate_feedback_learns_exactly_once() {
 
     let committed = snapshot_value(&engine);
     let writes_after_commit = writes.get();
-    let duplicate = try_feedback(&engine, &scope, &writes, "feedback-2", 200, feedback)
-        .expect("identical duplicate is idempotent");
+    let duplicate = try_feedback(&engine, &scope, &writes, "feedback-1", 200, feedback)
+        .expect("identical retry with the original request ID is idempotent");
     assert_eq!(duplicate.state.learning_updates, 1);
     assert_eq!(duplicate.state.state_revision, first.state.state_revision);
     assert_eq!(
@@ -275,7 +286,14 @@ fn duplicate_feedback_learns_exactly_once() {
 #[test]
 fn conflicting_duplicate_is_rejected_without_mutation() {
     let (engine, scope, writes) = setup(config());
-    let decision = decide(&engine, &scope, &writes, "decide-1", 0, one_action("a"));
+    let decision = decide(
+        &engine,
+        &scope,
+        &writes,
+        &decide_rid(&scope, 1, 1),
+        0,
+        one_action("a"),
+    );
     let did = decision_id(&decision);
 
     let first = try_feedback(
@@ -306,7 +324,14 @@ fn conflicting_duplicate_is_rejected_without_mutation() {
 #[test]
 fn wrong_action_is_rejected_and_pending_remains_redeemable() {
     let (engine, scope, writes) = setup(config());
-    let decision = decide(&engine, &scope, &writes, "decide-1", 0, one_action("a"));
+    let decision = decide(
+        &engine,
+        &scope,
+        &writes,
+        &decide_rid(&scope, 1, 1),
+        0,
+        one_action("a"),
+    );
     let did = decision_id(&decision);
     let before = snapshot_value(&engine);
 
@@ -346,8 +371,22 @@ fn out_of_order_feedback_uses_decision_time_features_in_delivery_order() {
     let features_b = view_b.candidates[0].features.clone();
     assert_ne!(features_a, features_b);
 
-    let decision_a = decide(&engine, &scope, &writes, "decide-a", 0, view_a);
-    let decision_b = decide(&engine, &scope, &writes, "decide-b", 100, view_b);
+    let decision_a = decide(
+        &engine,
+        &scope,
+        &writes,
+        &decide_rid(&scope, 1, 1),
+        0,
+        view_a,
+    );
+    let decision_b = decide(
+        &engine,
+        &scope,
+        &writes,
+        &decide_rid(&scope, 1, 2),
+        100,
+        view_b,
+    );
     let did_a = decision_id(&decision_a);
     let did_b = decision_id(&decision_b);
 
@@ -398,7 +437,14 @@ fn ttl_expiry_reclaims_pending_and_rejects_late_feedback_without_reward() {
     let mut config = config();
     config.ttl_ms = 1_000;
     let (engine, scope, writes) = setup(config);
-    let decision = decide(&engine, &scope, &writes, "decide-1", 0, one_action("a"));
+    let decision = decide(
+        &engine,
+        &scope,
+        &writes,
+        &decide_rid(&scope, 1, 1),
+        0,
+        one_action("a"),
+    );
     let did = decision_id(&decision);
     let before_late = snapshot_value(&engine);
 
@@ -426,7 +472,14 @@ fn ttl_expiry_reclaims_pending_and_rejects_late_feedback_without_reward() {
 
     // A subsequent decision performs pending reclamation before reserving a
     // new sequence; the old receipt is then visibly expired.
-    let replacement = decide(&engine, &scope, &writes, "decide-2", 1_001, one_action("a"));
+    let replacement = decide(
+        &engine,
+        &scope,
+        &writes,
+        &decide_rid(&scope, 1, 2),
+        1_001,
+        one_action("a"),
+    );
     assert!(replacement.decision_id.is_some());
     assert_eq!(query(&engine, &scope, &did).status, "expired");
     let after_reclaim = snapshot_value(&engine);
@@ -447,7 +500,14 @@ fn ttl_expiry_reclaims_pending_and_rejects_late_feedback_without_reward() {
 #[test]
 fn invalid_time_is_atomic_and_pending_survives() {
     let (engine, scope, writes) = setup(config());
-    let decision = decide(&engine, &scope, &writes, "decide-1", 100, one_action("a"));
+    let decision = decide(
+        &engine,
+        &scope,
+        &writes,
+        &decide_rid(&scope, 1, 1),
+        100,
+        one_action("a"),
+    );
     let did = decision_id(&decision);
     let before = snapshot_value(&engine);
 
@@ -489,7 +549,14 @@ fn invalid_time_is_atomic_and_pending_survives() {
 #[test]
 fn invalid_reward_is_atomic_and_pending_survives() {
     let (engine, scope, writes) = setup(config());
-    let decision = decide(&engine, &scope, &writes, "decide-1", 100, one_action("a"));
+    let decision = decide(
+        &engine,
+        &scope,
+        &writes,
+        &decide_rid(&scope, 1, 1),
+        100,
+        one_action("a"),
+    );
     let did = decision_id(&decision);
     let before = snapshot_value(&engine);
 
@@ -532,7 +599,14 @@ fn invalid_reward_is_atomic_and_pending_survives() {
 fn restart_restores_pending_and_committed_deduplication_state() {
     let config = config();
     let (runtime, scope, writes) = setup(config.clone());
-    let decision = decide(&runtime, &scope, &writes, "decide-1", 0, one_action("a"));
+    let decision = decide(
+        &runtime,
+        &scope,
+        &writes,
+        &decide_rid(&scope, 1, 1),
+        0,
+        one_action("a"),
+    );
     let did = decision_id(&decision);
 
     let pending_json = snapshot_bytes(&runtime);
@@ -585,7 +659,14 @@ fn restart_restores_pending_and_committed_deduplication_state() {
 #[test]
 fn stale_epoch_feedback_cannot_revive_old_decision() {
     let (engine, scope, writes) = setup(config());
-    let old = decide(&engine, &scope, &writes, "decide-old", 0, one_action("a"));
+    let old = decide(
+        &engine,
+        &scope,
+        &writes,
+        &decide_rid(&scope, 1, 1),
+        0,
+        one_action("a"),
+    );
     let old_id = decision_id(&old);
     assert!(old_id.starts_with("d-1-1-") && old_id.split('-').count() == 4);
 
@@ -608,7 +689,14 @@ fn stale_epoch_feedback_cannot_revive_old_decision() {
     assert_unchanged(&engine, &before, "stale epoch feedback");
     assert_eq!(query(&engine, &scope, &old_id).status, "unknown");
 
-    let new = decide(&engine, &scope, &writes, "decide-new", 300, one_action("a"));
+    let new = decide(
+        &engine,
+        &scope,
+        &writes,
+        &decide_rid(&scope, 2, 1),
+        300,
+        one_action("a"),
+    );
     let new_id = decision_id(&new);
     assert!(new_id.starts_with("d-2-1-"));
     let before_stale_retry = snapshot_value(&engine);
@@ -637,7 +725,7 @@ fn all_candidates_disallowed_defers_without_pending_or_guessed_feedback() {
         "no-legal",
         vec![candidate("a", 0, false), candidate("b", 1, false)],
     );
-    let deferred = decide(&engine, &scope, &writes, "decide-defer", 0, view);
+    let deferred = decide(&engine, &scope, &writes, &decide_rid(&scope, 1, 1), 0, view);
     assert_eq!(deferred.decision_mode, "defer");
     assert_eq!(deferred.action_id, None);
     assert_eq!(deferred.decision_id, None);
@@ -677,7 +765,7 @@ fn all_candidates_disallowed_defers_without_pending_or_guessed_feedback() {
         &engine,
         &scope,
         &writes,
-        "decide-allowed",
+        &decide_rid(&scope, 1, 2),
         200,
         one_action("a"),
     );
@@ -694,15 +782,43 @@ fn capacity_rejects_new_reservation_but_preserves_earlier_feedback_redeemability
     config.max_snapshot_bytes = 64 * 1024;
     let (engine, scope, writes) = setup(config.clone());
 
-    let first = decide(&engine, &scope, &writes, "decide-a", 0, one_action("a"));
-    let second = decide(&engine, &scope, &writes, "decide-b", 100, one_action("a"));
-    let third = decide(&engine, &scope, &writes, "decide-c", 200, one_action("a"));
+    let first = decide(
+        &engine,
+        &scope,
+        &writes,
+        &decide_rid(&scope, 1, 1),
+        0,
+        one_action("a"),
+    );
+    let second = decide(
+        &engine,
+        &scope,
+        &writes,
+        &decide_rid(&scope, 1, 2),
+        100,
+        one_action("a"),
+    );
+    let third = decide(
+        &engine,
+        &scope,
+        &writes,
+        &decide_rid(&scope, 1, 3),
+        200,
+        one_action("a"),
+    );
     let first_id = decision_id(&first);
     let second_id = decision_id(&second);
     let third_id = decision_id(&third);
 
     let before_full = snapshot_value(&engine);
-    let rejected = try_decide(&engine, &scope, &writes, "decide-d", 300, one_action("a"));
+    let rejected = try_decide(
+        &engine,
+        &scope,
+        &writes,
+        &decide_rid(&scope, 1, 4),
+        300,
+        one_action("a"),
+    );
     assert_eq!(error_code(rejected), "capacity_exceeded");
     assert_unchanged(&engine, &before_full, "decide at pending capacity");
 
@@ -720,7 +836,14 @@ fn capacity_rejects_new_reservation_but_preserves_earlier_feedback_redeemability
     .expect("newer B feedback");
     assert_eq!(redeemed_second.state.learning_updates, 1);
 
-    let fourth = decide(&engine, &scope, &writes, "decide-d", 500, one_action("a"));
+    let fourth = decide(
+        &engine,
+        &scope,
+        &writes,
+        &decide_rid(&scope, 1, 4),
+        500,
+        one_action("a"),
+    );
     let fourth_id = decision_id(&fourth);
     assert!(fourth_id.starts_with("d-1-4-"), "{fourth_id}");
     assert_eq!(query(&engine, &scope, &first_id).status, "pending");
@@ -756,7 +879,7 @@ fn completed_history_must_not_block_a_new_decision_at_record_capacity() {
     let (engine, scope, writes) = setup(config);
 
     for index in 0..MAX_RECORDS as u64 {
-        let request = format!("decide-{index}");
+        let request = decide_rid(&scope, 1, index + 1);
         let decision = decide(
             &engine,
             &scope,
@@ -782,7 +905,14 @@ fn completed_history_must_not_block_a_new_decision_at_record_capacity() {
     // Both retained records are committed and no pending reservation remains.
     // Completed history must be reclaimable before admitting sequence 3;
     // otherwise long-lived same-scope learning stops at max_records.
-    let third = decide(&engine, &scope, &writes, "decide-2", 300, one_action("a"));
+    let third = decide(
+        &engine,
+        &scope,
+        &writes,
+        &decide_rid(&scope, 1, 3),
+        300,
+        one_action("a"),
+    );
     let third_id = decision_id(&third);
     assert!(third_id.starts_with("d-1-3-"));
     assert_eq!(third.state.learning_updates, MAX_RECORDS as u64);
@@ -805,12 +935,19 @@ fn scopes_are_isolated_and_cross_scope_feedback_cannot_mutate_either_partition()
 
     // Give X two records and Y a different sequence. X's d-1-2 identity is not
     // a valid Y record; the whole-engine snapshot must remain untouched.
-    decide(&engine, &scope_x, &writes, "x-decide-1", 0, one_action("a"));
+    decide(
+        &engine,
+        &scope_x,
+        &writes,
+        &decide_rid(&scope_x, 1, 1),
+        0,
+        one_action("a"),
+    );
     let x2 = decide(
         &engine,
         &scope_x,
         &writes,
-        "x-decide-2",
+        &decide_rid(&scope_x, 1, 2),
         100,
         one_action("a"),
     );
@@ -818,7 +955,7 @@ fn scopes_are_isolated_and_cross_scope_feedback_cannot_mutate_either_partition()
         &engine,
         &scope_y,
         &writes,
-        "y-decide-1",
+        &decide_rid(&scope_y, 1, 1),
         200,
         one_action("a"),
     );
@@ -904,7 +1041,7 @@ fn same_scope_10000_decisions_and_feedback_remain_bounded_across_midpoint_restor
 
     for index in 0..TOTAL {
         let now_ms = index * 10;
-        let request = format!("decide-{index}");
+        let request = decide_rid(&scope, 1, index + 1);
         let decision_view = view(
             &format!("pressure-{index}"),
             vec![candidate("a", index % 4, true)],
@@ -1116,7 +1253,7 @@ fn rollback_requires_explicit_good_and_preserves_it_during_learning() {
     assert_eq!(error.code, "no_previous_good");
     assert_unchanged(&engine, &before, "missing previous-good");
 
-    let first = commit_one_feedback(&engine, &scope, &writes, "d1", "f1", 0);
+    let first = commit_one_feedback(&engine, &scope, &writes, &decide_rid(&scope, 1, 1), "f1", 0);
     let first_did = decision_id(&first);
     let good = engine
         .mark_previous_good(&scope, 200, persist_ok(&writes))
@@ -1124,7 +1261,14 @@ fn rollback_requires_explicit_good_and_preserves_it_during_learning() {
     assert_eq!(good.learning_updates, 1);
     assert_eq!(good.decision_epoch, 1);
 
-    commit_one_feedback(&engine, &scope, &writes, "d2", "f2", 300);
+    commit_one_feedback(
+        &engine,
+        &scope,
+        &writes,
+        &decide_rid(&scope, 1, 2),
+        "f2",
+        300,
+    );
     let after_learning = snapshot_value(&engine);
     assert_eq!(
         after_learning["partitions"][0][1]["learner"]["learning_updates"],
@@ -1183,7 +1327,14 @@ fn rollback_requires_explicit_good_and_preserves_it_during_learning() {
     assert_eq!(error_code(stale), "stale_epoch_or_sequence");
 
     // Sequence numbers restart at one, but the epoch prevents identity reuse.
-    let new_decision = decide(&restored, &scope, &writes, "d3", 600, one_action("a"));
+    let new_decision = decide(
+        &restored,
+        &scope,
+        &writes,
+        &decide_rid(&scope, 2, 1),
+        600,
+        one_action("a"),
+    );
     let new_did = decision_id(&new_decision);
     assert!(new_did.starts_with("d-2-1-"));
     let new_feedback = try_feedback(
@@ -1202,7 +1353,14 @@ fn rollback_requires_explicit_good_and_preserves_it_during_learning() {
 fn promote_validated_candidate_fences_old_epoch_and_persists_across_restart() {
     let config = config();
     let (engine, scope, writes) = setup(config.clone());
-    let old = commit_one_feedback(&engine, &scope, &writes, "d-old", "f-old", 0);
+    let old = commit_one_feedback(
+        &engine,
+        &scope,
+        &writes,
+        &decide_rid(&scope, 1, 1),
+        "f-old",
+        0,
+    );
     let old_did = decision_id(&old);
 
     let wrong_dimensions =
@@ -1238,7 +1396,14 @@ fn promote_validated_candidate_fences_old_epoch_and_persists_across_restart() {
     let restored = restore_engine(&config, &snapshot_bytes(&engine));
     let evidence = restored.inspect(&scope).expect("restored promotion");
     assert_eq!(evidence, promoted);
-    let decision = decide(&restored, &scope, &writes, "d-new", 300, one_action("a"));
+    let decision = decide(
+        &restored,
+        &scope,
+        &writes,
+        &decide_rid(&scope, 2, 1),
+        300,
+        one_action("a"),
+    );
     assert!(decision_id(&decision).starts_with("d-2-1-"));
 
     // Keep the wrong-dimension value used above visibly consumed in this test
@@ -1252,7 +1417,15 @@ fn promote_validated_candidate_fences_old_epoch_and_persists_across_restart() {
 #[test]
 fn correlation_query_returns_record_and_defer_replay_is_idempotent() {
     let (engine, scope, writes) = setup(config());
-    let decision = decide(&engine, &scope, &writes, "decide-1", 0, one_action("a"));
+    let decide_request = decide_rid(&scope, 1, 1);
+    let decision = decide(
+        &engine,
+        &scope,
+        &writes,
+        &decide_request,
+        0,
+        one_action("a"),
+    );
     let did = decision_id(&decision);
     let method = feedback_method(&did, "a", 0.5, 100, "feedback-1");
     try_feedback(&engine, &scope, &writes, "feedback-1", 120, method).expect("feedback");
@@ -1275,11 +1448,12 @@ fn correlation_query_returns_record_and_defer_replay_is_idempotent() {
     assert_eq!(query.action_id.as_deref(), Some("a"));
 
     let before = snapshot_value(&engine);
+    let defer_request = decide_rid(&scope, 1, 2);
     let deferred = decide(
         &engine,
         &scope,
         &writes,
-        "defer-1",
+        &defer_request,
         200,
         view("none", vec![candidate("blocked", 0, false)]),
     );
@@ -1290,7 +1464,7 @@ fn correlation_query_returns_record_and_defer_replay_is_idempotent() {
         &engine,
         &scope,
         &writes,
-        "defer-1",
+        &defer_request,
         210,
         view("none", vec![candidate("blocked", 0, false)]),
     );
@@ -1306,7 +1480,7 @@ fn correlation_query_returns_record_and_defer_replay_is_idempotent() {
         "query-defer",
         AdaptiveMethodV1::Query {
             decision_id: None,
-            request_id: Some("defer-1".into()),
+            request_id: Some(defer_request.clone()),
         },
         220,
         |_| Ok(()),
@@ -1319,14 +1493,21 @@ fn correlation_query_returns_record_and_defer_replay_is_idempotent() {
 
     // A defer and the next selected decision share sequence 1 because a defer
     // consumes no identity. Correlation must not resolve to the later record.
-    let next = decide(&engine, &scope, &writes, "decide-2", 230, one_action("a"));
+    let next = decide(
+        &engine,
+        &scope,
+        &writes,
+        &decide_rid(&scope, 1, 3),
+        230,
+        one_action("a"),
+    );
     assert!(decision_id(&next).starts_with("d-1-2-"));
     let defer_query = match engine.handle(
         &scope,
         "query-defer-after-next",
         AdaptiveMethodV1::Query {
             decision_id: None,
-            request_id: Some("defer-1".into()),
+            request_id: Some(defer_request.clone()),
         },
         240,
         |_| Ok(()),
@@ -1352,7 +1533,7 @@ fn recovery_uses_heuristic_without_resetting_learner_and_advances_by_decision_st
             &engine,
             &scope,
             &writes,
-            &format!("drift-d{i}"),
+            &decide_rid(&scope, 1, i + 1),
             i * 30,
             one_action("a"),
         );
@@ -1394,7 +1575,7 @@ fn recovery_uses_heuristic_without_resetting_learner_and_advances_by_decision_st
             &engine,
             &scope,
             &writes,
-            &format!("recovery-defer-{i}"),
+            &decide_rid(&scope, 1, 25 + i),
             now,
             view("none", vec![candidate("blocked", 0, false)]),
         );
@@ -1438,7 +1619,7 @@ fn recovery_requires_four_negative_outcomes_then_a_clear_positive() {
             engine,
             scope,
             writes,
-            &format!("streak-d{index}"),
+            &decide_rid(scope, 1, index + 1),
             index * 30,
             one_action("a"),
         );
@@ -1493,7 +1674,8 @@ fn recovery_requires_four_negative_outcomes_then_a_clear_positive() {
 fn expired_decide_replay_does_not_reauthorize_execution() {
     let (engine, scope, writes) = setup(config());
     let view = one_action("a");
-    let decision = decide(&engine, &scope, &writes, "decide-expiring", 0, view.clone());
+    let expiring_request = decide_rid(&scope, 1, 1);
+    let decision = decide(&engine, &scope, &writes, &expiring_request, 0, view.clone());
     let did = decision_id(&decision);
 
     // The replay itself runs lazy expiry before creating any new work only on
@@ -1502,12 +1684,12 @@ fn expired_decide_replay_does_not_reauthorize_execution() {
         &engine,
         &scope,
         &writes,
-        "advance-time",
+        &decide_rid(&scope, 1, 2),
         6_000,
         one_action("b"),
     );
     let before = snapshot_value(&engine);
-    let replay = try_decide(&engine, &scope, &writes, "decide-expiring", 6_100, view);
+    let replay = try_decide(&engine, &scope, &writes, &expiring_request, 6_100, view);
     assert_eq!(error_code(replay), "expired_decision");
     assert_unchanged(&engine, &before, "expired decide replay");
     assert_eq!(query(&engine, &scope, &did).status, "expired");
@@ -1526,7 +1708,14 @@ fn partition_capacity_reclaim_does_not_move_another_partition_floor() {
 
     // Keep Y's first decision pending while X completes and reclaims many
     // records. Capacity and retained_floor are partition-local.
-    let y_first = decide(&engine, &scope_y, &writes, "y-pending", 0, one_action("a"));
+    let y_first = decide(
+        &engine,
+        &scope_y,
+        &writes,
+        &decide_rid(&scope_y, 1, 1),
+        0,
+        one_action("a"),
+    );
     let y_id = decision_id(&y_first);
     for i in 0..16u64 {
         let id = format!("x-{i}");
@@ -1534,7 +1723,7 @@ fn partition_capacity_reclaim_does_not_move_another_partition_floor() {
             &engine,
             &scope_x,
             &writes,
-            &format!("{id}-d"),
+            &decide_rid(&scope_x, 1, i + 1),
             i * 30,
             one_action("a"),
         );
@@ -1579,7 +1768,8 @@ fn partition_capacity_reclaim_does_not_move_another_partition_floor() {
 #[test]
 fn cancel_is_durable_idempotent_and_blocks_late_learning() {
     let (engine, scope, writes) = setup(config());
-    let decision = decide(&engine, &scope, &writes, "cancel-d1", 0, one_action("a"));
+    let first_request = decide_rid(&scope, 1, 1);
+    let decision = decide(&engine, &scope, &writes, &first_request, 0, one_action("a"));
     let did = decision_id(&decision);
 
     let cancelled = match engine.handle(
@@ -1632,11 +1822,25 @@ fn cancel_is_durable_idempotent_and_blocks_late_learning() {
     let bytes = snapshot_bytes(&engine);
     let restored = restore_engine(&config(), &bytes);
     assert_eq!(query(&restored, &scope, &did).status, "cancelled");
-    let replay_decide = try_decide(&restored, &scope, &writes, "cancel-d1", 40, one_action("a"));
+    let replay_decide = try_decide(
+        &restored,
+        &scope,
+        &writes,
+        &first_request,
+        40,
+        one_action("a"),
+    );
     assert_eq!(error_code(replay_decide), "decision_cancelled");
 
     // Wrong action cannot cancel another action's authorization.
-    let second = decide(&engine, &scope, &writes, "cancel-d2", 50, one_action("b"));
+    let second = decide(
+        &engine,
+        &scope,
+        &writes,
+        &decide_rid(&scope, 1, 2),
+        50,
+        one_action("b"),
+    );
     let second_id = decision_id(&second);
     let wrong = engine.handle(
         &scope,
@@ -1656,7 +1860,14 @@ fn cancel_is_durable_idempotent_and_blocks_late_learning() {
 fn restore_rejects_encoder_projection_and_configuration_substitution() {
     let original = config();
     let (engine, scope, _writes) = setup(original.clone());
-    decide(&engine, &scope, &Cell::new(0), "d1", 0, one_action("a"));
+    decide(
+        &engine,
+        &scope,
+        &Cell::new(0),
+        &decide_rid(&scope, 1, 1),
+        0,
+        one_action("a"),
+    );
     let bytes = snapshot_bytes(&engine);
 
     let mut unbound = original.clone();
@@ -1682,7 +1893,7 @@ fn restore_rejects_encoder_projection_and_configuration_substitution() {
         &legacy_engine,
         &legacy_scope,
         &legacy_writes,
-        "legacy-d1",
+        &decide_rid(&legacy_scope, 1, 1),
         0,
         one_action("a"),
     );
@@ -1762,9 +1973,10 @@ fn failed_decide_persist_is_unknown_and_restart_reconciles_without_phantom_decis
     let config = config();
     let (engine, scope, _writes) = setup(config.clone());
     let before = snapshot_value(&engine);
+    let failed_request = decide_rid(&scope, 1, 1);
     let result = engine.handle(
         &scope,
-        "decide-fails",
+        &failed_request,
         AdaptiveMethodV1::Decide {
             view: one_action("a"),
             probe_allowed: false,
@@ -1793,7 +2005,7 @@ fn failed_decide_persist_is_unknown_and_restart_reconciles_without_phantom_decis
         "query-failed-decide",
         AdaptiveMethodV1::Query {
             decision_id: None,
-            request_id: Some("decide-fails".into()),
+            request_id: Some(failed_request.clone()),
         },
         100,
         |_| Ok(()),
@@ -1810,7 +2022,7 @@ fn failed_decide_persist_is_unknown_and_restart_reconciles_without_phantom_decis
         &restored,
         &scope,
         &writes,
-        "decide-fails",
+        &failed_request,
         100,
         one_action("a"),
     );
@@ -1822,7 +2034,14 @@ fn failed_decide_persist_is_unknown_and_restart_reconciles_without_phantom_decis
 fn after_persist_feedback_error_recovers_committed_update_and_retry_is_idempotent() {
     let config = config();
     let (engine, scope, writes) = setup(config.clone());
-    let decision = decide(&engine, &scope, &writes, "d1", 0, one_action("a"));
+    let decision = decide(
+        &engine,
+        &scope,
+        &writes,
+        &decide_rid(&scope, 1, 1),
+        0,
+        one_action("a"),
+    );
     let did = decision_id(&decision);
     let method = feedback_method(&did, "a", 0.5, 100, "f1");
     let store = shared_store();

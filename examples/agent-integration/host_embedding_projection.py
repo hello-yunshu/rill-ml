@@ -123,7 +123,7 @@ def main() -> int:
         timeout=30,
     ) as runtime:
         initial = runtime.inspect()
-        decision = runtime.decide(projected, now_ms=0, probe_allowed=False, request_id="projection-decide")
+        decision = runtime.decide(projected, now_ms=0, probe_allowed=False)
         if decision["decision_id"] is None:
             raise RuntimeError("demo unexpectedly deferred; choose a valid positive-utility fixture")
         action = decision["action_id"]

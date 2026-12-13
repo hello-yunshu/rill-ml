@@ -112,6 +112,7 @@ def evidence(**overrides):
         "stateRevision": 0,
         "learningUpdates": 1725,
         "durableSha256": "0" * 64,
+        "nextDecideRequestSequence": 1,
     }
     value.update(overrides)
     return value
@@ -150,6 +151,40 @@ class WireTests(unittest.TestCase):
         self.assertAlmostEqual(outcome_reward(outcome, features), expected)
         with self.assertRaises(LocalValidationError):
             wire_outcome({"quality": 1})
+
+    def test_decide_request_ids_are_scoped_monotonic_and_retryable(self):
+        client = make_client()
+        state = client.scope_state
+        state.epoch = 1
+        state.next_decide_request_sequence = 1
+
+        first = client._decide_request_id(None, None)
+        second = client._decide_request_id(None, None)
+        namespace = decision_scope_namespace(client.scope)
+        self.assertEqual(first, f"r-1-1-{namespace}")
+        self.assertEqual(second, f"r-1-2-{namespace}")
+        self.assertNotEqual(first, second)
+
+        other = wire_scope(("agent-b", "p"))
+        client._scope_for(other).epoch = 1
+        other_first = client._decide_request_id(other, None)
+        self.assertEqual(other_first, f"r-1-1-{decision_scope_namespace(other)}")
+
+        with self.assertRaises(LocalValidationError):
+            client._decide_request_id(None, "opaque-old-decide")
+        with self.assertRaises(LocalValidationError):
+            client._decide_request_id(None, f"r-2-3-{namespace}")
+
+        from rillml_client import RequestRecord
+        record = RequestRecord(
+            request_id=first,
+            method="decide",
+            scope=wire_scope(client.scope),
+            payload_hash="0" * 64,
+            status="committed_history",
+        )
+        client._remember_request(record)
+        self.assertEqual(client._decide_request_id(None, first), first)
 
     def test_stable_request_id_payload_conflict(self):
         client = make_client()
@@ -541,7 +576,7 @@ class RealRuntimeSmokeTests(unittest.TestCase):
                 initial = client.inspect()
                 self.assertEqual(initial["state_revision"], 0)
                 view = opaque_view(row, "unittest-cold-0")
-                decision = client.decide(view, now_ms=0, probe_allowed=True, request_id="smoke-decide-1")
+                decision = client.decide(view, now_ms=0, probe_allowed=True)
                 if decision["decision_id"] is None:
                     self.skipTest(f"cold runtime deferred; no feedback identity: {decision['decision_mode']}")
                 action = decision["action_id"]
@@ -567,7 +602,7 @@ class RealRuntimeSmokeTests(unittest.TestCase):
                 self.assertEqual(len(audit_after["state_file_sha256"]), 64)
                 query = client.query(decision_id=decision["decision_id"])
                 self.assertEqual(query["status"], "committed")
-                correlation = client.query(correlation_id="smoke-feedback-1")
+                correlation = client.query(correlation_id=decision["request_id"])
                 self.assertEqual(correlation["status"], "committed")
                 self.assertEqual(correlation["decision_id"], decision["decision_id"])
                 self.assertEqual(correlation["action_id"], action)

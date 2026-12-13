@@ -131,8 +131,10 @@ Other subcommands:
 ```bash
 # view.json may be a host view or a corpus row with scenario/candidates.
 python3 examples/agent-integration/rillml_client.py ... predict --view view.json
+# Omit --request-id for a new logical decision. The client allocates a durable
+# r-<epoch>-<sequence>-<scope> correlation ID and returns it as request_id.
 python3 examples/agent-integration/rillml_client.py ... decide \
-  --view view.json --now-ms 0 --probe-allowed --request-id decide-0001
+  --view view.json --now-ms 0 --probe-allowed
 # Host decided not to execute the selected action: cancel instead of leaving
 # a pending reservation until TTL. Cancellation is durable and cannot learn.
 python3 examples/agent-integration/rillml_client.py ... cancel \
@@ -140,7 +142,7 @@ python3 examples/agent-integration/rillml_client.py ... cancel \
 python3 examples/agent-integration/rillml_client.py ... query \
   --decision-id d-1-1
 python3 examples/agent-integration/rillml_client.py ... query \
-  --correlation-id decide-0001
+  --correlation-id r-1-1-<scope-namespace>
 python3 examples/agent-integration/rillml_client.py ... feedback \
   --decision-id d-1-1 --action-id fast --reward 0.26824542 --now-ms 10 \
   --outcome-time-ms 10 --outcome outcome.json --request-id feedback-0001
@@ -291,6 +293,14 @@ Normalized evidence contains:
 - `state_revision`
 - `learning_updates`
 - `durable_sha256`
+- `next_decide_request_sequence`
+
+`next_decide_request_sequence` is the durable per-scope Decide authorization
+high-water successor. It survives restart and does not roll back when the
+bounded request index prunes old entries. An administrative epoch fence resets
+it together with the epoch. Client-side sequence reservation can be ahead of
+this committed value after a definite rejection; that difference is intentional
+and prevents reuse after transport uncertainty.
 
 `durable_sha256` is the runtime's canonical **partition** digest, including the
 learner/optimizer and retained decision ledger. It is **not** the SHA-256 of
@@ -362,6 +372,18 @@ Recovery runbook:
    is rejected locally while remembered and by Rust while retained. The Rust
    request hash remains authoritative; the Python hash is not a compatibility
    promise for Rust's canonical serialization.
+5. **Decide request IDs are correlation identities, not execution permits.**
+   New IDs must use `r-<current-epoch>-<sequence>-<scope-namespace>`; sequence
+   numbers may jump but may not go backwards below the durable high-water mark
+   once their index entry is gone. The client allocates and persistently
+   reserves them before sending. An exact retained ID may be retried with its
+   original payload. Old opaque IDs and evicted IDs cannot start a new Decide.
+   `decision_id` identifies a Runtime decision and is the only identity used
+   for feedback; `request_id` identifies the request/correlation. Feedback's
+   outer envelope ID and its inner `request_id` must be identical, and a
+   committed feedback ID cannot be reused to confirm another decision. A new
+   feedback request ID is not an idempotent retry of the original stable event.
+   These Preview rules do not change Stable Runtime interfaces.
 
 External tool execution is not part of the Runtime transaction. If the host
 crashes after performing a tool action but before feedback, query the decision,

@@ -41,6 +41,7 @@ EVIDENCE_KEYS = {
     "stateRevision",
     "learningUpdates",
     "durableSha256",
+    "nextDecideRequestSequence",
 }
 SCOPE_KEYS = {"clientIdentityName", "partitionKey"}
 
@@ -240,6 +241,8 @@ class ScopeState:
     revision: Optional[int] = None
     learning_updates: Optional[int] = None
     durable_sha256: Optional[str] = None
+    next_decide_request_sequence: Optional[int] = None
+    durable_next_decide_request_sequence: Optional[int] = None
     decisions: "OrderedDict[str, PendingDecision]" = field(default_factory=OrderedDict)
 
     @property
@@ -273,6 +276,8 @@ class ScopeState:
             "state_revision": self.revision,
             "learning_updates": self.learning_updates,
             "durable_sha256": self.durable_sha256,
+            "next_decide_request_sequence": self.next_decide_request_sequence,
+            "durable_next_decide_request_sequence": self.durable_next_decide_request_sequence,
             "decisions": {did: decision.as_dict() for did, decision in self.decisions.items()},
         }
 
@@ -348,6 +353,26 @@ def decision_scope_namespace(scope: Any) -> str:
     return hashlib.sha256(encoded).hexdigest()[:32]
 
 
+def validate_decide_request_id(request_id: Any, epoch: int, scope: Any) -> int:
+    if not isinstance(request_id, str):
+        raise LocalValidationError("Decide request_id must be a string")
+    parts = request_id.split("-")
+    namespace = decision_scope_namespace(scope)
+    if (
+        len(parts) != 4 or parts[0] != "r"
+        or parts[1] != str(epoch) or not _ascii_digits(parts[1])
+        or not _ascii_digits(parts[2]) or int(parts[2]) == 0
+        or parts[3] != namespace
+    ):
+        raise LocalValidationError(
+            "new Decide request_id must be r-<current epoch>-<sequence>-<scope namespace>; "
+            "opaque IDs are accepted only when retrying their original request"
+        )
+    if int(parts[2]) >= 2**64 - 1:
+        raise LocalValidationError("Decide request sequence has no available successor")
+    return int(parts[2])
+
+
 def validate_decision_id(decision_id: Any, epoch: Optional[int], scope: Any) -> int:
     if not isinstance(decision_id, str):
         raise LocalValidationError("decision_id must be a string")
@@ -404,6 +429,9 @@ def normalize_evidence(raw: Any) -> Dict[str, Any]:
         "state_revision": _integer(raw["stateRevision"], "stateRevision"),
         "learning_updates": _integer(raw["learningUpdates"], "learningUpdates"),
         "durable_sha256": digest,
+        "next_decide_request_sequence": _integer(
+            raw["nextDecideRequestSequence"], "nextDecideRequestSequence", minimum=1
+        ),
     }
 
 
@@ -741,6 +769,20 @@ class RillAdaptiveClient:
                 record = RequestRecord.from_dict(item)
                 key = self._request_key(record.scope, record.request_id)
                 self._requests[key] = record
+                if record.method == "decide" and record.epoch is not None:
+                    scope = self._scope_for(record.scope)
+                    if scope.epoch is None or record.epoch >= scope.epoch:
+                        scope.epoch = record.epoch
+                    try:
+                        sequence = validate_decide_request_id(
+                            record.request_id, record.epoch, record.scope
+                        )
+                    except LocalValidationError:
+                        pass
+                    else:
+                        scope.next_decide_request_sequence = max(
+                            scope.next_decide_request_sequence or 1, sequence + 1
+                        )
                 if record.decision is not None:
                     scope = self._scope_for(record.scope)
                     record.decision.selected_features = []
@@ -942,6 +984,18 @@ class RillAdaptiveClient:
             raise ProtocolError(f"model identity changed within scope: {old_model!r} -> {current['model_identity']!r}")
         if state.epoch is not None and current["decision_epoch"] < state.epoch:
             raise ProtocolError("decision epoch moved backwards; refusing to mix scope generations")
+        if state.epoch is not None and current["decision_epoch"] > state.epoch:
+            # An administrative fence intentionally resets request/revision
+            # high-water marks. Do not apply same-epoch monotonic checks.
+            state.next_decide_request_sequence = None
+            state.durable_next_decide_request_sequence = None
+        if (
+            state.epoch == current["decision_epoch"]
+            and state.durable_next_decide_request_sequence is not None
+            and current["next_decide_request_sequence"]
+            < state.durable_next_decide_request_sequence
+        ):
+            raise ProtocolError("durable Decide request sequence moved backwards within an epoch")
         if state.revision is not None:
             if current["decision_epoch"] == state.epoch and current["state_revision"] < state.revision:
                 raise ProtocolError("state revision moved backwards; refusing implicit reset")
@@ -953,10 +1007,15 @@ class RillAdaptiveClient:
                 raise ProtocolError("same epoch/revision has a different durable hash")
         state = self._scope_for(scope)
         state.model_identity = current["model_identity"]
-        state.epoch = current["decision_epoch"]
         state.revision = current["state_revision"]
         state.learning_updates = current["learning_updates"]
         state.durable_sha256 = current["durable_sha256"]
+        state.next_decide_request_sequence = max(
+            state.next_decide_request_sequence or 1,
+            current["next_decide_request_sequence"],
+        )
+        state.durable_next_decide_request_sequence = current["next_decide_request_sequence"]
+        state.epoch = current["decision_epoch"]
         self._last_evidence = current
         return current
 
@@ -1224,6 +1283,32 @@ class RillAdaptiveClient:
             raise ProtocolError(f"predict must return action id or null, got {result!r}")
         return result
 
+    def _decide_request_id(self, scope: Any, request_id: Optional[str]) -> str:
+        wire = wire_scope(scope or self.scope)
+        if request_id is not None:
+            rid = _request_id(request_id)
+            # A retained retry may predate the local journal high-water mark.
+            # Exact payload checking and Runtime index lookup remain mandatory.
+            if self._requests.get(self._request_key(wire, rid)) is not None:
+                return rid
+        state = self._scope_for(wire)
+        if state.epoch is None:
+            self.inspect(scope=wire)
+        epoch = state.epoch
+        if epoch is None:
+            raise ProtocolError("inspect did not establish decision epoch")
+        if request_id is None:
+            sequence = state.next_decide_request_sequence or 1
+            if sequence >= 2**64 - 1:
+                raise LocalValidationError("Decide request sequence has no available successor")
+            rid = f"r-{epoch}-{sequence}-{decision_scope_namespace(wire)}"
+            # Reserve before send. A later Unknown/transport failure must not
+            # reuse this sequence for a different logical decision.
+            state.next_decide_request_sequence = sequence + 1
+            return rid
+        validate_decide_request_id(rid, epoch, wire)
+        return rid
+
     def decide(
         self,
         view: Mapping[str, Any],
@@ -1235,7 +1320,7 @@ class RillAdaptiveClient:
         after_send: Optional[Any] = None,
         before_wait: Optional[Any] = None,
     ) -> Dict[str, Any]:
-        rid = _request_id(request_id)
+        rid = self._decide_request_id(scope, request_id)
         wire = wire_view(view)
         fields: Dict[str, Any] = {"view": wire, "probe_allowed": bool(probe_allowed), **self._scope_fields(scope)}
         if now_ms is not None:
@@ -1291,18 +1376,21 @@ class RillAdaptiveClient:
             self._scope_for(scope).remember(
                 decision, limit=self.max_decisions_per_scope,
             )
-            record = self._requests.get(self._request_key(scope or self.scope, rid))
-            if record is not None:
+        record = self._requests.get(self._request_key(scope or self.scope, rid))
+        if record is not None:
+            record.epoch = evidence["decision_epoch"]
+            if action is not None:
                 record.decision_id = did
-                record.epoch = evidence["decision_epoch"]
                 record.action_id = action
                 record.decision = decision
-                record.status = "committed_history"
-                record.pinned = False
-                self._resolve_request(rid, scope)
+            record.status = "committed_history" if action is not None else "deferred_history"
+            record.pinned = False
+            self._save_journal()
+            self._resolve_request(rid, scope)
         return {
             "action_id": action,
             "decision_id": did,
+            "request_id": rid,
             "state": evidence,
             "decision_mode": mode,
         }
@@ -1595,7 +1683,7 @@ class RillAdaptiveClient:
                 record.status = "deferred_history"
             return {
                 "action_id": None, "decision_id": None, "decision_mode": "defer",
-                "state": query["state"], "execution_authorized": False,
+                "request_id": rid, "state": query["state"], "execution_authorized": False,
                 "reconciliation": {"queried_status": query["status"], "replayed": False, "request_id": rid},
             }
         if query["status"] == "committed":
@@ -1607,7 +1695,7 @@ class RillAdaptiveClient:
                 )
             return {
                 "action_id": query["action_id"], "decision_id": query["decision_id"],
-                "decision_mode": "unknown_history", "state": query["state"],
+                "request_id": rid, "decision_mode": "unknown_history", "state": query["state"],
                 "execution_authorized": False,
                 "reconciliation": {"queried_status": query["status"], "replayed": False, "request_id": rid},
             }

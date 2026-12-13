@@ -162,6 +162,10 @@ pub struct EvidenceStateV1 {
     pub state_revision: u64,
     pub learning_updates: u64,
     pub durable_sha256: String,
+    /// Next per-scope Decide authorization sequence. Persisted independently
+    /// of the bounded request index so evicted IDs cannot become new permits.
+    #[serde(default)]
+    pub next_decide_request_sequence: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -338,6 +342,10 @@ struct RequestIndexEntryV1 {
     /// terminal state. Other entries use the bounded FIFO retention window.
     pinned: bool,
     created_at_ms: u64,
+    /// Verified Decide authorization sequence; zero for feedback/cancel and
+    /// legacy retained entries.
+    #[serde(default)]
+    decide_request_sequence: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -365,6 +373,8 @@ struct PartitionStateV1 {
     revision: u64,
     next_sequence: u64,
     next_request_sequence: u64,
+    #[serde(default)]
+    next_decide_request_sequence: u64,
     decisions_seen: u64,
     /// Trusted receive-time high watermark. Wall-clock can move backwards;
     /// logical time must not resurrect an expired authorization.
@@ -695,6 +705,7 @@ impl AdaptiveRuntimeEngineV1 {
             revision: 0,
             next_sequence: 1,
             next_request_sequence: 1,
+            next_decide_request_sequence: 1,
             decisions_seen: 0,
             last_received_at_ms: 0,
             probe_window: 0,
@@ -957,6 +968,49 @@ impl AdaptiveRuntimeEngineV1 {
         }
         let before_revision = partition.revision;
         let mut replayed = false;
+        // Preview request identity is scoped and monotonic. Existing retained
+        // IDs may be retried by exact value; a previously unseen ID must prove
+        // that its sequence is at/above the durable high-water mark. This is
+        // checked before method-specific selection or learning mutations.
+        if let AdaptiveMethodV1::Feedback {
+            request_id: inner, ..
+        } = &method
+            && inner != request_id
+        {
+            return Err(AdaptiveError::new(
+                "request_identity_mismatch",
+                "outer request_id and feedback.request_id must be identical",
+                false,
+            ));
+        }
+        let mut admitted_decide_sequence = None;
+        if matches!(method, AdaptiveMethodV1::Decide { .. })
+            && !partition.requests.contains_key(request_id)
+        {
+            if let Some(sequence) = parse_request_id(scope, request_id, partition.epoch)? {
+                if sequence == u64::MAX {
+                    return Err(AdaptiveError::new(
+                        "request_sequence_exhausted",
+                        "Decide request sequence has no successor; advance the administrative epoch",
+                        false,
+                    ));
+                }
+                if sequence < partition.next_decide_request_sequence {
+                    return Err(AdaptiveError::new(
+                        "stale_request",
+                        "Decide request sequence is below the durable replay boundary",
+                        false,
+                    ));
+                }
+                admitted_decide_sequence = Some(sequence);
+            } else {
+                return Err(AdaptiveError::new(
+                    "invalid_request_id",
+                    "new Decide requests must use r-<epoch>-<sequence>-<scope>; opaque IDs are replay-only while retained",
+                    false,
+                ));
+            }
+        }
         let mutation = self.mutate(
             scope,
             partition,
@@ -964,6 +1018,7 @@ impl AdaptiveRuntimeEngineV1 {
             method,
             effective_now,
             &mut replayed,
+            admitted_decide_sequence,
         );
         let mut reply = match mutation {
             Ok(reply) => reply,
@@ -1030,6 +1085,8 @@ impl AdaptiveRuntimeEngineV1 {
                 "configurationSha256": self.config.configuration_sha256,
                 "featureCount": self.config.feature_count,
                 "handlerApiVersion": 2, "stateSchemaVersion": ADAPTIVE_STATE_FORMAT_V1,
+                "nextDecideRequestSequence": partition.next_decide_request_sequence,
+                "decideRequestIdFormat": "r-<epoch>-<sequence>-<scope-namespace>",
                 "residualHeuristic": self.config.residual_heuristic,
                 "learningEnabled": self.config.learning_enabled,
                 "learningMode": if self.config.frozen_policy { "policy" } else if self.config.learning_enabled { "weights" } else { "frozenWeights" },
@@ -1219,6 +1276,7 @@ impl AdaptiveRuntimeEngineV1 {
         method: AdaptiveMethodV1,
         now_ms: u64,
         replayed: &mut bool,
+        admitted_decide_sequence: Option<u64>,
     ) -> Result<AdaptiveReplyV1, AdaptiveError> {
         match method {
             AdaptiveMethodV1::Decide {
@@ -1381,6 +1439,7 @@ impl AdaptiveRuntimeEngineV1 {
                         },
                         pinned: selected.is_some(),
                         created_at_ms: now_ms,
+                        decide_request_sequence: admitted_decide_sequence.unwrap_or(0),
                     },
                 )?;
                 Ok(AdaptiveReplyV1::Decision(DecisionReceiptV1 {
@@ -1401,8 +1460,15 @@ impl AdaptiveRuntimeEngineV1 {
                 reward,
                 outcome_time_ms,
                 outcome,
-                request_id,
+                request_id: feedback_request_id,
             } => {
+                if request_id != feedback_request_id {
+                    return Err(AdaptiveError::new(
+                        "request_identity_mismatch",
+                        "outer request_id and feedback.request_id must be identical",
+                        false,
+                    ));
+                }
                 validate_feedback(
                     &action_id,
                     reward,
@@ -1419,34 +1485,30 @@ impl AdaptiveRuntimeEngineV1 {
                     outcome_time_ms,
                     &outcome,
                 )?;
-                if let Some(existing) = p.requests.get(&request_id) {
-                    if existing.kind != "feedback" {
+                if let Some(existing) = p.requests.get(request_id) {
+                    if existing.kind != "feedback"
+                        || existing.decision_id.as_deref() != Some(decision_id.as_str())
+                    {
                         return Err(AdaptiveError::new(
-                            "conflicting_request",
-                            "request id reused for a different method",
+                            "decision_request_mismatch",
+                            "feedback request id is bound to a different method or decision",
                             false,
                         ));
                     }
                     if let Some(record) = p.records.get(&existing.sequence)
                         && record.status == "committed"
                     {
-                        let same_stable_event = record.selected.as_ref().map(|a| &a.id)
-                            == Some(&action_id)
+                        let same_stable_event = record.decision_id == decision_id
+                            && record.selected.as_ref().map(|a| &a.id) == Some(&action_id)
                             && record.reward == Some(reward)
                             && record.outcome.as_ref() == Some(&outcome)
-                            && (record.outcome_time_ms == Some(outcome_time_ms)
-                                || existing.request_hash == request_hash);
-                        if existing.request_hash != request_hash && !same_stable_event {
-                            return Err(AdaptiveError::new(
-                                "conflicting_request",
-                                "feedback request id reused with a different stable outcome",
-                                false,
-                            ));
-                        }
+                            && record.outcome_time_ms == Some(outcome_time_ms)
+                            && record.feedback_request_id.as_deref() == Some(request_id)
+                            && existing.request_hash == request_hash;
                         if !same_stable_event {
                             return Err(AdaptiveError::new(
                                 "conflicting_duplicate",
-                                "committed feedback has a different outcome",
+                                "committed feedback request does not match its original decision and stable outcome",
                                 false,
                             ));
                         }
@@ -1476,6 +1538,22 @@ impl AdaptiveRuntimeEngineV1 {
                         true,
                     ));
                 }
+                // The bounded request index may have evicted its feedback
+                // correlation while the decision record remains. The record's
+                // stable feedback ID is also an ownership constraint: an old
+                // request ID must never confirm a different decision merely
+                // because its short-lived index entry disappeared.
+                if let Some(owner) = p.records.values().find(|record| {
+                    record.status == "committed"
+                        && record.feedback_request_id.as_deref() == Some(request_id)
+                }) && owner.decision_id != decision_id
+                {
+                    return Err(AdaptiveError::new(
+                        "decision_request_mismatch",
+                        "feedback request id was already committed for another decision",
+                        false,
+                    ));
+                }
                 let sequence = parse_decision_id(scope, &decision_id, p.epoch)?;
                 if sequence < p.retained_floor {
                     return Err(AdaptiveError::new(
@@ -1500,7 +1578,8 @@ impl AdaptiveRuntimeEngineV1 {
                     ));
                 }
                 if record.status == "committed" {
-                    if record.selected.as_ref().map(|a| &a.id) == Some(&action_id)
+                    if record.feedback_request_id.as_deref() == Some(request_id)
+                        && record.selected.as_ref().map(|a| &a.id) == Some(&action_id)
                         && record.reward == Some(reward)
                         && record.outcome_time_ms == Some(outcome_time_ms)
                         && record.outcome.as_ref() == Some(&outcome)
@@ -1636,7 +1715,7 @@ impl AdaptiveRuntimeEngineV1 {
                 record.reward = Some(reward);
                 record.outcome_time_ms = Some(outcome_time_ms);
                 record.outcome = Some(outcome.clone());
-                record.feedback_request_id = Some(request_id.clone());
+                record.feedback_request_id = Some(request_id.to_owned());
                 record.learning_update = learned;
                 record.risk_update = risk_updated;
                 unpin_decision_requests(p, sequence);
@@ -1651,6 +1730,7 @@ impl AdaptiveRuntimeEngineV1 {
                         decision_id: Some(decision_id.clone()),
                         pinned: false,
                         created_at_ms: now_ms,
+                        decide_request_sequence: 0,
                     },
                 )?;
                 self.prune_records(p);
@@ -1739,6 +1819,7 @@ impl AdaptiveRuntimeEngineV1 {
                             decision_id: Some(decision_id.clone()),
                             pinned: false,
                             created_at_ms: now_ms,
+                            decide_request_sequence: 0,
                         },
                     )?;
                     *replayed = true;
@@ -1779,6 +1860,7 @@ impl AdaptiveRuntimeEngineV1 {
                         decision_id: Some(decision_id.clone()),
                         pinned: false,
                         created_at_ms: now_ms,
+                        decide_request_sequence: 0,
                     },
                 )?;
                 self.prune_records(p);
@@ -1806,6 +1888,7 @@ impl AdaptiveRuntimeEngineV1 {
             state_revision: p.revision,
             learning_updates: p.learner.learning_updates(),
             durable_sha256: p.durable_sha256.clone(),
+            next_decide_request_sequence: p.next_decide_request_sequence,
         }
     }
 
@@ -1890,6 +1973,19 @@ impl AdaptiveRuntimeEngineV1 {
             .next_request_sequence
             .checked_add(1)
             .ok_or_else(|| internal("request sequence overflow"))?;
+        if entry.kind == "decide" && entry.decide_request_sequence > 0 {
+            let successor = entry
+                .decide_request_sequence
+                .checked_add(1)
+                .ok_or_else(|| {
+                    AdaptiveError::new(
+                        "request_sequence_exhausted",
+                        "Decide request sequence has no successor",
+                        false,
+                    )
+                })?;
+            p.next_decide_request_sequence = p.next_decide_request_sequence.max(successor);
+        }
         p.requests.insert(request_id.to_owned(), entry);
         self.prune_requests(p);
         if p.requests.len() > self.config.max_requests {
@@ -1998,6 +2094,7 @@ impl AdaptiveRuntimeEngineV1 {
             }
             if p.next_sequence < 1
                 || p.next_request_sequence < 1
+                || p.next_decide_request_sequence < 1
                 || p.epoch == 0
                 || p.retained_floor == 0
                 || p.records.len() > self.config.max_records
@@ -2109,6 +2206,7 @@ impl AdaptiveRuntimeEngineV1 {
                 ));
             }
             let mut request_sequences = std::collections::BTreeSet::new();
+            let mut committed_feedback_requests = std::collections::BTreeSet::new();
             for (sequence, record) in &p.records {
                 if *sequence == 0
                     || *sequence >= p.next_sequence
@@ -2158,6 +2256,16 @@ impl AdaptiveRuntimeEngineV1 {
                                 false,
                             ));
                         }
+                        if let Some(feedback_request_id) = &record.feedback_request_id {
+                            validate_request_id(feedback_request_id)?;
+                            if !committed_feedback_requests.insert(feedback_request_id) {
+                                return Err(AdaptiveError::new(
+                                    "invalid_state",
+                                    "one feedback request id cannot own multiple decisions",
+                                    false,
+                                ));
+                            }
+                        }
                     }
                     _ => {
                         if record.reward.is_some() || record.outcome.is_some() {
@@ -2179,6 +2287,22 @@ impl AdaptiveRuntimeEngineV1 {
             }
             for (request_id, entry) in &p.requests {
                 validate_request_id(request_id)?;
+                if entry.kind == "decide"
+                    && entry.decide_request_sequence >= p.next_decide_request_sequence
+                {
+                    return Err(AdaptiveError::new(
+                        "invalid_state",
+                        "Decide request high-water mark does not cover retained entry",
+                        false,
+                    ));
+                }
+                if entry.kind != "decide" && entry.decide_request_sequence != 0 {
+                    return Err(AdaptiveError::new(
+                        "invalid_state",
+                        "non-Decide request has an authorization sequence",
+                        false,
+                    ));
+                }
                 if entry.request_sequence == 0
                     || entry.request_sequence >= p.next_request_sequence
                     || !request_sequences.insert(entry.request_sequence)
@@ -2399,6 +2523,7 @@ impl AdaptiveRuntimeEngineV1 {
             .ok_or_else(|| internal("epoch overflow"))?;
         p.next_sequence = 1;
         p.next_request_sequence = 1;
+        p.next_decide_request_sequence = 1;
         p.retained_floor = 1;
         p.last_received_at_ms = 0;
         p.records.clear();
@@ -3087,6 +3212,72 @@ fn decision_id(scope: &AdaptiveScopeV1, epoch: u64, sequence: u64) -> String {
     format!("d-{epoch}-{sequence}-{namespace}")
 }
 
+/// Construct a new Preview Decide correlation ID. Callers must persist the
+/// returned ID with their retry journal and reuse that exact value for the
+/// same logical request. Feedback/cancel IDs do not use this sequence.
+pub fn adaptive_decide_request_id(
+    scope: &AdaptiveScopeV1,
+    epoch: u64,
+    sequence: u64,
+) -> Result<String, AdaptiveError> {
+    scope.validate()?;
+    if epoch == 0 || sequence == 0 {
+        return Err(AdaptiveError::new(
+            "invalid_request_id",
+            "Decide request epoch and sequence must be positive",
+            false,
+        ));
+    }
+    Ok(format!(
+        "r-{epoch}-{sequence}-{}",
+        scope_decision_namespace(scope)?
+    ))
+}
+
+/// Validate a structured mutating request ID without consulting the bounded
+/// index. Returns `None` for a legacy opaque ID; such IDs are accepted only for
+/// exact retained retries by the caller. A structured ID with the wrong scope
+/// or epoch is always rejected rather than treated as a fresh request.
+fn parse_request_id(
+    scope: &AdaptiveScopeV1,
+    id: &str,
+    epoch: u64,
+) -> Result<Option<u64>, AdaptiveError> {
+    let mut parts = id.split('-');
+    if parts.next() != Some("r") {
+        return Ok(None);
+    }
+    let requested_epoch = parts.next().and_then(|x| x.parse::<u64>().ok());
+    let sequence = parts.next().and_then(|x| x.parse::<u64>().ok());
+    let namespace = parts.next();
+    let valid_shape = parts.next().is_none()
+        && requested_epoch.is_some()
+        && sequence.is_some_and(|value| value > 0)
+        && namespace.is_some();
+    if !valid_shape {
+        return Err(AdaptiveError::new(
+            "invalid_request_id",
+            "malformed structured request identity",
+            false,
+        ));
+    }
+    if requested_epoch != Some(epoch) {
+        return Err(AdaptiveError::new(
+            "stale_epoch_or_sequence",
+            "request epoch does not match current scope",
+            false,
+        ));
+    }
+    if namespace != Some(scope_decision_namespace(scope)?.as_str()) {
+        return Err(AdaptiveError::new(
+            "decision_scope_mismatch",
+            "request id belongs to a different scope",
+            false,
+        ));
+    }
+    Ok(sequence)
+}
+
 fn decide_request_hash(
     scope: &AdaptiveScopeV1,
     view: &AdaptiveViewV1,
@@ -3337,15 +3528,20 @@ mod tests {
         Ok(())
     }
 
+    fn decide_rid(scope: &AdaptiveScopeV1, sequence: u64) -> String {
+        adaptive_decide_request_id(scope, 1, sequence).unwrap()
+    }
+
     #[test]
     fn feedback_is_atomic_and_duplicate_does_not_learn_twice() {
         let engine = engine();
         let scope = scope();
         engine.initialize_scope(&scope, no_persist).unwrap();
+        let decide_request = decide_rid(&scope, 1);
         let decision = match engine
             .handle(
                 &scope,
-                "r1",
+                &decide_request,
                 AdaptiveMethodV1::Decide {
                     view: view("s1"),
                     probe_allowed: true,
@@ -3385,7 +3581,7 @@ mod tests {
             1
         );
         let duplicate = engine
-            .handle(&scope, "f2", feedback, 200, no_persist)
+            .handle(&scope, "f1", feedback, 200, no_persist)
             .unwrap();
         assert_eq!(
             match duplicate {
@@ -3402,10 +3598,11 @@ mod tests {
         let engine = engine();
         let scope = scope();
         engine.initialize_scope(&scope, no_persist).unwrap();
+        let decide_request = decide_rid(&scope, 1);
         let d = match engine
             .handle(
                 &scope,
-                "r1",
+                &decide_request,
                 AdaptiveMethodV1::Decide {
                     view: view("s1"),
                     probe_allowed: true,
@@ -3474,7 +3671,7 @@ mod tests {
         restored.restore_snapshot(before_snapshot).unwrap();
         assert_eq!(restored.inspect(&scope).unwrap(), before);
         restored
-            .handle(&scope, "f1-retry", good, 100, no_persist)
+            .handle(&scope, "f1", good, 100, no_persist)
             .unwrap();
     }
 }

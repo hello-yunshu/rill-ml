@@ -9,7 +9,7 @@ use rill_ml::adaptive::{SharedLearnerConfigV1, SharedLearnerV1};
 use rill_runtime::{
     AdaptiveCandidateV1, AdaptiveMethodV1, AdaptiveOutcomeV1, AdaptiveReplyV1,
     AdaptiveRuntimeConfigV1, AdaptiveRuntimeEngineV1, AdaptiveScopeV1, AdaptiveViewV1,
-    routing_feature_schema_v4,
+    adaptive_decide_request_id, routing_feature_schema_v4,
 };
 
 fn config() -> AdaptiveRuntimeConfigV1 {
@@ -32,6 +32,10 @@ fn engine_with(config: AdaptiveRuntimeConfigV1) -> Arc<AdaptiveRuntimeEngineV1> 
 
 fn scope() -> AdaptiveScopeV1 {
     AdaptiveScopeV1::new("host", "h01-h04").unwrap()
+}
+
+fn decide_rid(scope: &AdaptiveScopeV1, epoch: u64, sequence: u64) -> String {
+    adaptive_decide_request_id(scope, epoch, sequence).unwrap()
 }
 
 fn features() -> Vec<f64> {
@@ -115,8 +119,10 @@ fn h01_blocked_first_commit_serializes_second_feedback() {
     let engine = engine_with(config());
     let scope = scope();
     engine.initialize_scope(&scope, |_| Ok(())).unwrap();
-    let first = decide(&engine, &scope, "d1", 0);
-    let second = decide(&engine, &scope, "d2", 0);
+    let first_request = decide_rid(&scope, 1, 1);
+    let second_request = decide_rid(&scope, 1, 2);
+    let first = decide(&engine, &scope, &first_request, 0);
+    let second = decide(&engine, &scope, &second_request, 0);
     let first_id = first.decision_id.unwrap();
     let second_id = second.decision_id.unwrap();
 
@@ -186,12 +192,13 @@ fn h02_expired_replay_is_rejected_without_an_intermediate_decide() {
     let engine = engine_with(config);
     let scope = scope();
     engine.initialize_scope(&scope, |_| Ok(())).unwrap();
-    let decision = decide(&engine, &scope, "same-decide-request", 0);
+    let request_id = decide_rid(&scope, 1, 1);
+    let decision = decide(&engine, &scope, &request_id, 0);
     let did = decision.decision_id.unwrap();
 
     let replay = engine.handle(
         &scope,
-        "same-decide-request",
+        &request_id,
         AdaptiveMethodV1::Decide {
             view: view("scenario", true),
             probe_allowed: false,
@@ -232,10 +239,11 @@ fn h03_long_defer_stream_has_bounded_request_correlation() {
     engine.initialize_scope(&scope, |_| Ok(())).unwrap();
 
     for index in 0..1_500 {
+        let request_id = decide_rid(&scope, 1, index + 1);
         engine
             .handle(
                 &scope,
-                &format!("defer-{index}"),
+                &request_id,
                 AdaptiveMethodV1::Decide {
                     view: view("blocked", false),
                     probe_allowed: false,
@@ -268,12 +276,14 @@ fn h03_reclaimed_records_do_not_leave_orphan_request_indexes() {
     let engine = engine_with(config);
     let scope = scope();
     engine.initialize_scope(&scope, |_| Ok(())).unwrap();
-    let pending = decide(&engine, &scope, "old-pending", 0);
+    let pending_request = decide_rid(&scope, 1, 1);
+    let pending = decide(&engine, &scope, &pending_request, 0);
     let old_id = pending.decision_id.unwrap();
 
     for index in 0..40 {
         let now = index + 1;
-        let decision = decide(&engine, &scope, &format!("d-{index}"), now);
+        let request_id = decide_rid(&scope, 1, index + 2);
+        let decision = decide(&engine, &scope, &request_id, now);
         let did = decision.decision_id.unwrap();
         engine
             .handle(
@@ -309,12 +319,13 @@ fn h02_request_binding_and_clock_rollback_cannot_revive_decision() {
     let engine = engine_with(config());
     let scope = scope();
     engine.initialize_scope(&scope, |_| Ok(())).unwrap();
-    let decision = decide(&engine, &scope, "bound-decide", 100);
+    let request_id = decide_rid(&scope, 1, 1);
+    let decision = decide(&engine, &scope, &request_id, 100);
     let did = decision.decision_id.unwrap();
 
     let changed_permission = engine.handle(
         &scope,
-        "bound-decide",
+        &request_id,
         AdaptiveMethodV1::Decide {
             view: view("scenario", true),
             probe_allowed: true,
@@ -325,7 +336,7 @@ fn h02_request_binding_and_clock_rollback_cannot_revive_decision() {
     assert_eq!(changed_permission.unwrap_err().code, "conflicting_request");
     let changed_view = engine.handle(
         &scope,
-        "bound-decide",
+        &request_id,
         AdaptiveMethodV1::Decide {
             view: view("different-scenario", true),
             probe_allowed: false,
@@ -348,7 +359,7 @@ fn h02_request_binding_and_clock_rollback_cannot_revive_decision() {
     assert!(expired.is_ok());
     let rollback = engine.handle(
         &scope,
-        "bound-decide",
+        &request_id,
         AdaptiveMethodV1::Decide {
             view: view("scenario", true),
             probe_allowed: false,
@@ -380,7 +391,8 @@ fn h07_restore_semantic_tampering_with_recomputed_checksum_is_rejected() {
     let engine = engine_with(config());
     let scope = scope();
     engine.initialize_scope(&scope, |_| Ok(())).unwrap();
-    let decision = decide(&engine, &scope, "restore-decide", 0);
+    let restore_request = decide_rid(&scope, 1, 1);
+    let decision = decide(&engine, &scope, &restore_request, 0);
     let did = decision.decision_id.unwrap();
     engine
         .handle(
