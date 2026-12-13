@@ -406,6 +406,12 @@ fn run(cli: Cli) -> Result<(), String> {
                 None,
             )?;
             if let Some(active_model) = active_model {
+                if !state.exists() {
+                    return Err(
+                        "--active-model requires an existing promoted state; refusing to initialize A as active B"
+                            .into(),
+                    );
+                }
                 let active = load_candidate_learner(&active_model, &model_trust_keys)?;
                 validate_candidate_manifest(
                     &active.1,
@@ -418,7 +424,8 @@ fn run(cli: Cli) -> Result<(), String> {
                     engine_config.handler_module_sha256.as_deref(),
                 )?);
             }
-            let scope = AdaptiveScopeV1::new(&client_name, &partition).map_err(|e| e.to_string())?;
+            let scope =
+                AdaptiveScopeV1::new(&client_name, &partition).map_err(|e| e.to_string())?;
             let initial_learner = load_initial_learner(&model, &model_trust_keys)?;
             let engine = AdaptiveRuntimeEngineV1::new(engine_config, initial_learner)
                 .map_err(|e| e.to_string())?;
@@ -435,7 +442,7 @@ fn run(cli: Cli) -> Result<(), String> {
                     .map_err(|e| format!("invalid state JSON: {e}"))?;
                 if migrate_candidate_asset
                     && (parsed.asset_identity.is_none()
-                        || parsed.asset_identity != engine.config().asset_identity)
+                        || parsed.asset_identity == engine.config().legacy_asset_identity)
                 {
                     let backup = migration_backup_path(&state)?;
                     let mut options = OpenOptions::new();
@@ -687,10 +694,7 @@ fn load_candidate_pack(
     Ok((learner, loaded.manifest))
 }
 
-fn load_initial_learner(
-    path: &Path,
-    trust_keys: &[String],
-) -> Result<SharedLearnerV1, String> {
+fn load_initial_learner(path: &Path, trust_keys: &[String]) -> Result<SharedLearnerV1, String> {
     Ok(load_candidate_learner(path, trust_keys)?.0)
 }
 
@@ -772,9 +776,7 @@ fn legacy_v1_asset_identity(
     hex::encode(hasher.finalize())
 }
 
-fn configuration_bytes_for_identity(
-    configuration: &Path,
-) -> Result<Vec<u8>, String> {
+fn configuration_bytes_for_identity(configuration: &Path) -> Result<Vec<u8>, String> {
     read_bounded(configuration)
 }
 

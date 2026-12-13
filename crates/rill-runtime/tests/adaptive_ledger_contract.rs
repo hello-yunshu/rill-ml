@@ -9,9 +9,11 @@ use rill_ml::adaptive::{SharedLearnerConfigV1, SharedLearnerV1};
 use rill_runtime::{
     AdaptiveCandidateV1, AdaptiveError, AdaptiveMethodV1, AdaptiveOutcomeV1, AdaptiveReplyV1,
     AdaptiveRuntimeConfigV1, AdaptiveRuntimeEngineV1, AdaptiveRuntimeSnapshotV1, AdaptiveScopeV1,
-    AdaptiveViewV1, DecisionReceiptV1, QueryReceiptV1, routing_feature_schema_v4,
+    AdaptiveViewV1, CandidateAssetV1, DecisionReceiptV1, QueryReceiptV1, routing_feature_schema_v4,
     validate_v4_features,
 };
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 
 const MODEL: &str = "adaptive-ledger-test";
 const REWARD_SPEC: &str = "routing-utility-v4";
@@ -205,6 +207,18 @@ fn query(
         Ok(other) => panic!("unexpected query reply: {other:?}"),
         Err(error) => panic!("query {decision_id} failed: {error}"),
     }
+}
+
+fn sha256_hex(value: &Value) -> String {
+    let bytes = serde_json::to_vec(value).unwrap();
+    let canonical = rill_runtime::canonical_json(&bytes).unwrap();
+    hex::encode(Sha256::digest(canonical))
+}
+
+fn snapshot_checksum_for_test(snapshot: &Value) -> String {
+    let mut body = snapshot.as_object().unwrap().clone();
+    body.remove("checksumSha256");
+    sha256_hex(&Value::Object(body))
 }
 
 fn snapshot_value(engine: &AdaptiveRuntimeEngineV1) -> serde_json::Value {
@@ -1247,6 +1261,263 @@ fn promote_validated_candidate_fences_old_epoch_and_persists_across_restart() {
         error_code(restored.promote_candidate(&scope, wrong_dimensions, persist_ok(&writes))),
         "feature_mismatch"
     );
+}
+
+#[test]
+fn promotion_provenance_is_per_scope_and_mark_good_uses_active_source() {
+    let mut config = config();
+    config.asset_identity = Some("aa".repeat(32));
+    let (engine, scope_a, writes) = setup(config.clone());
+    let scope_b = AdaptiveScopeV1::new("host-a", "partition-b").unwrap();
+    engine
+        .initialize_scope(&scope_b, persist_ok(&writes))
+        .unwrap();
+    let initial = snapshot_value(&engine);
+    assert_eq!(initial["assetIdentity"], "aa".repeat(32));
+    assert_eq!(
+        initial["partitions"][0][1]["activeAsset"]["assetIdentity"],
+        "aa".repeat(32)
+    );
+
+    let mut candidate_b = SharedLearnerV1::new(24, SharedLearnerConfigV1::default()).unwrap();
+    candidate_b.learn(&features(0), 0.2).unwrap();
+    let asset_b = CandidateAssetV1 {
+        asset_identity: Some("bb".repeat(32)),
+        distribution_sha256: Some("bc".repeat(32)),
+        manifest_canonical_sha256: Some("bd".repeat(32)),
+        model_state_sha256: Some("be".repeat(32)),
+        activated_at_ms: 123,
+    };
+    engine
+        .promote_candidate_with_asset(&scope_a, candidate_b, asset_b, persist_ok(&writes))
+        .unwrap();
+    let mut candidate_c = SharedLearnerV1::new(24, SharedLearnerConfigV1::default()).unwrap();
+    candidate_c.learn(&features(1), 0.3).unwrap();
+    let asset_c = CandidateAssetV1 {
+        asset_identity: Some("cc".repeat(32)),
+        distribution_sha256: Some("cd".repeat(32)),
+        manifest_canonical_sha256: Some("ce".repeat(32)),
+        model_state_sha256: Some("cf".repeat(32)),
+        activated_at_ms: 124,
+    };
+    engine
+        .promote_candidate_with_asset(&scope_b, candidate_c, asset_c, persist_ok(&writes))
+        .unwrap();
+    engine
+        .mark_previous_good(&scope_a, 125, persist_ok(&writes))
+        .unwrap();
+
+    let snapshot = snapshot_value(&engine);
+    assert_eq!(snapshot["assetIdentity"], "aa".repeat(32));
+    let partitions = snapshot["partitions"].as_array().unwrap();
+    let a = &partitions
+        .iter()
+        .find(|entry| entry[0]["partitionKey"] == "partition-a")
+        .unwrap()[1];
+    let b = &partitions
+        .iter()
+        .find(|entry| entry[0]["partitionKey"] == "partition-b")
+        .unwrap()[1];
+    assert_eq!(a["activeAsset"]["assetIdentity"], "bb".repeat(32));
+    assert_eq!(a["activeAsset"]["distributionSha256"], "bc".repeat(32));
+    assert_eq!(a["activeAsset"]["manifestCanonicalSha256"], "bd".repeat(32));
+    assert_eq!(a["activeAsset"]["modelStateSha256"], "be".repeat(32));
+    assert_eq!(a["previousGood"]["sourceAssetIdentity"], "bb".repeat(32));
+    assert_eq!(
+        a["previousGood"]["sourceDistributionSha256"],
+        "bc".repeat(32)
+    );
+    assert_eq!(b["activeAsset"]["assetIdentity"], "cc".repeat(32));
+    assert!(b["previousGood"].is_null());
+    assert_eq!(a["adminRecords"].as_array().unwrap().len(), 2);
+
+    let restored = restore_engine(&config, &snapshot_bytes(&engine));
+    let evidence_a = restored.inspect(&scope_a).unwrap();
+    let evidence_b = restored.inspect(&scope_b).unwrap();
+    assert_eq!(
+        evidence_a.active_asset_identity.as_deref(),
+        Some("bb".repeat(32).as_str())
+    );
+    assert_eq!(
+        evidence_b.active_asset_identity.as_deref(),
+        Some("cc".repeat(32).as_str())
+    );
+
+    let mut only_b = config.clone();
+    only_b.active_asset_identity = Some("bb".repeat(32));
+    let mixed = AdaptiveRuntimeEngineV1::new(
+        only_b,
+        SharedLearnerV1::new(24, SharedLearnerConfigV1::default()).unwrap(),
+    )
+    .unwrap();
+    let error = mixed.restore_json(&snapshot_bytes(&engine)).unwrap_err();
+    assert_eq!(error.code, "active_asset_mismatch");
+}
+
+#[test]
+fn rollback_restores_recovery_probe_and_drift_policy_without_decisions_clock() {
+    let mut config = config();
+    config.learning_enabled = false;
+    let (engine, scope, writes) = setup(config.clone());
+    for i in 0..6u64 {
+        let decision = decide(
+            &engine,
+            &scope,
+            &writes,
+            &format!("policy-d{i}"),
+            i * 30,
+            one_action("a"),
+        );
+        let did = decision_id(&decision);
+        try_feedback(
+            &engine,
+            &scope,
+            &writes,
+            &format!("policy-f{i}"),
+            i * 30 + 10,
+            feedback_method(
+                &did,
+                "a",
+                if i < 4 { -0.5 } else { 0.5 },
+                i * 30 + 10,
+                &format!("policy-f{i}"),
+            ),
+        )
+        .unwrap();
+    }
+    let marked = snapshot_value(&engine);
+    let marked_p = &marked["partitions"][0][1];
+    let recovery = marked_p["recoveryUntilDecision"].as_u64().unwrap();
+    assert!(recovery > 0);
+    let drift = marked_p["drift"].clone();
+    let decisions_seen = marked_p["decisionsSeen"].as_u64().unwrap();
+    let probe_window = marked_p["probeWindow"].as_u64().unwrap();
+    engine
+        .mark_previous_good(&scope, 100, persist_ok(&writes))
+        .unwrap();
+
+    // Advance the monotonic decision clock and clear/replace policy state.
+    for i in 6..10u64 {
+        let decision = decide(
+            &engine,
+            &scope,
+            &writes,
+            &format!("policy-d{i}"),
+            i * 30,
+            one_action("a"),
+        );
+        let did = decision_id(&decision);
+        try_feedback(
+            &engine,
+            &scope,
+            &writes,
+            &format!("policy-f{i}"),
+            i * 30 + 10,
+            feedback_method(&did, "a", -0.5, i * 30 + 10, &format!("policy-f{i}")),
+        )
+        .unwrap();
+    }
+    engine
+        .rollback_previous_good_at(&scope, 200, persist_ok(&writes))
+        .unwrap();
+    let after = snapshot_value(&engine);
+    let p = &after["partitions"][0][1];
+    assert_eq!(p["recoveryUntilDecision"], recovery);
+    assert_eq!(p["drift"], drift);
+    assert_eq!(p["probeWindow"], probe_window);
+    assert_eq!(p["decisionsSeen"], decisions_seen + 4);
+    assert_eq!(p["records"], json!({}));
+    assert_eq!(p["requests"], json!({}));
+    assert_eq!(p["lastRollbackPolicyRestored"], true);
+}
+
+#[test]
+fn promotion_rejects_changed_optimizer_or_loss_contract() {
+    let (engine, scope, writes) = setup(config());
+    let before = snapshot_value(&engine);
+    let adagrad = SharedLearnerConfigV1 {
+        adagrad: true,
+        ..SharedLearnerConfigV1::default()
+    };
+    let candidate = SharedLearnerV1::new(24, adagrad).unwrap();
+    let error = engine
+        .promote_candidate(&scope, candidate, persist_ok(&writes))
+        .unwrap_err();
+    assert_eq!(error.code, "learner_contract_mismatch");
+    assert_unchanged(&engine, &before, "optimizer contract change");
+
+    // Default test config uses Huber(1); a different delta proves loss
+    // configuration, not merely variant, is part of the contract.
+    let changed_loss = SharedLearnerConfigV1 {
+        huber_delta: Some(2.0),
+        ..SharedLearnerConfigV1::default()
+    };
+    let candidate = SharedLearnerV1::new(24, changed_loss).unwrap();
+    let error = engine
+        .promote_candidate(&scope, candidate, persist_ok(&writes))
+        .unwrap_err();
+    assert_eq!(error.code, "learner_contract_mismatch");
+    assert_unchanged(&engine, &before, "loss contract change");
+}
+
+#[test]
+fn legacy_checkpoint_without_policy_restores_by_safe_reset_not_empty_snapshot() {
+    let config = config();
+    let (engine, scope, writes) = setup(config.clone());
+    let decision = commit_one_feedback(&engine, &scope, &writes, "d-policy", "f-policy", 0);
+    engine
+        .mark_previous_good(&scope, 100, persist_ok(&writes))
+        .unwrap();
+    // Construct a valid old checkpoint through JSON editing and the same
+    // canonical digest representation used by the durable format.
+    let mut old = snapshot_value(&engine);
+    assert_eq!(
+        old["checksumSha256"],
+        Value::String(snapshot_checksum_for_test(&old)),
+        "helper must match production checksum"
+    );
+    let old_p = &mut old["partitions"][0][1];
+    old_p["previousGood"]
+        .as_object_mut()
+        .unwrap()
+        .remove("policy");
+    old_p["previousGood"]
+        .as_object_mut()
+        .unwrap()
+        .remove("policyRestored");
+    old_p.as_object_mut().unwrap().remove("riskStats");
+    old_p.as_object_mut().unwrap().remove("actionSupport");
+    old_p["riskObservationUpdates"] = json!(1);
+    old_p["durableSha256"] = Value::String(String::new());
+    let digest = sha256_hex(old_p);
+    old["partitions"][0][1]["durableSha256"] = Value::String(digest);
+    old.as_object_mut().unwrap().remove("checksumSha256");
+    let checksum = snapshot_checksum_for_test(&old);
+    old["checksumSha256"] = Value::String(checksum);
+
+    let restored = restore_engine(&config, &serde_json::to_vec(&old).unwrap());
+    let evidence = restored
+        .rollback_previous_good_at(&scope, 200, persist_ok(&writes))
+        .unwrap();
+    assert_eq!(evidence.last_rollback_policy_restored, Some(false));
+    let after = snapshot_value(&restored);
+    let p = &after["partitions"][0][1];
+    assert_eq!(p["lastRollbackPolicyRestored"], false);
+    assert!(p["riskStats"].is_null());
+    assert!(p["actionSupport"].is_null());
+    assert!(p["riskObservationUpdates"].is_null());
+    assert_eq!(p["records"], json!({}));
+    assert_eq!(p["requests"], json!({}));
+    assert!(p["decisionsSeen"].as_u64().unwrap() >= 1);
+    let stale = try_feedback(
+        &restored,
+        &scope,
+        &writes,
+        "old-auth",
+        300,
+        feedback_method(&decision_id(&decision), "a", 0.0, 250, "old-auth"),
+    );
+    assert_eq!(error_code(stale), "stale_epoch_or_sequence");
 }
 
 #[test]
