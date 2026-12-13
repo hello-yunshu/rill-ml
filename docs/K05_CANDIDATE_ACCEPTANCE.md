@@ -21,7 +21,7 @@
 | `adaptiveIncrement` | **PASS（H3 指定门槛）** | shared-online 对 paired-frozen 的 abrupt changed-phase 改善 **5/5**；delayed/missing/noisy 非劣；60/60 连续性通过。 |
 | `contextualIncrement` | **FAIL** | shared 失败于 abrupt、all_degrade、gradual、periodic、sla_shift；action/context 用同一规则复核也分别有 4/5 个失败场景。 |
 | `recoveryRisk` | **FAIL** | shared 4 个恢复窗但 after-positive 错误拒绝 62.50%–85.94%；action 1 个、context 0 个完整达标恢复。 |
-| `teacherIncrement` | **H3 单轮 PASS；跨轮不稳定** | H3 4/5 seed 胜出、均值改善 0.004155；H2a 4/5，H2b 3/5，isolated-10e 1/5，不能宣称稳定教师增量。 |
+| `teacherIncrement` | **H3 单轮 PASS；跨轮不稳定** | H3 4/5 seed 胜出、均值改善 0.004155；H2a 4/5，更早的 holdout1（manifest `8c151d08…`）3/5，isolated-10e 1/5，不能宣称稳定教师增量。 |
 | 总体智能优势 vs 最强简单基线 | **未证明** | H3 Rust contextEwma 宏平均 0.03962，Python ContextEWMA 0.03691；所有 Rust 候选均未通过完整上下文/恢复门槛。 |
 | 独立 holdout / 真实应用效果 | **INCONCLUSIVE / NOT_RUN** | H3 非盲合成；无授权真实任务、真实时延奖励或消费者收益数据。 |
 | `publicRelease` | **禁止发布状态未改变** | 仅开发分支提交/推送与 PR #57 验证；PR 不合并。 |
