@@ -1,9 +1,9 @@
 # RillML 1.9 K05 候选验收摘要
 
-**日期：2026-12-14**  
-**开发分支：`dev/rillml-1.9-candidate`**  
-**K01 与 H3 受测源码：`a0c3d0d3f4b0f6ad194c66fe34aa6e8fe3319d87`**  
-**H3 macOS arm64 Release SHA256：`a4c940cd14b4752a5e2d1c870c8c95bfcdfdd2aa663945e1d43032c06c37ad9b`**  
+**日期：2026-12-14**
+**开发分支：`dev/rillml-1.9-candidate`**
+**K01 与 H3 受测源码：`a0c3d0d3f4b0f6ad194c66fe34aa6e8fe3319d87`**
+**H3 macOS arm64 Release SHA256：`a4c940cd14b4752a5e2d1c870c8c95bfcdfdd2aa663945e1d43032c06c37ad9b`**
 **状态：工程候选，仅供验证；未合并 main/master、未创建 tag/RC、未发布。**
 
 本摘要不替代完整原始证据。原始逐 seed、逐 episode、状态文件、trace、日志、冻结清单和 SHA256 索引位于开发机：
