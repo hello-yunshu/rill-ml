@@ -189,8 +189,12 @@ class AdaptiveAdapter:
         self._durable_next_decide_sequence = next_sequence
         # The frozen episode evaluator authenticates the original five-field
         # evidence object. Keep its report contract stable while retaining the
-        # new high-water mark internally and in the raw protocol trace.
-        return {k: v for k, v in evidence.items() if k != 'next_decide_request_sequence'}
+        # sequence/asset diagnostics internally and in the raw protocol trace.
+        core = {
+            'model_identity', 'decision_epoch', 'state_revision',
+            'learning_updates', 'durable_sha256',
+        }
+        return {k: v for k, v in evidence.items() if k in core}
 
     @staticmethod
     def _evidence(value):
@@ -262,7 +266,7 @@ class AdaptiveAdapter:
         request_id = uuid.uuid4().hex
         fields = {
             'request_id': request_id,
-            'decision_id': decision_id, action_id: action_id, 'reward': reward,
+            'decision_id': decision_id, 'action_id': action_id, 'reward': reward,
             'now_ms': now_ms, 'outcome': self._wire_outcome(outcome),
         }
         if outcome_time_ms is not None:
