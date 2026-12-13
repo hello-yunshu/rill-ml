@@ -244,6 +244,8 @@ pub struct CandidateAssetV1 {
 struct PolicyCheckpointV1 {
     drift: PageHinkley,
     risk_stats: BTreeMap<String, RiskStatV1>,
+    #[serde(default)]
+    action_values: BTreeMap<String, ActionValueStatV1>,
     action_support: BTreeMap<String, u64>,
     risk_observation_updates: u64,
     recovery_until_decision: u64,
@@ -433,6 +435,15 @@ struct RequestIndexEntryV1 {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ActionValueStatV1 {
+    observations: u64,
+    mean_reward: f64,
+    last_observed_at_ms: u64,
+    last_decision_sequence: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct RiskStatV1 {
     action_id: String,
     context: u8,
@@ -473,6 +484,10 @@ struct PartitionStateV1 {
     learner: SharedLearnerV1,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     risk_stats: BTreeMap<String, RiskStatV1>,
+    /// Selected-action reward estimates for the optional local EWMA policy.
+    /// Keyed by action/context exactly like risk_stats; empty in shared mode.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    action_values: BTreeMap<String, ActionValueStatV1>,
     /// Global selected-feedback support by action ID, independent of context
     /// buckets and pruned ledger records. Used only for fair probe ordering.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -584,6 +599,13 @@ pub struct AdaptiveRuntimeConfigV1 {
     /// recovery or adaptive probe-selection mutation. Ledger, receive clock,
     /// revision and the fixed step-based probe schedule still advance.
     pub frozen_policy: bool,
+    /// `shared` preserves the original global linear scorer. `actionEwma`
+    /// and `contextEwma` use only selected-feedback local reward estimates on
+    /// top of the fixed heuristic for unobserved action/context keys.
+    pub value_mode: String,
+    /// During the bounded post-negative recovery window, prefer a fresh
+    /// positive exploit over an authorized least-support probe.
+    pub recovery_exploit_first: bool,
     pub ttl_ms: u64,
     pub max_pending: usize,
     pub max_records: usize,
@@ -620,6 +642,8 @@ impl AdaptiveRuntimeConfigV1 {
             residual_heuristic: false,
             learning_enabled: true,
             frozen_policy: false,
+            value_mode: "shared".into(),
+            recovery_exploit_first: false,
             ttl_ms: DEFAULT_DECISION_TTL_MS,
             max_pending: DEFAULT_MAX_PENDING,
             max_records: DEFAULT_MAX_RECORDS,
@@ -653,6 +677,11 @@ impl AdaptiveRuntimeConfigV1 {
             || self.feature_count == 0
             || self.feature_count > 128
             || (self.residual_heuristic && self.feature_count != 24)
+            || !matches!(
+                self.value_mode.as_str(),
+                "shared" | "actionEwma" | "contextEwma"
+            )
+            || (self.frozen_policy && self.value_mode != "shared")
             || self.ttl_ms == 0
             || self.max_pending == 0
             || self.max_records < self.max_pending
@@ -843,6 +872,7 @@ impl AdaptiveRuntimeEngineV1 {
             drift: self.initial_drift.clone(),
             learner: self.initial_learner.clone(),
             risk_stats: BTreeMap::new(),
+            action_values: BTreeMap::new(),
             action_support: BTreeMap::new(),
             risk_observation_updates: 0,
             records: BTreeMap::new(),
@@ -1311,6 +1341,8 @@ impl AdaptiveRuntimeEngineV1 {
                 "residualHeuristic": self.config.residual_heuristic,
                 "learningEnabled": self.config.learning_enabled,
                 "learningMode": if self.config.frozen_policy { "policy" } else if self.config.learning_enabled { "weights" } else { "frozenWeights" },
+                "valueMode": self.config.value_mode,
+                "recoveryExploitFirst": self.config.recovery_exploit_first,
                 "frozenPolicy": self.config.frozen_policy,
                 "riskModel": {
                     "version": "selected-action-context-ewma-v1",
@@ -1473,6 +1505,8 @@ impl AdaptiveRuntimeEngineV1 {
                 "riskObservationUpdates": partition.risk_observation_updates,
                 "riskBuckets": partition.risk_stats.len(),
                 "riskStats": partition.risk_stats.values().cloned().collect::<Vec<_>>(),
+                "actionValueBuckets": partition.action_values.len(),
+                "actionValues": partition.action_values.values().cloned().collect::<Vec<_>>(),
                 "policyDigest": policy_digest(partition)?,
                 "learningMode": if self.config.frozen_policy { "policy" } else if self.config.learning_enabled { "weights" } else { "frozenWeights" },
                 "driftLevel": format!("{:?}", partition.drift.level()),
@@ -1915,6 +1949,7 @@ impl AdaptiveRuntimeEngineV1 {
                     }
                 }
                 let mut next_risk_stats = p.risk_stats.clone();
+                let mut next_action_values = p.action_values.clone();
                 let mut next_action_support = p.action_support.clone();
                 let mut next_risk_count = p.risk_observation_updates;
                 let risk_updated = policy_adapts
@@ -1926,12 +1961,27 @@ impl AdaptiveRuntimeEngineV1 {
                         &outcome,
                         outcome_time_ms,
                     )?;
+                if policy_adapts && self.config.value_mode != "shared" {
+                    update_action_value_stat(
+                        &mut next_action_values,
+                        &selected,
+                        self.config.value_mode == "contextEwma",
+                        sequence,
+                        reward,
+                        outcome_time_ms,
+                        prior_negative_streak >= 4 && reward > 0.10,
+                    )?;
+                    if next_action_values.len() > MAX_POLICY_ENTRIES {
+                        prune_action_values_map(&mut next_action_values);
+                    }
+                }
                 if let Some(learner) = next_learner {
                     p.learner = learner;
                 }
                 p.drift = next_drift;
                 p.recovery_until_decision = next_recovery_until;
                 p.risk_stats = next_risk_stats;
+                p.action_values = next_action_values;
                 p.action_support = next_action_support;
                 p.risk_observation_updates = next_risk_count;
                 let record = p
@@ -2345,6 +2395,7 @@ impl AdaptiveRuntimeEngineV1 {
                 ));
             }
             if p.risk_stats.len() > MAX_POLICY_ENTRIES
+                || p.action_values.len() > MAX_POLICY_ENTRIES
                 || p.action_support.len() > MAX_POLICY_ENTRIES
             {
                 return Err(AdaptiveError::new(
@@ -2731,6 +2782,7 @@ impl AdaptiveRuntimeEngineV1 {
         let policy = Some(PolicyCheckpointV1 {
             drift: p.drift.clone(),
             risk_stats: p.risk_stats.clone(),
+            action_values: p.action_values.clone(),
             action_support: p.action_support.clone(),
             risk_observation_updates: p.risk_observation_updates,
             recovery_until_decision: p.recovery_until_decision,
@@ -2945,6 +2997,7 @@ impl AdaptiveRuntimeEngineV1 {
         let policy_restored = if let Some(policy) = good.policy.clone() {
             p.drift = policy.drift;
             p.risk_stats = policy.risk_stats;
+            p.action_values = policy.action_values;
             p.action_support = policy.action_support;
             p.risk_observation_updates = policy.risk_observation_updates;
             p.recovery_until_decision = policy.recovery_until_decision;
@@ -3063,6 +3116,7 @@ impl AdaptiveRuntimeEngineV1 {
         p.records.clear();
         p.requests.clear();
         p.risk_stats.clear();
+        p.action_values.clear();
         p.action_support.clear();
         p.risk_observation_updates = 0;
         p.recovery_until_decision = 0;
@@ -3238,9 +3292,23 @@ fn choose_action(
                 0.0
             };
         let context = risk_context(&candidate.features);
-        let risk_key = risk_key(&candidate.id, context);
+        let risk_key_string = risk_key(&candidate.id, context);
+        let value_key = risk_key(
+            &candidate.id,
+            if engine.config.value_mode == "contextEwma" {
+                context
+            } else {
+                0
+            },
+        );
+        let local_value = if engine.config.value_mode == "shared" {
+            None
+        } else {
+            p.action_values.get(&value_key).map(|stat| stat.mean_reward)
+        };
+        let raw_score = local_value.unwrap_or(raw_score);
         let (penalty, effective, observations, timeout, latency_error, cost_error, last_observed) =
-            match p.risk_stats.get(&risk_key) {
+            match p.risk_stats.get(&risk_key_string) {
                 Some(stat) => {
                     let effective = decayed_observations(stat, now_ms);
                     let confidence =
@@ -3346,7 +3414,7 @@ fn choose_action(
     let should_probe = probe_permit
         && probe_candidate.is_some()
         && (best_exploit.is_none()
-            || recovering
+            || (recovering && !engine.config.recovery_exploit_first)
             || probe_pool.iter().any(|candidate| candidate.stale));
     let chosen = if should_probe {
         probe_candidate
@@ -3416,6 +3484,74 @@ fn decayed_observations(stat: &RiskStatV1, now_ms: u64) -> f64 {
     let elapsed = now_ms.saturating_sub(stat.last_observed_at_ms) as f64;
     let decay = (-std::f64::consts::LN_2 * elapsed / RISK_HALF_LIFE_MS).exp();
     stat.effective_observations * decay
+}
+
+#[allow(clippy::too_many_arguments)]
+fn update_action_value_stat(
+    values: &mut BTreeMap<String, ActionValueStatV1>,
+    selected: &SelectedActionV1,
+    contextual: bool,
+    decision_sequence: u64,
+    reward: f64,
+    observed_at_ms: u64,
+    recovery_positive: bool,
+) -> Result<(), AdaptiveError> {
+    if selected.features.len() < 12 {
+        return Err(internal("selected action lacks v4 features"));
+    }
+    let context = if contextual {
+        risk_context(&selected.features)
+    } else {
+        0
+    };
+    let key = risk_key(&selected.id, context);
+    let next = match values.get(&key) {
+        Some(previous) => {
+            if decision_sequence < previous.last_decision_sequence {
+                // A late older decision cannot overwrite newer recovery evidence.
+                return Ok(());
+            }
+            let alpha = if recovery_positive || reward > 0.10 && previous.mean_reward <= 0.0 {
+                0.65
+            } else if observed_at_ms.saturating_sub(previous.last_observed_at_ms) > 1_600 {
+                0.70
+            } else {
+                0.20
+            };
+            ActionValueStatV1 {
+                observations: previous
+                    .observations
+                    .checked_add(1)
+                    .ok_or_else(|| internal("action-value overflow"))?,
+                mean_reward: previous.mean_reward + alpha * (reward - previous.mean_reward),
+                last_observed_at_ms: previous.last_observed_at_ms.max(observed_at_ms),
+                last_decision_sequence: previous.last_decision_sequence.max(decision_sequence),
+            }
+        }
+        None => ActionValueStatV1 {
+            observations: 1,
+            mean_reward: reward,
+            last_observed_at_ms: observed_at_ms,
+            last_decision_sequence: decision_sequence,
+        },
+    };
+    values.insert(key, next);
+    Ok(())
+}
+
+fn prune_action_values_map(values: &mut BTreeMap<String, ActionValueStatV1>) {
+    if values.len() <= MAX_POLICY_ENTRIES {
+        return;
+    }
+    let mut candidates = values
+        .iter()
+        .map(|(key, stat)| (stat.observations, stat.last_decision_sequence, key.clone()))
+        .collect::<Vec<_>>();
+    candidates.sort();
+    let remove = values.len() - MAX_POLICY_ENTRIES;
+    for (_, _, key) in candidates.into_iter().take(remove) {
+        values.remove(&key);
+    }
 }
 
 fn update_risk_stat(
@@ -3544,6 +3680,7 @@ fn policy_digest(p: &PartitionStateV1) -> Result<String, AdaptiveError> {
         learner: &'a SharedLearnerV1,
         drift: &'a PageHinkley,
         risk_stats: &'a BTreeMap<String, RiskStatV1>,
+        action_values: &'a BTreeMap<String, ActionValueStatV1>,
         action_support: &'a BTreeMap<String, u64>,
         risk_observation_updates: u64,
         recovery_until_decision: u64,
@@ -3552,6 +3689,7 @@ fn policy_digest(p: &PartitionStateV1) -> Result<String, AdaptiveError> {
         learner: &p.learner,
         drift: &p.drift,
         risk_stats: &p.risk_stats,
+        action_values: &p.action_values,
         action_support: &p.action_support,
         risk_observation_updates: p.risk_observation_updates,
         recovery_until_decision: p.recovery_until_decision,
@@ -4080,6 +4218,7 @@ fn validate_provenance_shape(active: &AssetProvenanceV1) -> Result<(), AdaptiveE
 
 fn validate_policy_checkpoint(policy: &PolicyCheckpointV1) -> Result<(), AdaptiveError> {
     if policy.risk_stats.len() > MAX_POLICY_ENTRIES
+        || policy.action_values.len() > MAX_POLICY_ENTRIES
         || policy.action_support.len() > MAX_POLICY_ENTRIES
         || policy.probes_in_window > MAX_PROBES_PER_WINDOW.saturating_mul(4)
     {
@@ -4108,6 +4247,35 @@ fn validate_policy_checkpoint(policy: &PolicyCheckpointV1) -> Result<(), Adaptiv
             return Err(AdaptiveError::new(
                 "invalid_previous_good",
                 "invalid previous-good risk state",
+                false,
+            ));
+        }
+    }
+    for (key, stat) in &policy.action_values {
+        let context = key
+            .rsplit_once(':')
+            .and_then(|(_, value)| value.parse::<u8>().ok());
+        let Some(context) = context else {
+            return Err(AdaptiveError::new(
+                "invalid_previous_good",
+                "invalid action-value key",
+                false,
+            ));
+        };
+        let action = key
+            .rsplit_once(':')
+            .map(|(action, _)| action)
+            .unwrap_or_default();
+        if action.is_empty()
+            || action.len() > MAX_ACTION_ID
+            || context > 3
+            || key != &risk_key(action, context)
+            || stat.observations == 0
+            || !stat.mean_reward.is_finite()
+        {
+            return Err(AdaptiveError::new(
+                "invalid_previous_good",
+                "invalid action-value state",
                 false,
             ));
         }

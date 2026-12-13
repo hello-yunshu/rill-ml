@@ -226,6 +226,10 @@ struct FileConfig {
     /// Backwards-compatible boolean spelling of learningMode=policy.
     #[serde(default)]
     frozen_policy: bool,
+    #[serde(default = "default_value_mode")]
+    value_mode: String,
+    #[serde(default)]
+    recovery_exploit_first: bool,
     ttl_ms: u64,
     max_pending: usize,
     max_records: usize,
@@ -239,6 +243,10 @@ struct FileConfig {
 
 fn default_learning_enabled() -> bool {
     true
+}
+
+fn default_value_mode() -> String {
+    "shared".into()
 }
 
 fn default_max_requests() -> usize {
@@ -925,6 +933,12 @@ fn load_asset_config(
     }
     // An explicit learningMode takes precedence over the legacy boolean; the
     // legacy field remains required only when learningMode is absent.
+    if !matches!(
+        file.value_mode.as_str(),
+        "shared" | "actionEwma" | "contextEwma"
+    ) {
+        return Err("valueMode must be shared, actionEwma or contextEwma".into());
+    }
     let (learning_enabled, frozen_policy) = match file.learning_mode.as_deref() {
         None | Some("") => (
             file.learning_enabled && !file.frozen_policy,
@@ -939,6 +953,9 @@ fn load_asset_config(
             ));
         }
     };
+    if frozen_policy && file.value_mode != "shared" {
+        return Err("frozen policy cannot be combined with local action-value adaptation".into());
+    }
     let asset_identity = Some(semantic_asset_identity(
         &pack.manifest,
         &configuration_bytes,
@@ -975,6 +992,8 @@ fn load_asset_config(
         residual_heuristic: file.residual_heuristic,
         learning_enabled,
         frozen_policy,
+        value_mode: file.value_mode,
+        recovery_exploit_first: file.recovery_exploit_first,
         ttl_ms: file.ttl_ms,
         max_pending: file.max_pending,
         max_records: file.max_records,
