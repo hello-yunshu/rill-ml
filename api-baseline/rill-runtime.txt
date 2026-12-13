@@ -432,6 +432,7 @@ pub fn rill_runtime::PreviewModelManifestV1::validate(&self) -> core::result::Re
 pub struct rill_runtime::QueryObservationV1
 pub rill_runtime::QueryObservationV1::feedback_request_id: alloc::string::String
 pub rill_runtime::QueryObservationV1::learning_update: bool
+pub rill_runtime::QueryObservationV1::local_value_update: bool
 pub rill_runtime::QueryObservationV1::outcome: rill_runtime::AdaptiveOutcomeV1
 pub rill_runtime::QueryObservationV1::outcome_time_ms: u64
 pub rill_runtime::QueryObservationV1::reward: f64

@@ -85,6 +85,17 @@ behavior. The public `delayed` event-time diagnostic found identical outcomes
 for boosts 1.5 and 1.0 over five seeds, so it supplies no evidence for retaining
 1.5 as a real-agent default; the two real-agent presets use 1.0 pending data.
 Real-agent presets are starting configuration values, not proven optima.
+`ttlMs` remains an explicit signed value and must be at least `staleAfterMs`.
+Accordingly, use at least 300,000 ms with `agentToolCallsV1` and 3,600,000 ms
+with `longRunningTasksV1` (or a deliberately larger host-specific bound); the
+legacy 5,000 ms default remains valid for `evaluationV6`, but is rejected with
+the longer real-agent profiles instead of silently expiring valid late work.
+A zero `lateFeedbackBoost` validates and durably commits the real observation,
+and can still advance local values/risk/ordering, but leaves shared weights,
+optimizer and `learning_updates` unchanged. In that case feedback status is
+`accepted_no_update`; `observationStatus=committed` reports durable feedback
+acceptance, not model learning. Query observations separately expose
+`learningUpdate`, `riskUpdate` and `localValueUpdate`.
 `valueMode` remains `shared`, `actionEwma`, `contextEwma` or the experimental
 `blendedEwma`; `recoveryOpportunisticProbe` is also an experiment flag and must
 not be treated as validated default behavior. `actionEwma`/`contextEwma` and the

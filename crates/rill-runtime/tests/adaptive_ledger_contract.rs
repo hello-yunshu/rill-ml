@@ -458,6 +458,8 @@ fn out_of_order_feedback_uses_decision_time_features_in_delivery_order() {
 #[test]
 fn ttl_expiry_reclaims_pending_and_rejects_late_feedback_without_reward() {
     let mut config = config();
+    config.temporal_profile = "customV1".into();
+    config.stale_after_ms = 1_000;
     config.ttl_ms = 1_000;
     let (engine, scope, writes) = setup(config);
     let decision = decide(

@@ -346,6 +346,8 @@ pub struct QueryObservationV1 {
     pub learning_update: bool,
     #[serde(default)]
     pub risk_update: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub local_value_update: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -409,6 +411,8 @@ struct DecisionRecordV1 {
     learning_update: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     risk_update: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    local_value_update: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -726,6 +730,11 @@ impl AdaptiveRuntimeConfigV1 {
             || !self.late_feedback_boost.is_finite()
             || !(0.0..=2.0).contains(&self.late_feedback_boost)
             || self.ttl_ms == 0
+            // staleAfterMs is the longest observation window assumed by the
+            // temporal profile. A shorter decision TTL would reject legitimate
+            // late outcomes before that profile can use them. TTL stays an
+            // explicit signed value; presets never rewrite it implicitly.
+            || self.ttl_ms < self.stale_after_ms
             || self.max_pending == 0
             || self.max_records < self.max_pending
             || self.request_retention == 0
@@ -1580,6 +1589,7 @@ impl AdaptiveRuntimeEngineV1 {
                                         .unwrap_or_default(),
                                     learning_update: r.learning_update,
                                     risk_update: r.risk_update,
+                                    local_value_update: r.local_value_update,
                                 })
                             }
                             _ => None,
@@ -1775,6 +1785,7 @@ impl AdaptiveRuntimeEngineV1 {
                     feedback_request_id: None,
                     learning_update: false,
                     risk_update: false,
+                    local_value_update: false,
                 };
                 if selected.is_some() {
                     p.records.insert(sequence, record);
@@ -2037,15 +2048,21 @@ impl AdaptiveRuntimeEngineV1 {
                     } else {
                         0.0
                     };
-                let learned = self.config.learning_enabled && policy_adapts;
+                let shared_learning_requested = self.config.learning_enabled && policy_adapts;
                 // Compute every fallible policy transition before publishing
                 // any of them. The outer transaction still persists reward,
                 // observation, risk and request correlation together.
-                let next_learner = if learned {
+                let next_learner = if shared_learning_requested {
                     Some(self.learn(&p.learner, &selected.features, target, weight)?)
                 } else {
                     None
                 };
+                // A zero-weight sample validates inputs and commits the real
+                // observation but deliberately leaves shared weights, optimizer
+                // and update counter untouched. Never call that "learned".
+                let learned = next_learner.as_ref().is_some_and(|learner| {
+                    learner.learning_updates() > p.learner.learning_updates()
+                });
                 let mut next_drift = p.drift.clone();
                 if policy_adapts && temporal_in_order {
                     let _ = next_drift.update(residual);
@@ -2070,14 +2087,21 @@ impl AdaptiveRuntimeEngineV1 {
                         outcome_time_ms,
                         self.config.risk_half_life_ms,
                     )?;
+                let mut local_value_updated = false;
                 if policy_adapts && self.config.value_mode != "shared" {
+                    let contextual = matches!(
+                        self.config.value_mode.as_str(),
+                        "contextEwma" | "blendedEwma"
+                    );
+                    let previous_observations = selected_action_value_observations(
+                        &next_action_values,
+                        &selected,
+                        contextual,
+                    );
                     update_action_value_stat(
                         &mut next_action_values,
                         &selected,
-                        matches!(
-                            self.config.value_mode.as_str(),
-                            "contextEwma" | "blendedEwma"
-                        ),
+                        contextual,
                         p.epoch,
                         sequence,
                         reward,
@@ -2088,6 +2112,11 @@ impl AdaptiveRuntimeEngineV1 {
                                 || p.decisions_seen <= p.recovery_until_decision)
                             && reward > 0.10,
                     )?;
+                    local_value_updated = selected_action_value_observations(
+                        &next_action_values,
+                        &selected,
+                        contextual,
+                    ) > previous_observations;
                     if next_action_values.len() > MAX_POLICY_ENTRIES {
                         prune_action_values_map(&mut next_action_values);
                     }
@@ -2116,6 +2145,7 @@ impl AdaptiveRuntimeEngineV1 {
                 record.feedback_request_id = Some(request_id.to_owned());
                 record.learning_update = learned;
                 record.risk_update = risk_updated;
+                record.local_value_update = local_value_updated;
                 unpin_decision_requests(p, sequence);
                 self.insert_request(
                     p,
@@ -3652,6 +3682,24 @@ fn decayed_observations(stat: &RiskStatV1, now_ms: u64, half_life_ms: u64) -> f6
     let elapsed = now_ms.saturating_sub(stat.last_observed_at_ms) as f64;
     let decay = (-std::f64::consts::LN_2 * elapsed / half_life_ms as f64).exp();
     stat.effective_observations * decay
+}
+
+fn selected_action_value_observations(
+    values: &BTreeMap<String, ActionValueStatV1>,
+    selected: &SelectedActionV1,
+    contextual: bool,
+) -> u64 {
+    if selected.features.len() < 12 {
+        return 0;
+    }
+    let context = if contextual {
+        risk_context(&selected.features)
+    } else {
+        0
+    };
+    values
+        .get(&risk_key(&selected.id, context))
+        .map_or(0, |stat| stat.observations)
 }
 
 #[allow(clippy::too_many_arguments)]

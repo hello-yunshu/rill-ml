@@ -459,6 +459,16 @@ fn malicious_learn_results_fail_closed_and_instance_recovers() {
             if bits == 0x3ff0_0000_0000_f00a {
                 wasm = executor(&bytes, &native);
             }
+            let zero = wasm
+                .learn(&native, &features(), 0.31, 0.0)
+                .expect("zero-weight sample validates without a model update");
+            let mut zero_expected = native.clone();
+            zero_expected
+                .learn_weighted(&features(), 0.31, 0.0)
+                .unwrap();
+            assert_native_state_close(&zero_expected, &zero);
+            assert_eq!(zero.learning_updates(), native.learning_updates());
+
             let recovered = wasm
                 .learn(&native, &features(), 0.31, 0.5)
                 .expect("a usable fresh instance must recover after rejection/trap");

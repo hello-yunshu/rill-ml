@@ -102,9 +102,9 @@ fn feedback(
     n: u64,
     did: &str,
     reward: f64,
-) {
+) -> rill_runtime::FeedbackReceiptV1 {
     let rid = format!("f-{n}");
-    engine
+    match engine
         .handle(
             scope,
             &rid,
@@ -124,7 +124,11 @@ fn feedback(
             n * 10 + 10,
             no_persist,
         )
-        .unwrap();
+        .unwrap()
+    {
+        AdaptiveReplyV1::Feedback(receipt) => receipt,
+        other => panic!("{other:?}"),
+    }
 }
 
 #[test]
@@ -286,6 +290,7 @@ fn temporal_profiles_are_bounded_and_evaluation_default_is_unchanged() {
     agent.risk_half_life_ms = 60_000;
     agent.stale_after_ms = 300_000;
     agent.late_feedback_boost = 1.0;
+    agent.ttl_ms = 300_000;
     assert!(
         AdaptiveRuntimeEngineV1::new(
             agent,
@@ -299,6 +304,7 @@ fn temporal_profiles_are_bounded_and_evaluation_default_is_unchanged() {
     long_running.risk_half_life_ms = 900_000;
     long_running.stale_after_ms = 3_600_000;
     long_running.late_feedback_boost = 1.0;
+    long_running.ttl_ms = 3_600_000;
     assert!(
         AdaptiveRuntimeEngineV1::new(
             long_running,
@@ -313,6 +319,13 @@ fn temporal_profiles_are_bounded_and_evaluation_default_is_unchanged() {
         (&|c: &mut AdaptiveRuntimeConfigV1| c.late_feedback_boost = 2.1),
         (&|c: &mut AdaptiveRuntimeConfigV1| c.temporal_profile = "unbounded".into()),
         (&|c: &mut AdaptiveRuntimeConfigV1| c.risk_half_life_ms = 2_000),
+        (&|c: &mut AdaptiveRuntimeConfigV1| {
+            c.temporal_profile = "agentToolCallsV1".into();
+            c.risk_half_life_ms = 60_000;
+            c.stale_after_ms = 300_000;
+            c.late_feedback_boost = 1.0;
+            c.ttl_ms = 5_000;
+        }),
     ] {
         let mut invalid = new_config();
         mutate(&mut invalid);
@@ -324,6 +337,103 @@ fn temporal_profiles_are_bounded_and_evaluation_default_is_unchanged() {
             .is_err()
         );
     }
+}
+
+#[test]
+fn zero_shared_weight_is_accepted_without_false_learned_receipt() {
+    let hash = routing_feature_schema_v4()
+        .unwrap()
+        .hash()
+        .unwrap()
+        .to_hex();
+    let mut config =
+        AdaptiveRuntimeConfigV1::new("i06-zero-weight".into(), hash, "routing-utility-v4".into());
+    config.configuration_sha256 = "ab".repeat(32);
+    config.residual_heuristic = true;
+    config.value_mode = "actionEwma".into();
+    config.temporal_profile = "customV1".into();
+    config.risk_half_life_ms = 1;
+    config.stale_after_ms = 1_600;
+    // The helper delivers 5 ms after the outcome, so this takes the late-feedback
+    // branch whose configured boost is zero.
+    // Deliberately zero in every branch: recovery boost must not accidentally
+    // turn this into a shared-model update.
+    config.late_feedback_boost = 0.0;
+    let engine = AdaptiveRuntimeEngineV1::new(
+        config.clone(),
+        SharedLearnerV1::new(24, SharedLearnerConfigV1::default()).unwrap(),
+    )
+    .unwrap();
+    let scope = scope();
+    engine.initialize_scope(&scope, no_persist).unwrap();
+    let decision = decide(&engine, &scope, 1);
+    let did = decision.decision_id.unwrap();
+    let before = engine.inspect(&scope).unwrap();
+
+    let receipt = feedback(&engine, &scope, 1, &did, 0.9);
+    assert_eq!(receipt.status, "accepted_no_update");
+    assert_eq!(receipt.observation_status, "committed");
+    assert_eq!(receipt.state.learning_updates, before.learning_updates);
+    let after = engine.inspect(&scope).unwrap();
+    assert_eq!(after.learning_updates, before.learning_updates);
+    let snapshot = serde_json::to_value(engine.export_snapshot().unwrap()).unwrap();
+    let p = &snapshot["partitions"][0][1];
+    assert_eq!(p["learner"]["learning_updates"], 0);
+    assert!(p["riskObservationUpdates"].as_u64().unwrap() >= 1);
+    assert_eq!(p["actionValues"].as_object().unwrap().len(), 1);
+    assert_eq!(
+        p["records"].as_object().unwrap().values().next().unwrap()["learningUpdate"],
+        false
+    );
+    assert_eq!(
+        p["records"].as_object().unwrap().values().next().unwrap()["riskUpdate"],
+        true
+    );
+    assert_eq!(
+        p["records"].as_object().unwrap().values().next().unwrap()["localValueUpdate"],
+        true
+    );
+
+    let query = match engine
+        .handle(
+            &scope,
+            "q1",
+            AdaptiveMethodV1::Query {
+                decision_id: Some(did.clone()),
+                request_id: None,
+            },
+            30,
+            no_persist,
+        )
+        .unwrap()
+    {
+        AdaptiveReplyV1::Query(q) => q,
+        other => panic!("{other:?}"),
+    };
+    let observation = query.observation.unwrap();
+    assert!(!observation.learning_update);
+    assert!(observation.risk_update);
+    assert!(observation.local_value_update);
+
+    // Identical replay returns the stored semantic status and does not add
+    // another observation, risk count, local sample or revision.
+    let before_replay = engine.inspect(&scope).unwrap();
+    let replay = feedback(&engine, &scope, 1, &did, 0.9);
+    assert_eq!(replay.status, "accepted_no_update");
+    assert_eq!(replay.state, before_replay);
+    assert_eq!(engine.inspect(&scope).unwrap(), before_replay);
+
+    let snapshot = engine.export_snapshot().unwrap();
+    let restored = AdaptiveRuntimeEngineV1::new(
+        config,
+        SharedLearnerV1::new(24, SharedLearnerConfigV1::default()).unwrap(),
+    )
+    .unwrap();
+    restored.restore_snapshot(snapshot).unwrap();
+    let restored_replay = feedback(&restored, &scope, 1, &did, 0.9);
+    assert_eq!(restored_replay.status, "accepted_no_update");
+    assert_eq!(restored_replay.state, before_replay);
+    assert_eq!(restored.inspect(&scope).unwrap(), before_replay);
 }
 
 #[test]
