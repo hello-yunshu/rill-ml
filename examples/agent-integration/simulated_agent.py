@@ -119,14 +119,99 @@ def deterministic_fallback(view: Mapping[str, Any], executable: Optional[set[str
 
 
 class SafeFallbackPolicy:
-    """Explicit host policy for local execution after no Runtime authorization.
+    """Host-only fallback with fail-closed Runtime rejection semantics.
 
-    This is deliberately separate from RillML's learner and ledger. It never
-    invents a Runtime decision ID and never permits Runtime feedback for a
-    host-selected action. Unknown/non-redeemable outcomes require stopping.
+    No Runtime decision ID, feedback or learning record is fabricated for a
+    host-selected action. ``not_requested``/unavailable is the ordinary local
+    fallback case. A real Runtime defer is fail-closed by default: overriding
+    an advisory non-positive-score rejection requires separate, explicit host
+    authorization and evidence. Risk, hard constraints and unknown commits
+    can never be overridden by this policy.
     """
 
-    STOP_STATUSES = {"unknown", "expired", "cancelled", "pruned", "rejected", "error"}
+    STOP_STATUSES = {
+        "unknown", "expired", "cancelled", "pruned", "rejected", "error",
+        "unknown_commit", "decision_not_redeemable", "history_unavailable",
+        "risk_rejected", "sla_risk_rejected", "hard_constraint_rejected",
+    }
+    ADVISORY_DEFERRAL_REASONS = {
+        "non_positive_risk_adjusted_score",
+        "non_positive_utility",
+        "advisory_rejection",
+    }
+    RISK_DEFERRAL_REASONS = {
+        "all_candidates_risk_blocked",
+        "risk_block",
+        "sla_risk",
+        "risk_rejected",
+    }
+    HARD_CONSTRAINT_REASONS = {
+        "no_allowed_action",
+        "admission_violation",
+        "hard_constraint",
+        "budget_exceeded",
+        "permission_denied",
+    }
+    UNKNOWN_STATUSES = {
+        "unknown", "unknown_commit", "decision_not_redeemable",
+        "history_unavailable", "pruned",
+    }
+
+    @classmethod
+    def classify(
+        cls,
+        runtime_status: str,
+        runtime_receipt: Optional[Mapping[str, Any]] = None,
+        error: Optional[Mapping[str, Any]] = None,
+    ) -> str:
+        """Return unavailable/advisory/non_positive/risk/hard/unknown/stop."""
+        status = str(runtime_status or "error")
+        if status in {"not_requested", "unavailable", "transport_unavailable"}:
+            return "unavailable"
+        if status in cls.UNKNOWN_STATUSES:
+            return "unknown"
+        if status in {"expired", "cancelled", "rejected", "error"}:
+            return "stop"
+        if status in {"risk_rejected", "sla_risk_rejected", "non_positive_rejected"}:
+            return "risk" if status != "non_positive_rejected" else "non_positive"
+        if status == "hard_constraint_rejected":
+            return "hard_constraint"
+        receipt = runtime_receipt or {}
+        failure = error or {}
+        code = str(failure.get("code") or "")
+        policy = receipt.get("policy", {})
+        reason = str(
+            receipt.get("defer_reason")
+            or receipt.get("deferReason")
+            or policy.get("defer_reason")
+            or policy.get("deferReason")
+            or failure.get("reason")
+            or code
+        )
+        if code in {"unknown_commit", "decision_not_redeemable", "stale_epoch_or_sequence"}:
+            return "unknown" if code == "unknown_commit" else "stop"
+        if code in {"admission_violation", "decision_scope_mismatch", "decision_mismatch"}:
+            return "hard_constraint"
+        if code in {"risk_blocked", "sla_risk_rejected"}:
+            return "risk"
+        if reason in cls.HARD_CONSTRAINT_REASONS or any(
+            candidate.get("allowed") is False for candidate in receipt.get("candidates", [])
+        ) and not any(candidate.get("allowed") is True for candidate in receipt.get("candidates", [])):
+            return "hard_constraint"
+        if reason in cls.RISK_DEFERRAL_REASONS:
+            return "risk"
+        scores = policy.get("scores", receipt.get("scores", []))
+        if isinstance(scores, list) and scores and all(
+            isinstance(score, Mapping) and score.get("blocked") is True for score in scores
+        ):
+            return "risk"
+        if reason == "non_positive_risk_adjusted_score" or status == "non_positive_rejected":
+            return "non_positive"
+        if status in {"defer", "deferred", "advisory_rejected"}:
+            # An unclassified defer is not treated as permission to bypass an
+            # unseen risk or hard constraint.
+            return "unclassified_defer"
+        return "stop"
 
     @classmethod
     def decide(
@@ -135,26 +220,63 @@ class SafeFallbackPolicy:
         runtime_status: str,
         *,
         executable: Optional[set[str]] = None,
+        runtime_receipt: Optional[Mapping[str, Any]] = None,
+        error: Optional[Mapping[str, Any]] = None,
+        advisory_override: bool = False,
+        override_authorization: Optional[Mapping[str, Any]] = None,
+        override_evidence: Optional[Mapping[str, Any]] = None,
     ) -> Dict[str, Any]:
-        if runtime_status in cls.STOP_STATUSES:
+        category = cls.classify(runtime_status, runtime_receipt, error)
+
+        def stopped(reason: str) -> Dict[str, Any]:
             return {
                 "action_id": None,
                 "outcome": "stop",
-                "reason": f"runtime_status_{runtime_status}",
+                "reason": reason,
+                "category": category,
                 "decision_id": None,
                 "runtime_feedback_allowed": False,
+                "override_applied": False,
             }
-        if runtime_status not in {"not_requested", "defer", "deferred"}:
-            raise LocalValidationError(
-                f"safe fallback requires not_requested/defer, got {runtime_status!r}"
-            )
+
+        if category in {"unknown", "risk", "hard_constraint", "stop", "unclassified_defer"}:
+            return stopped(f"runtime_{category}_fallback_forbidden")
+        if category == "non_positive":
+            if not advisory_override:
+                return stopped("non_positive_rejection_requires_explicit_override")
+            authorization = override_authorization or {}
+            evidence = override_evidence or {}
+            if (
+                authorization.get("kind") != "host-advisory-risk-override"
+                or authorization.get("approved") is not True
+                or not isinstance(authorization.get("policy_id"), str)
+                or not authorization["policy_id"]
+                or not isinstance(authorization.get("approved_by"), str)
+                or not authorization["approved_by"]
+                or not isinstance(evidence.get("reason"), str)
+                or not evidence["reason"]
+            ):
+                return stopped("advisory_override_requires_independent_authorization_and_reason")
+        elif category != "unavailable":
+            raise LocalValidationError(f"unsupported runtime fallback category: {category}")
+
         action_id = deterministic_fallback(view, executable)
         return {
             "action_id": action_id,
             "outcome": "execute-host-action" if action_id is not None else "no-action",
-            "reason": "allowed-executable-min-cost-latency" if action_id is not None else "no-legal-action",
+            "reason": (
+                "explicit-authorized-advisory-override-min-cost-latency"
+                if category == "non_positive"
+                else "runtime-unavailable-allowed-executable-min-cost-latency"
+            ) if action_id is not None else "no-legal-action",
+            "category": category,
             "decision_id": None,
+            "runtime_decision_id": None,
+            "request_id": None,
             "runtime_feedback_allowed": False,
+            "override_applied": category == "non_positive",
+            "override_authorization": dict(override_authorization) if category == "non_positive" else None,
+            "override_evidence": dict(override_evidence) if category == "non_positive" else None,
         }
 
 
@@ -310,15 +432,16 @@ class CaseRunner:
         request_id: Optional[str] = None,
         after_send: Any = None,
         before_wait: Any = None,
+        include_policy_diagnostics: bool = False,
     ) -> Dict[str, Any]:
-        rid = request_id or self.rid("decide")
         return client.decide(
             view,
             now_ms=self.clock.now_ms(),
             probe_allowed=self.args.probe_allowed,
-            request_id=rid,
+            request_id=request_id,
             after_send=after_send,
             before_wait=before_wait,
+            include_policy_diagnostics=include_policy_diagnostics,
         )
 
     def feedback(
@@ -508,7 +631,7 @@ class CaseRunner:
         duplicate = failure_client.feedback(
             failure["decision_id"], failure["action_id"], failed_feedback["host_reward"],
             self.clock.now_ms(), failed_feedback["host_outcome"],
-            request_id=self.rid("duplicate-feedback"),
+            request_id=failed_feedback["request_id"],
         )
         self.check("duplicate-outcome-does-not-learn-twice", duplicate["state"]["learning_updates"] == updates and duplicate["state"]["state_revision"] == revision, before_revision=revision, after_revision=duplicate["state"]["state_revision"])
         self.evidence["failure_host_fallback_not_feedback"] = deterministic_fallback(view)
@@ -567,7 +690,9 @@ class CaseRunner:
             self.mark_blocked("kill-unknown-recovery", "skipped by --skip-crash")
             return
         view = opaque_view(row, "AG-D-crash-decide")
-        rid = self.rid("crash-decide")
+        # Reserve through the client so the kill hook and post-crash query
+        # know the exact structured correlation ID before the first send.
+        rid = c.reserve_decide_request_id()
         unknown = False
         decision = None
         now_ms = self.clock.now_ms()
@@ -833,6 +958,7 @@ class CaseRunner:
             "state_revision": advanced["stateRevision"],
             "learning_updates": advanced["learningUpdates"],
             "durable_sha256": advanced["durableSha256"],
+            "next_decide_request_sequence": advanced["nextDecideRequestSequence"],
         }
         self.check(
             "epoch-advance-preserves-learner-and-bumps-epoch",
@@ -908,19 +1034,78 @@ class CaseRunner:
                 stopped["action_id"] is None and stopped["outcome"] == "stop" and not stopped["runtime_feedback_allowed"],
             )
 
-        # A real Runtime defer is the only Runtime-authorized no-execution
-        # state from which this host policy may select a local action.
+        # A real all-forbidden defer is a hard-constraint refusal, never a
+        # licence for the host to choose its previous low-cost candidate.
         c = self.open("safe", "agent-safe", "safe-fallback", "safe-state.json")
-        defer = self.decide(c, forbidden, "all-forbidden")
+        defer = self.decide(c, forbidden, "all-forbidden", include_policy_diagnostics=True)
         self.check(
             "real-runtime-all-forbidden-defers",
             defer["action_id"] is None and defer["decision_id"] is None and defer["decision_mode"] == "defer",
         )
-        deferred = SafeFallbackPolicy.decide(forbidden, defer["decision_mode"])
-        self.check(
-            "deferred-runtime-state-produces-no-fabricated-feedback",
-            deferred["outcome"] == "no-action" and deferred["decision_id"] is None and not deferred["runtime_feedback_allowed"],
+        deferred = SafeFallbackPolicy.decide(
+            forbidden, defer["decision_mode"], runtime_receipt=defer
         )
+        self.check(
+            "hard-constraint-defer-cannot-be-overridden",
+            deferred["outcome"] == "stop" and deferred["action_id"] is None
+            and deferred["category"] == "hard_constraint"
+            and deferred["decision_id"] is None and not deferred["runtime_feedback_allowed"],
+        )
+
+        advisory_receipt = {
+            "decision_mode": "defer",
+            "policy": {"defer_reason": "non_positive_risk_adjusted_score", "scores": []},
+        }
+        denied = SafeFallbackPolicy.decide(view, "defer", runtime_receipt=advisory_receipt)
+        self.check(
+            "non-positive-defer-requires-explicit-authorization",
+            denied["outcome"] == "stop" and denied["category"] == "non_positive"
+            and denied["action_id"] is None,
+        )
+        authorization = {
+            "kind": "host-advisory-risk-override",
+            "approved": True,
+            "policy_id": "agent-safe-advisory-v1",
+            "approved_by": "local-host-policy-test",
+        }
+        evidence = {"reason": "operator accepted estimated advisory utility risk", "ticket": "AG-SAFE-I03"}
+        overridden = SafeFallbackPolicy.decide(
+            view, "defer", runtime_receipt=advisory_receipt,
+            advisory_override=True, override_authorization=authorization,
+            override_evidence=evidence,
+        )
+        self.check(
+            "explicit-advisory-override-is-audited-host-only",
+            overridden["outcome"] == "execute-host-action"
+            and overridden["action_id"] in executable
+            and overridden["override_applied"]
+            and overridden["override_authorization"] == authorization
+            and overridden["override_evidence"] == evidence
+            and overridden["decision_id"] is None
+            and overridden["runtime_decision_id"] is None
+            and overridden["request_id"] is None
+            and not overridden["runtime_feedback_allowed"],
+        )
+        risk_receipt = {
+            "decision_mode": "defer",
+            "policy": {"defer_reason": "all_candidates_risk_blocked", "scores": []},
+        }
+        for label, status, receipt in (
+            ("risk", "defer", risk_receipt),
+            ("unknown-commit", "unknown_commit", None),
+            ("historical-not-redeemable", "decision_not_redeemable", None),
+        ):
+            blocked = SafeFallbackPolicy.decide(
+                view, status, runtime_receipt=receipt,
+                advisory_override=True, override_authorization=authorization,
+                override_evidence=evidence,
+            )
+            self.check(
+                f"{label}-cannot-be-overridden",
+                blocked["outcome"] == "stop" and blocked["action_id"] is None
+                and not blocked["override_applied"]
+                and not blocked["runtime_feedback_allowed"],
+            )
         before = c.inspect()
         self.check("host-fallback-do-not-call-runtime-feedback", c.inspect() == before)
         self.evidence["selected"] = first

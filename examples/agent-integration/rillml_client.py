@@ -1283,6 +1283,10 @@ class RillAdaptiveClient:
             raise ProtocolError(f"predict must return action id or null, got {result!r}")
         return result
 
+    def reserve_decide_request_id(self, *, scope: Any = None) -> str:
+        """Reserve a new structured Decide correlation ID without sending it."""
+        return self._decide_request_id(scope, None)
+
     def _decide_request_id(self, scope: Any, request_id: Optional[str]) -> str:
         wire = wire_scope(scope or self.scope)
         if request_id is not None:
@@ -1319,10 +1323,13 @@ class RillAdaptiveClient:
         request_id: Optional[str] = None,
         after_send: Optional[Any] = None,
         before_wait: Optional[Any] = None,
+        include_policy_diagnostics: bool = False,
     ) -> Dict[str, Any]:
         rid = self._decide_request_id(scope, request_id)
         wire = wire_view(view)
         fields: Dict[str, Any] = {"view": wire, "probe_allowed": bool(probe_allowed), **self._scope_fields(scope)}
+        if include_policy_diagnostics:
+            fields["include_policy_diagnostics"] = True
         if now_ms is not None:
             if type(now_ms) is not int or now_ms < 0:
                 raise LocalValidationError("now_ms must be a nonnegative integer")
@@ -1330,7 +1337,13 @@ class RillAdaptiveClient:
         if self.logical_clock and now_ms is None:
             raise LocalValidationError("logical-clock decide requires explicit relative now_ms")
         raw = self.call("decide", fields, request_id=rid, after_send=after_send, before_wait=before_wait)
-        if not isinstance(raw, dict) or set(raw) != {"action_id", "decision_id", "state", "decision_mode"}:
+        required_receipt = {"action_id", "decision_id", "state", "decision_mode"}
+        receipt_keys = set(raw) if isinstance(raw, dict) else set()
+        if (
+            not isinstance(raw, dict)
+            or receipt_keys not in (required_receipt, required_receipt | {"policy"})
+            or ("policy" in raw and not isinstance(raw["policy"], dict))
+        ):
             raise _committed_protocol_error(self, rid, f"invalid decide receipt; commit unknown: {raw!r}")
         try:
             evidence = normalize_evidence(raw["state"])
@@ -1387,13 +1400,16 @@ class RillAdaptiveClient:
             record.pinned = False
             self._save_journal()
             self._resolve_request(rid, scope)
-        return {
+        receipt = {
             "action_id": action,
             "decision_id": did,
             "request_id": rid,
             "state": evidence,
             "decision_mode": mode,
         }
+        if "policy" in raw:
+            receipt["policy"] = raw["policy"]
+        return receipt
 
     def feedback(
         self,

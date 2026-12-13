@@ -103,6 +103,16 @@ key；状态恢复同时校验 model/feature/reward/encoder/projection/configura
 ACK 前持久化为终态，重复请求幂等，迟到 feedback/decide 重放返回
 `decision_cancelled`，不产生 reward 或学习更新。已 committed 的决策不能取消。
 
+Preview Decide 的新 request ID 使用 `r-<epoch>-<sequence>-<scope-namespace>`。
+单调序号高水位随分区快照持久化；即使 request index 已回收，窗外旧 ID 也不能
+重新获得执行授权。精确保留的原 ID 只能以原载荷重试。Feedback 外层 request ID
+必须与内层 `request_id` 一致，并严格绑定原 decision/action/稳定结果；换用新
+request ID 不是原学习事件的幂等重试。
+
+CI 中同名的 10,000 次 ledger 测试使用内存快照和只增加计数的 persist 回调，
+只证明账本有界、恢复和学习次数，**不是真实磁盘 durable 长测**。真实 stdio
+进程、状态文件、原子提交、SIGKILL/重启及资源开销由独立 CLI 长测报告证明。
+
 选择器先应用宿主 allowlist，再比较共享学习器分数。持续负反馈后出现一次
 `reward > 0.10` 的明确正观察，会开启最多 32 个 decision step 的有界恢复窗口；
 Page-Hinkley residual 漂移另开启 64 步窗口。窗口内使用固定 v4 启发式作为恢复

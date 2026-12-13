@@ -62,8 +62,11 @@ export RILL_AGENT_EPISODES=/absolute/path/to/development-episodes.jsonl
 
 3. Filter candidates using host permissions **before** decide. Include only
    opaque action IDs and bounded features. Revalidate the returned action
-   before executing it. If the result is defer or an error, use the host's
-   deterministic allowed-action fallback or stop; do not invent a decision ID.
+   before executing it. If Runtime was unavailable, the host may use its
+   deterministic allowed-action fallback. A real defer/error fails closed for
+   hard constraints, risk and unknown commits; only a classified advisory
+   non-positive rejection may be overridden with explicit host authorization
+   and recorded evidence. Never invent a decision ID.
 
 4. Execute only the selected action. Record actual quality/cost/latency/SLA
    observations. Missing observation means no feedback; do not send zeroes.
@@ -104,8 +107,9 @@ Do not use a new request ID and do not blindly retry.
      then replay the same request ID for Rust hash confirmation. Bare
      `committed` or a different reward/outcome/time is not acknowledgement.
    - pending: replay the identical stable event with the same request ID.
-   - cancelled/expired/unknown/pruned/rejected: stop or use host fallback; no
-     success claim and no late learning.
+   - cancelled/expired/unknown/pruned/rejected: stop; no host fallback after
+     an unknown commit or historical non-redemption, no success claim and no
+     late learning.
 3. Decide: query by the original `correlation_id` (the decide request ID).
    - pending: replay the identical view/probe/time with that same request ID
      only to recover the original receipt. This is not permission to execute
@@ -113,10 +117,10 @@ Do not use a new request ID and do not blindly retry.
      permissions/TTL first.
    - committed/cancelled/expired/rejected/pruned: history only, never new
      execution authorization; `reconcile_decide` refuses them by default.
-   - `deferred`: the original no-action decision committed; use host fallback,
-     not a replacement decision.
+   - `deferred`: the original no-action decision committed; apply the classified
+     host fallback policy, never a replacement Runtime decision.
    - `unknown`: ambiguous between uncommitted and pruned; query/reconcile only
-     the original ID, then stop or deterministic host fallback.
+     the original ID, then stop. Do not use fallback to erase the uncertainty.
 4. Request/decision caches and traces are bounded; pending/Unknown records are
    pinned. Do not treat cache eviction as permanent dedup beyond Runtime
    retention. External tool execution is not transactional with Runtime

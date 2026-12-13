@@ -417,13 +417,25 @@ and is not rotated by this setting.
 
 The host owns task context, candidate IDs, feature normalization, permissions,
 budgets, execution and fallback. `SafeFallbackPolicy` is an **explicit host-side
-policy**, not the Runtime default and not a model/learner change. After
-`not_requested` or a real Runtime `defer`, it deterministically selects the
-allowed/executable candidate minimizing advertised cost plus latency, or
-returns no action. For `unknown`, `expired`, `cancelled`, `pruned`, `rejected`
-or `error`, it stops without selecting a new action. `AG-SAFE` exercises these
-rules and the real all-forbidden defer path; it does not execute a real tool
-or produce Runtime learning feedback.
+policy**, not the Runtime default and not a model/learner change. When Runtime
+was not called or is unavailable (`not_requested`/`unavailable`), it may
+deterministically select the allowed/executable candidate minimizing advertised
+cost plus latency, or return no action. A real Runtime defer is classified from
+`policy.deferReason` and score/block evidence:
+
+- hard constraint, host admission/budget/permission denial: **stop**;
+- SLA/risk block or other risk rejection: **stop**;
+- unknown commit, pruned history or non-redeemable decision: **stop**;
+- non-positive/advisory score rejection: **stop by default**.
+
+A host may override only the last, advisory category by passing
+`advisory_override=True` plus a separate `host-advisory-risk-override`
+authorization (`policy_id`, `approved_by`, `approved=True`) and evidence with a
+nonempty `reason`. The returned host record retains that authorization/evidence.
+The override never applies to risk, hard constraints, unknown commits or
+historical decisions. Unclassified defers fail closed. `AG-SAFE` exercises
+these rules and the real all-forbidden defer path; it does not execute a real
+tool or produce Runtime learning feedback.
 
 A fallback action that was not returned by `decide` has **no runtime decision
 ID** and must not be sent as if it were a Runtime-selected action. Record it as
