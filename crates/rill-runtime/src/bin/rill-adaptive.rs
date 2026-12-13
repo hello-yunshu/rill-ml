@@ -825,7 +825,7 @@ fn build_admin_engine(
     #[cfg(feature = "wasm")]
     let handler_sha = load_admin_handler_identity(handler, handler_trust_keys)?;
     #[cfg(not(feature = "wasm"))]
-    let handler_sha = {
+    let handler_sha: Option<String> = {
         let _ = (handler, handler_trust_keys);
         if handler.is_some() {
             return Err("WASM handler support requires the 'wasm' feature".into());

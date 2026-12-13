@@ -739,6 +739,11 @@ impl AdaptiveLearnerExecutorV1 for NativeAdaptiveLearnerExecutorV1 {
     }
 }
 
+struct MutationContext<'a> {
+    replayed: &'a mut bool,
+    admitted_decide_sequence: Option<u64>,
+}
+
 #[derive(Debug)]
 pub struct AdaptiveRuntimeEngineV1 {
     config: AdaptiveRuntimeConfigV1,
@@ -1088,26 +1093,24 @@ impl AdaptiveRuntimeEngineV1 {
                     p.last_rollback_policy_restored = Some(false);
                 }
             }
-            if migrating {
-                if let Some(good) = &mut p.previous_good {
-                    if good.source_provenance_status == "legacyUnverified"
-                        && (good.source_asset_identity.is_some()
-                            || good.source_distribution_sha256.is_some()
-                            || good.source_manifest_sha256.is_some()
-                            || good.source_model_state_sha256.is_some()
-                            || good.source_handler_module_sha256.is_some())
-                    {
-                        // Old mark-good could contain the initial A even after
-                        // B was active. Preserve only "unknown", not a false
-                        // verified provenance claim.
-                        good.source_asset_identity = None;
-                        good.source_distribution_sha256 = None;
-                        good.source_manifest_sha256 = None;
-                        good.source_model_state_sha256 = None;
-                        good.source_handler_module_sha256 = None;
-                        normalized = true;
-                    }
-                }
+            if migrating
+                && let Some(good) = &mut p.previous_good
+                && good.source_provenance_status == "legacyUnverified"
+                && (good.source_asset_identity.is_some()
+                    || good.source_distribution_sha256.is_some()
+                    || good.source_manifest_sha256.is_some()
+                    || good.source_model_state_sha256.is_some()
+                    || good.source_handler_module_sha256.is_some())
+            {
+                // Old mark-good could contain the initial A even after
+                // B was active. Preserve only "unknown", not a false
+                // verified provenance claim.
+                good.source_asset_identity = None;
+                good.source_distribution_sha256 = None;
+                good.source_manifest_sha256 = None;
+                good.source_model_state_sha256 = None;
+                good.source_handler_module_sha256 = None;
+                normalized = true;
             }
             if normalized {
                 p.durable_sha256 = partition_digest(p)?;
@@ -1287,8 +1290,10 @@ impl AdaptiveRuntimeEngineV1 {
             request_id,
             method,
             effective_now,
-            &mut replayed,
-            admitted_decide_sequence,
+            MutationContext {
+                replayed: &mut replayed,
+                admitted_decide_sequence,
+            },
         );
         let mut reply = match mutation {
             Ok(reply) => reply,
@@ -1560,8 +1565,7 @@ impl AdaptiveRuntimeEngineV1 {
         request_id: &str,
         method: AdaptiveMethodV1,
         now_ms: u64,
-        replayed: &mut bool,
-        admitted_decide_sequence: Option<u64>,
+        context: MutationContext<'_>,
     ) -> Result<AdaptiveReplyV1, AdaptiveError> {
         match method {
             AdaptiveMethodV1::Decide {
@@ -1597,7 +1601,7 @@ impl AdaptiveRuntimeEngineV1 {
                                 false,
                             ));
                         }
-                        *replayed = true;
+                        *context.replayed = true;
                         let action_id = record.selected.as_ref().map(|a| a.id.clone());
                         let decision_id = record.decision_id.clone();
                         let decision_mode = record_decision_mode(record);
@@ -1613,7 +1617,7 @@ impl AdaptiveRuntimeEngineV1 {
                         // A committed defer intentionally has no record or
                         // pending reservation. Its stable request index is the
                         // receipt; replay must remain idempotent.
-                        *replayed = true;
+                        *context.replayed = true;
                         return Ok(AdaptiveReplyV1::Decision(DecisionReceiptV1 {
                             action_id: None,
                             decision_id: None,
@@ -1724,7 +1728,7 @@ impl AdaptiveRuntimeEngineV1 {
                         },
                         pinned: selected.is_some(),
                         created_at_ms: now_ms,
-                        decide_request_sequence: admitted_decide_sequence.unwrap_or(0),
+                        decide_request_sequence: context.admitted_decide_sequence.unwrap_or(0),
                     },
                 )?;
                 Ok(AdaptiveReplyV1::Decision(DecisionReceiptV1 {
@@ -1797,7 +1801,7 @@ impl AdaptiveRuntimeEngineV1 {
                                 false,
                             ));
                         }
-                        *replayed = true;
+                        *context.replayed = true;
                         return Ok(AdaptiveReplyV1::Feedback(FeedbackReceiptV1 {
                             status: if record.learning_update {
                                 "learned".into()
@@ -1869,7 +1873,7 @@ impl AdaptiveRuntimeEngineV1 {
                         && record.outcome_time_ms == Some(outcome_time_ms)
                         && record.outcome.as_ref() == Some(&outcome)
                     {
-                        *replayed = true;
+                        *context.replayed = true;
                         return Ok(AdaptiveReplyV1::Feedback(FeedbackReceiptV1 {
                             status: if record.learning_update {
                                 "learned".into()
@@ -2022,7 +2026,7 @@ impl AdaptiveRuntimeEngineV1 {
                 unpin_decision_requests(p, sequence);
                 self.insert_request(
                     p,
-                    &request_id,
+                    request_id,
                     RequestIndexEntryV1 {
                         request_sequence: p.next_request_sequence,
                         kind: "feedback".into(),
@@ -2065,7 +2069,7 @@ impl AdaptiveRuntimeEngineV1 {
                     if let Some(record) = p.records.get(&existing.sequence)
                         && record.status == "cancelled"
                     {
-                        *replayed = true;
+                        *context.replayed = true;
                         return Ok(AdaptiveReplyV1::Cancel(CancelReceiptV1 {
                             status: "already_cancelled".into(),
                             decision_id,
@@ -2123,7 +2127,7 @@ impl AdaptiveRuntimeEngineV1 {
                             decide_request_sequence: 0,
                         },
                     )?;
-                    *replayed = true;
+                    *context.replayed = true;
                     return Ok(AdaptiveReplyV1::Cancel(CancelReceiptV1 {
                         status: "already_cancelled".into(),
                         decision_id,
