@@ -36,6 +36,7 @@ const MAX_REQUEST_ID: usize = 128;
 /// accumulate, but policy/risk state must remain bounded even after ledger
 /// records are pruned.
 const MAX_POLICY_ENTRIES: usize = 256;
+const MAX_ADMIN_RECORDS: usize = 8;
 const PROBE_INTERVAL_DECISIONS: u64 = 16;
 const PROBE_WINDOW_DECISIONS: u64 = 256;
 const MAX_PROBES_PER_WINDOW: u32 = 16;
@@ -166,6 +167,88 @@ pub struct EvidenceStateV1 {
     /// of the bounded request index so evicted IDs cannot become new permits.
     #[serde(default)]
     pub next_decide_request_sequence: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active_asset_identity: Option<String>,
+    #[serde(default = "legacy_execution_mode")]
+    pub active_execution_mode: String,
+    #[serde(default = "legacy_provenance_status")]
+    pub active_provenance_status: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_rollback_policy_restored: Option<bool>,
+}
+
+/// Verified source metadata for the learner currently active in one scope.
+/// Pack/manifest fields are optional for legacy states and unit constructions;
+/// they must never be fabricated from the initial model after promotion.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AssetProvenanceV1 {
+    pub execution_mode: String,
+    pub provenance_status: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handler_module_sha256: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asset_identity: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub distribution_sha256: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manifest_canonical_sha256: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_state_sha256: Option<String>,
+    pub learner_canonical_sha256: String,
+    pub optimizer_contract: String,
+    pub loss_contract: String,
+    pub activated_at_ms: u64,
+    pub epoch: u64,
+    pub state_revision: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AdminRecordV1 {
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_asset_identity: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_asset_identity: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub candidate_pack_sha256: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub candidate_manifest_sha256: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub candidate_model_state_sha256: Option<String>,
+    pub learner_canonical_sha256: String,
+    pub optimizer_contract: String,
+    pub loss_contract: String,
+    pub from_epoch: u64,
+    pub to_epoch: u64,
+    pub state_revision: u64,
+    pub at_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub policy_restored: Option<bool>,
+}
+
+/// Signed-pack facts supplied by the CLI for a promotion. The runtime adds
+/// the actual post-activation learner/contract digests and epoch/revision.
+#[derive(Debug, Clone, Default)]
+pub struct CandidateAssetV1 {
+    pub asset_identity: Option<String>,
+    pub distribution_sha256: Option<String>,
+    pub manifest_canonical_sha256: Option<String>,
+    pub model_state_sha256: Option<String>,
+    pub activated_at_ms: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct PolicyCheckpointV1 {
+    drift: PageHinkley,
+    risk_stats: BTreeMap<String, RiskStatV1>,
+    action_support: BTreeMap<String, u64>,
+    risk_observation_updates: u64,
+    recovery_until_decision: u64,
+    probe_window: u64,
+    probes_in_window: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -403,6 +486,15 @@ struct PartitionStateV1 {
     /// replaces it; the latest learner above remains separate from this state.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     previous_good: Option<GoodCheckpointV1>,
+    /// Per-scope source of the active learner. `None` in a deserialized legacy
+    /// state is normalized to explicit `legacyUnverified` during restore.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    active_asset: Option<AssetProvenanceV1>,
+    /// Bounded most-recent administrative records (oldest to newest).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    admin_records: Vec<AdminRecordV1>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    last_rollback_policy_restored: Option<bool>,
     durable_sha256: String,
 }
 
@@ -417,6 +509,20 @@ struct GoodCheckpointV1 {
     model_state_sha256: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     source_asset_identity: Option<String>,
+    #[serde(default = "legacy_provenance_status")]
+    source_provenance_status: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    source_distribution_sha256: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    source_manifest_sha256: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    source_model_state_sha256: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    source_handler_module_sha256: Option<String>,
+    #[serde(default)]
+    policy_restored: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    policy: Option<PolicyCheckpointV1>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -451,6 +557,21 @@ pub struct AdaptiveRuntimeConfigV1 {
     /// configuration bytes and optional handler module. `None` is restricted
     /// to unit/test constructions; CLI restoration requires a real digest.
     pub asset_identity: Option<String>,
+    /// Semantic identity version used by the CLI asset constructor.
+    pub asset_identity_version: String,
+    /// Exact v1 identity including ZIP bytes, accepted only by the explicit
+    /// verified-asset migration path and never as the new canonical identity.
+    pub legacy_asset_identity: Option<String>,
+    pub execution_mode: String,
+    pub handler_module_sha256: Option<String>,
+    /// Original pack digest, retained for audit only and never substituted
+    /// for semantic asset identity.
+    pub distribution_sha256: Option<String>,
+    pub manifest_canonical_sha256: Option<String>,
+    pub model_state_sha256: Option<String>,
+    /// Optional signed pack that must match every applicable scope's active
+    /// provenance during startup. It does not replace the initial A anchor.
+    pub active_asset_identity: Option<String>,
     pub feature_count: usize,
     /// When true, learner predicts reward minus `routing_heuristic_v4` and
     /// selection adds that fixed baseline. Bound to the signed configuration.
@@ -487,6 +608,14 @@ impl AdaptiveRuntimeConfigV1 {
             projection_hash: "00".repeat(32),
             configuration_sha256: String::new(),
             asset_identity: None,
+            asset_identity_version: "unit-test".into(),
+            legacy_asset_identity: None,
+            execution_mode: "native".into(),
+            handler_module_sha256: None,
+            distribution_sha256: None,
+            manifest_canonical_sha256: None,
+            model_state_sha256: None,
+            active_asset_identity: None,
             feature_count: 24,
             residual_heuristic: false,
             learning_enabled: true,
@@ -720,6 +849,27 @@ impl AdaptiveRuntimeEngineV1 {
             requests: BTreeMap::new(),
             retained_floor: 1,
             previous_good: None,
+            active_asset: Some(AssetProvenanceV1 {
+                execution_mode: self.config.execution_mode.clone(),
+                handler_module_sha256: self.config.handler_module_sha256.clone(),
+                provenance_status: if self.config.asset_identity.is_some() {
+                    "initialVerified".into()
+                } else {
+                    "unverifiedTest".into()
+                },
+                asset_identity: self.config.asset_identity.clone(),
+                distribution_sha256: self.config.distribution_sha256.clone(),
+                manifest_canonical_sha256: self.config.manifest_canonical_sha256.clone(),
+                model_state_sha256: self.config.model_state_sha256.clone(),
+                learner_canonical_sha256: learner_state_digest(&self.initial_learner)?,
+                optimizer_contract: optimizer_contract(&self.initial_learner)?,
+                loss_contract: loss_contract(&self.initial_learner)?,
+                activated_at_ms: 0,
+                epoch: 1,
+                state_revision: 0,
+            }),
+            admin_records: Vec::new(),
+            last_rollback_policy_restored: None,
             durable_sha256: String::new(),
         };
         partition.durable_sha256 = partition_digest(&partition)?;
@@ -855,19 +1005,85 @@ impl AdaptiveRuntimeEngineV1 {
             .state
             .lock()
             .map_err(|_| internal("state lock poisoned"))?;
+        let legacy_v1_match = self
+            .config
+            .legacy_asset_identity
+            .as_ref()
+            .is_some_and(|old| snapshot.asset_identity.as_ref() == Some(old));
         let migrating = migrate_missing_asset
-            && snapshot.asset_identity.is_none()
-            && self.config.asset_identity.is_some();
-        if migrating {
-            // Validate the exact legacy bytes before changing any identity.
+            && self.config.asset_identity.is_some()
+            && ((snapshot.asset_identity.is_none()) || legacy_v1_match);
+        if migrating && legacy_v1_match {
+            // Verify the complete old state against its exact v1 identity
+            // before rebinding the top-level initial asset to semantic v2.
+            self.validate_snapshot_with_asset(
+                &snapshot,
+                self.config.legacy_asset_identity.as_ref(),
+            )?;
+        } else if migrating {
+            // Validate the exact pre-asset bytes before changing any identity.
             self.validate_snapshot_with_asset(&snapshot, None)?;
+        } else {
+            self.validate_snapshot(&snapshot)?;
+        }
+        // Old partitions have no active source. Normalize only after the
+        // original checksum, partition digest, learner and ledger validate.
+        // The initial A identity is deliberately not copied into these
+        // fields: a legacy state may already have been promoted.
+        let mut normalized = false;
+        for (_, p) in &mut snapshot.partitions {
+            if p.active_asset.is_none() {
+                p.active_asset = Some(AssetProvenanceV1 {
+                    execution_mode: self.config.execution_mode.clone(),
+                    handler_module_sha256: self.config.handler_module_sha256.clone(),
+                    provenance_status: "legacyUnverified".into(),
+                    asset_identity: None,
+                    distribution_sha256: None,
+                    manifest_canonical_sha256: None,
+                    model_state_sha256: None,
+                    learner_canonical_sha256: learner_state_digest(&p.learner)?,
+                    optimizer_contract: optimizer_contract(&p.learner)?,
+                    loss_contract: loss_contract(&p.learner)?,
+                    activated_at_ms: 0,
+                    epoch: p.epoch,
+                    state_revision: p.revision,
+                });
+                normalized = true;
+            }
+            for record in &p.admin_records {
+                if record.kind == "rollback" && record.policy_restored == Some(false) {
+                    p.last_rollback_policy_restored = Some(false);
+                }
+            }
+            if normalized {
+                p.durable_sha256 = partition_digest(p)?;
+            }
+        }
+        if migrating || normalized {
             snapshot.asset_identity = self.config.asset_identity.clone();
             snapshot.checksum_sha256 = snapshot_checksum(&snapshot)?;
         }
-        // Restore is an explicit process-start/recovery operation. It takes
-        // the same lock as in-flight transactions and must validate the
-        // candidate before replacing the last known-good state.
+        // Validate normalized provenance/digests and the optional explicitly
+        // supplied active pack before publishing the restored state.
         self.validate_snapshot(&snapshot)?;
+        if let Some(expected_active) = &self.config.active_asset_identity {
+            for (scope, p) in &snapshot.partitions {
+                let actual = p
+                    .active_asset
+                    .as_ref()
+                    .and_then(|a| a.asset_identity.as_ref());
+                if actual != Some(expected_active) {
+                    return Err(AdaptiveError::new(
+                        "active_asset_mismatch",
+                        format!(
+                            "active-model does not match verified active provenance for scope {}:{}; use the initial model as the trust anchor for mixed/legacy scopes",
+                            scope.client_identity_name, scope.partition_key
+                        ),
+                        false,
+                    ));
+                }
+            }
+        }
         *state = snapshot;
         self.commit_unknown
             .store(false, std::sync::atomic::Ordering::Release);
@@ -1060,6 +1276,7 @@ impl AdaptiveRuntimeEngineV1 {
     }
 
     fn finalize_partition(&self, p: &mut PartitionStateV1) -> Result<(), AdaptiveError> {
+        refresh_active_provenance(p)?;
         p.durable_sha256 = partition_digest(p)?;
         Ok(())
     }
@@ -1077,6 +1294,10 @@ impl AdaptiveRuntimeEngineV1 {
                 "protocol": "rill-adaptive-v1", "capability": ADAPTIVE_CAPABILITY,
                 "modelIdentity": self.config.model_identity,
                 "assetIdentity": self.config.asset_identity,
+                "initialAssetIdentity": self.config.asset_identity,
+                "activeAssetIdentity": p_active_identity(partition),
+                "activeProvenanceStatus": partition.active_asset.as_ref().map(|a| &a.provenance_status),
+                "activePackRevalidatedThisProcess": self.config.active_asset_identity.is_some(),
                 "featureSchemaHash": self.config.feature_schema_hash,
                 "rewardSpec": self.config.reward_spec,
                 "encoderId": self.config.encoder_id,
@@ -1263,6 +1484,12 @@ impl AdaptiveRuntimeEngineV1 {
                 "probeWindowDecisions": PROBE_WINDOW_DECISIONS,
                 "probeCapPerWindow": MAX_PROBES_PER_WINDOW,
                 "durableSha256": partition.durable_sha256,
+                "initialAssetIdentity": self.config.asset_identity,
+                "activeAsset": partition.active_asset,
+                "activePackRevalidatedThisProcess": self.config.active_asset_identity.is_some(),
+                "activeProvenanceNotice": if self.config.active_asset_identity.is_some() { "activeSignedPackVerifiedAtStartup" } else { "activeProvenancePersisted; activePackNotRevalidatedThisProcess" },
+                "lastRollbackPolicyRestored": partition.last_rollback_policy_restored,
+                "adminRecords": partition.admin_records,
             }))),
             _ => Err(internal("non-readonly method dispatched incorrectly")),
         }
@@ -1882,6 +2109,7 @@ impl AdaptiveRuntimeEngineV1 {
     }
 
     fn evidence(&self, p: &PartitionStateV1) -> EvidenceStateV1 {
+        let active = p.active_asset.as_ref();
         EvidenceStateV1 {
             model_identity: self.config.model_identity.clone(),
             decision_epoch: p.epoch,
@@ -1889,6 +2117,14 @@ impl AdaptiveRuntimeEngineV1 {
             learning_updates: p.learner.learning_updates(),
             durable_sha256: p.durable_sha256.clone(),
             next_decide_request_sequence: p.next_decide_request_sequence,
+            active_asset_identity: active.and_then(|a| a.asset_identity.clone()),
+            active_execution_mode: active
+                .map(|a| a.execution_mode.clone())
+                .unwrap_or_else(|| "legacyUnverified".into()),
+            active_provenance_status: active
+                .map(|a| a.provenance_status.clone())
+                .unwrap_or_else(|| "legacyUnverified".into()),
+            last_rollback_policy_restored: p.last_rollback_policy_restored,
         }
     }
 
@@ -2165,6 +2401,61 @@ impl AdaptiveRuntimeEngineV1 {
                     false,
                 ));
             }
+            if let Some(active) = &p.active_asset {
+                validate_provenance_shape(active)?;
+                if active.execution_mode != self.config.execution_mode
+                    || active.learner_canonical_sha256 != learner_state_digest(&p.learner)?
+                    || active.optimizer_contract != optimizer_contract(&p.learner)?
+                    || active.loss_contract != loss_contract(&p.learner)?
+                    || active.epoch != p.epoch
+                {
+                    return Err(AdaptiveError::new(
+                        "invalid_active_asset",
+                        "active provenance does not match current learner/execution epoch",
+                        false,
+                    ));
+                }
+            }
+            if p.admin_records.len() > MAX_ADMIN_RECORDS {
+                return Err(AdaptiveError::new(
+                    "invalid_state",
+                    "bounded admin audit capacity exceeded",
+                    false,
+                ));
+            }
+            for record in &p.admin_records {
+                if !matches!(record.kind.as_str(), "mark-good" | "promote" | "rollback")
+                    || record.state_revision == 0
+                    || record.to_epoch < record.from_epoch
+                    || !is_sha256_hex(&record.learner_canonical_sha256)
+                    || record
+                        .from_asset_identity
+                        .as_deref()
+                        .is_some_and(|v| !is_sha256_hex(v))
+                    || record
+                        .to_asset_identity
+                        .as_deref()
+                        .is_some_and(|v| !is_sha256_hex(v))
+                    || record
+                        .candidate_pack_sha256
+                        .as_deref()
+                        .is_some_and(|v| !is_sha256_hex(v))
+                    || record
+                        .candidate_manifest_sha256
+                        .as_deref()
+                        .is_some_and(|v| !is_sha256_hex(v))
+                    || record
+                        .candidate_model_state_sha256
+                        .as_deref()
+                        .is_some_and(|v| !is_sha256_hex(v))
+                {
+                    return Err(AdaptiveError::new(
+                        "invalid_admin_record",
+                        "invalid administrative provenance record",
+                        false,
+                    ));
+                }
+            }
             if let Some(good) = &p.previous_good {
                 if good.learner.feature_count() != self.config.feature_count {
                     return Err(AdaptiveError::new(
@@ -2173,14 +2464,54 @@ impl AdaptiveRuntimeEngineV1 {
                         false,
                     ));
                 }
-                if good.learner.learning_updates() != good.learning_updates
-                    || good.source_asset_identity.as_ref() != self.config.asset_identity.as_ref()
+                if good.learner.learning_updates() != good.learning_updates {
+                    return Err(AdaptiveError::new(
+                        "invalid_previous_good",
+                        "previous-good update count mismatch",
+                        false,
+                    ));
+                }
+                if good.source_asset_identity.is_none()
+                    && !matches!(
+                        good.source_provenance_status.as_str(),
+                        "legacyUnverified" | "unverifiedTest"
+                    )
                 {
                     return Err(AdaptiveError::new(
                         "invalid_previous_good",
-                        "previous-good update count or source asset mismatch",
+                        "verified previous-good lacks source asset identity",
                         false,
                     ));
+                }
+                if good
+                    .source_asset_identity
+                    .as_deref()
+                    .is_some_and(|v| !is_sha256_hex(v))
+                    || good
+                        .source_distribution_sha256
+                        .as_deref()
+                        .is_some_and(|v| !is_sha256_hex(v))
+                    || good
+                        .source_manifest_sha256
+                        .as_deref()
+                        .is_some_and(|v| !is_sha256_hex(v))
+                {
+                    return Err(AdaptiveError::new(
+                        "invalid_previous_good",
+                        "invalid previous-good source digest",
+                        false,
+                    ));
+                }
+                match (&good.policy, good.policy_restored) {
+                    (Some(policy), true) => validate_policy_checkpoint(policy)?,
+                    (None, false) => {}
+                    _ => {
+                        return Err(AdaptiveError::new(
+                            "invalid_previous_good",
+                            "policy snapshot presence does not match its restored capability",
+                            false,
+                        ));
+                    }
                 }
                 let actual_good_hash = learner_state_digest(&good.learner)?;
                 if actual_good_hash != good.model_state_sha256 {
@@ -2378,15 +2709,70 @@ impl AdaptiveRuntimeEngineV1 {
         let mut candidate = state.clone();
         let p = &mut candidate.partitions[index].1;
         let state_sha256 = learner_state_digest(&p.learner)?;
+        let source = p.active_asset.clone();
+        let (
+            source_asset_identity,
+            source_status,
+            source_pack,
+            source_manifest,
+            source_model,
+            source_handler,
+        ) = match source {
+            Some(active) => (
+                active.asset_identity,
+                active.provenance_status,
+                active.distribution_sha256,
+                active.manifest_canonical_sha256,
+                active.model_state_sha256,
+                active.handler_module_sha256,
+            ),
+            None => (None, "legacyUnverified".into(), None, None, None, None),
+        };
+        let policy = Some(PolicyCheckpointV1 {
+            drift: p.drift.clone(),
+            risk_stats: p.risk_stats.clone(),
+            action_support: p.action_support.clone(),
+            risk_observation_updates: p.risk_observation_updates,
+            recovery_until_decision: p.recovery_until_decision,
+            probe_window: p.probe_window,
+            probes_in_window: p.probes_in_window,
+        });
         p.previous_good = Some(GoodCheckpointV1 {
             learner: p.learner.clone(),
             epoch: p.epoch,
             state_revision: p.revision,
             learning_updates: p.learner.learning_updates(),
             marked_at_ms: now_ms,
-            model_state_sha256: state_sha256,
-            source_asset_identity: self.config.asset_identity.clone(),
+            model_state_sha256: state_sha256.clone(),
+            source_asset_identity: source_asset_identity.clone(),
+            source_provenance_status: source_status,
+            source_distribution_sha256: source_pack,
+            source_manifest_sha256: source_manifest,
+            source_model_state_sha256: source_model,
+            source_handler_module_sha256: source_handler,
+            policy_restored: true,
+            policy,
         });
+        let from_epoch = p.epoch;
+        self.push_admin_record(
+            p,
+            AdminRecordV1 {
+                kind: "mark-good".into(),
+                from_asset_identity: source_asset_identity.clone(),
+                to_asset_identity: source_asset_identity,
+                candidate_pack_sha256: None,
+                candidate_manifest_sha256: None,
+                candidate_model_state_sha256: None,
+                learner_canonical_sha256: state_sha256,
+                optimizer_contract: optimizer_contract(&p.learner)?,
+                loss_contract: loss_contract(&p.learner)?,
+                from_epoch,
+                to_epoch: from_epoch,
+                state_revision: p.revision.saturating_add(1),
+                at_ms: now_ms,
+                policy_restored: None,
+            },
+        )?;
         let evidence = self.commit_admin_partition(&mut candidate, index, persist)?;
         *state = candidate;
         Ok(evidence)
@@ -2404,6 +2790,19 @@ impl AdaptiveRuntimeEngineV1 {
     where
         F: FnOnce(&AdaptiveRuntimeSnapshotV1) -> Result<(), String>,
     {
+        self.promote_candidate_with_asset(scope, candidate, CandidateAssetV1::default(), persist)
+    }
+
+    pub fn promote_candidate_with_asset<F>(
+        &self,
+        scope: &AdaptiveScopeV1,
+        candidate: SharedLearnerV1,
+        asset: CandidateAssetV1,
+        persist: F,
+    ) -> Result<EvidenceStateV1, AdaptiveError>
+    where
+        F: FnOnce(&AdaptiveRuntimeSnapshotV1) -> Result<(), String>,
+    {
         if candidate.feature_count() != self.config.feature_count {
             return Err(AdaptiveError::new(
                 "feature_mismatch",
@@ -2411,6 +2810,8 @@ impl AdaptiveRuntimeEngineV1 {
                 false,
             ));
         }
+        let candidate_optimizer = optimizer_contract(&candidate)?;
+        let candidate_loss = loss_contract(&candidate)?;
         let mut state = self.state.lock().map_err(|_| internal("lock"))?;
         self.ensure_commit_known_locked()?;
         let index = state
@@ -2420,10 +2821,65 @@ impl AdaptiveRuntimeEngineV1 {
             .ok_or_else(|| AdaptiveError::new("unknown_scope", "unknown scope", false))?;
         let mut candidate_state = state.clone();
         let p = &mut candidate_state.partitions[index].1;
+        let active_optimizer = optimizer_contract(&p.learner)?;
+        let active_loss = loss_contract(&p.learner)?;
+        if candidate_optimizer != active_optimizer || candidate_loss != active_loss {
+            return Err(AdaptiveError::new(
+                "learner_contract_mismatch",
+                format!(
+                    "candidate optimizer/loss contract differs from active learner (active optimizer={active_optimizer}, loss={active_loss}; candidate optimizer={candidate_optimizer}, loss={candidate_loss}); implicit upgrade is disabled"
+                ),
+                false,
+            ));
+        }
+        let from_asset = p
+            .active_asset
+            .as_ref()
+            .and_then(|a| a.asset_identity.clone());
+        let from_epoch = p.epoch;
         p.learner = candidate;
         p.drift = self.initial_drift.clone();
         p.recovery_until_decision = 0;
         self.fence_epoch(p)?;
+        let learner_sha = learner_state_digest(&p.learner)?;
+        p.active_asset = Some(AssetProvenanceV1 {
+            execution_mode: self.config.execution_mode.clone(),
+            handler_module_sha256: self.config.handler_module_sha256.clone(),
+            provenance_status: if asset.asset_identity.is_some() {
+                "candidateVerified".into()
+            } else {
+                "unverifiedTest".into()
+            },
+            asset_identity: asset.asset_identity.clone(),
+            distribution_sha256: asset.distribution_sha256.clone(),
+            manifest_canonical_sha256: asset.manifest_canonical_sha256.clone(),
+            model_state_sha256: asset.model_state_sha256.clone(),
+            learner_canonical_sha256: learner_sha.clone(),
+            optimizer_contract: candidate_optimizer.clone(),
+            loss_contract: candidate_loss.clone(),
+            activated_at_ms: asset.activated_at_ms,
+            epoch: p.epoch,
+            state_revision: p.revision.saturating_add(1),
+        });
+        self.push_admin_record(
+            p,
+            AdminRecordV1 {
+                kind: "promote".into(),
+                from_asset_identity: from_asset,
+                to_asset_identity: asset.asset_identity,
+                candidate_pack_sha256: asset.distribution_sha256,
+                candidate_manifest_sha256: asset.manifest_canonical_sha256,
+                candidate_model_state_sha256: asset.model_state_sha256,
+                learner_canonical_sha256: learner_sha,
+                optimizer_contract: candidate_optimizer,
+                loss_contract: candidate_loss,
+                from_epoch,
+                to_epoch: p.epoch,
+                state_revision: p.revision.saturating_add(1),
+                at_ms: asset.activated_at_ms,
+                policy_restored: None,
+            },
+        )?;
         let evidence = self.commit_admin_partition(&mut candidate_state, index, persist)?;
         *state = candidate_state;
         Ok(evidence)
@@ -2434,6 +2890,18 @@ impl AdaptiveRuntimeEngineV1 {
     pub fn rollback_previous_good<F>(
         &self,
         scope: &AdaptiveScopeV1,
+        persist: F,
+    ) -> Result<EvidenceStateV1, AdaptiveError>
+    where
+        F: FnOnce(&AdaptiveRuntimeSnapshotV1) -> Result<(), String>,
+    {
+        self.rollback_previous_good_at(scope, 0, persist)
+    }
+
+    pub fn rollback_previous_good_at<F>(
+        &self,
+        scope: &AdaptiveScopeV1,
+        now_ms: u64,
         persist: F,
     ) -> Result<EvidenceStateV1, AdaptiveError>
     where
@@ -2465,10 +2933,76 @@ impl AdaptiveRuntimeEngineV1 {
                 false,
             ));
         }
+        let from_asset = p
+            .active_asset
+            .as_ref()
+            .and_then(|a| a.asset_identity.clone());
+        let from_epoch = p.epoch;
         p.learner = good.learner;
-        p.drift = self.initial_drift.clone();
-        p.recovery_until_decision = 0;
+        // Fence first: it always clears decision records/request authority,
+        // regardless of whether a complete policy snapshot can be restored.
         self.fence_epoch(p)?;
+        let policy_restored = if let Some(policy) = good.policy.clone() {
+            p.drift = policy.drift;
+            p.risk_stats = policy.risk_stats;
+            p.action_support = policy.action_support;
+            p.risk_observation_updates = policy.risk_observation_updates;
+            p.recovery_until_decision = policy.recovery_until_decision;
+            p.probe_window = policy.probe_window;
+            p.probes_in_window = policy.probes_in_window;
+            true
+        } else {
+            // Legacy checkpoint recorded no policy shape: retain the safe
+            // reset performed by fence_epoch, never pretend None was empty.
+            false
+        };
+        p.last_rollback_policy_restored = Some(policy_restored);
+        let restored_identity = good.source_asset_identity.clone();
+        let restored_status = if policy_restored {
+            good.source_provenance_status.clone()
+        } else {
+            "legacyUnverified".into()
+        };
+        let learner_sha = learner_state_digest(&p.learner)?;
+        let optimizer = optimizer_contract(&p.learner)?;
+        let loss = loss_contract(&p.learner)?;
+        p.active_asset = Some(AssetProvenanceV1 {
+            execution_mode: self.config.execution_mode.clone(),
+            handler_module_sha256: good
+                .source_handler_module_sha256
+                .clone()
+                .or_else(|| self.config.handler_module_sha256.clone()),
+            provenance_status: restored_status,
+            asset_identity: restored_identity.clone(),
+            distribution_sha256: good.source_distribution_sha256.clone(),
+            manifest_canonical_sha256: good.source_manifest_sha256.clone(),
+            model_state_sha256: good.source_model_state_sha256.clone(),
+            learner_canonical_sha256: learner_sha.clone(),
+            optimizer_contract: optimizer.clone(),
+            loss_contract: loss.clone(),
+            activated_at_ms: now_ms,
+            epoch: p.epoch,
+            state_revision: p.revision.saturating_add(1),
+        });
+        self.push_admin_record(
+            p,
+            AdminRecordV1 {
+                kind: "rollback".into(),
+                from_asset_identity: from_asset,
+                to_asset_identity: restored_identity,
+                candidate_pack_sha256: None,
+                candidate_manifest_sha256: good.source_manifest_sha256.clone(),
+                candidate_model_state_sha256: good.source_model_state_sha256.clone(),
+                learner_canonical_sha256: learner_sha,
+                optimizer_contract: optimizer,
+                loss_contract: loss,
+                from_epoch,
+                to_epoch: p.epoch,
+                state_revision: p.revision.saturating_add(1),
+                at_ms: now_ms,
+                policy_restored: Some(policy_restored),
+            },
+        )?;
         let evidence = self.commit_admin_partition(&mut candidate_state, index, persist)?;
         *state = candidate_state;
         Ok(evidence)
@@ -2537,6 +3071,22 @@ impl AdaptiveRuntimeEngineV1 {
         Ok(())
     }
 
+    fn push_admin_record(
+        &self,
+        p: &mut PartitionStateV1,
+        record: AdminRecordV1,
+    ) -> Result<(), AdaptiveError> {
+        if record.state_revision == 0 {
+            return Err(internal("admin record revision must be positive"));
+        }
+        p.admin_records.push(record);
+        if p.admin_records.len() > MAX_ADMIN_RECORDS {
+            let remove = p.admin_records.len() - MAX_ADMIN_RECORDS;
+            p.admin_records.drain(..remove);
+        }
+        Ok(())
+    }
+
     fn commit_admin_partition<F>(
         &self,
         state: &mut AdaptiveRuntimeSnapshotV1,
@@ -2550,6 +3100,10 @@ impl AdaptiveRuntimeEngineV1 {
         p.revision = p.revision.checked_add(1).ok_or_else(|| {
             AdaptiveError::new("revision_overflow", "state revision overflow", false)
         })?;
+        if let Some(active) = &mut p.active_asset {
+            active.state_revision = p.revision;
+            active.epoch = p.epoch;
+        }
         p.durable_sha256 = partition_digest(p)?;
         let evidence = self.evidence(p);
         sort_partitions(state);
@@ -3418,6 +3972,160 @@ fn u64_is_zero(value: &u64) -> bool {
 
 fn is_sha256_hex(value: &str) -> bool {
     value.len() == 64 && value.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+fn legacy_execution_mode() -> String {
+    "legacyUnverified".into()
+}
+
+fn legacy_provenance_status() -> String {
+    "legacyUnverified".into()
+}
+
+fn p_active_identity(p: &PartitionStateV1) -> Option<&String> {
+    p.active_asset
+        .as_ref()
+        .and_then(|a| a.asset_identity.as_ref())
+}
+
+fn refresh_active_provenance(p: &mut PartitionStateV1) -> Result<(), AdaptiveError> {
+    if let Some(active) = &mut p.active_asset {
+        active.learner_canonical_sha256 = learner_state_digest(&p.learner)?;
+        active.optimizer_contract = optimizer_contract(&p.learner)?;
+        active.loss_contract = loss_contract(&p.learner)?;
+        active.epoch = p.epoch;
+        active.state_revision = p.revision;
+    }
+    Ok(())
+}
+
+fn optimizer_contract(learner: &SharedLearnerV1) -> Result<String, AdaptiveError> {
+    let value = serde_json::to_value(learner.model()).map_err(|e| internal(&e.to_string()))?;
+    let optimizer = value
+        .get("optimizer")
+        .ok_or_else(|| internal("learner state lacks optimizer"))?;
+    let contract = match optimizer {
+        serde_json::Value::Object(map) => {
+            let mut selected = serde_json::Map::new();
+            if let Some((variant, state)) = map.iter().next() {
+                let config = state
+                    .get("config")
+                    .cloned()
+                    .unwrap_or(serde_json::Value::Null);
+                selected.insert("variant".into(), serde_json::Value::String(variant.clone()));
+                selected.insert("config".into(), config);
+                selected.insert(
+                    "featureCount".into(),
+                    serde_json::Value::Number(learner.feature_count().into()),
+                );
+            }
+            serde_json::Value::Object(selected)
+        }
+        other => other.clone(),
+    };
+    hash_json(&contract)
+}
+
+fn loss_contract(learner: &SharedLearnerV1) -> Result<String, AdaptiveError> {
+    let value = serde_json::to_value(learner.model()).map_err(|e| internal(&e.to_string()))?;
+    let loss = value
+        .get("loss")
+        .ok_or_else(|| internal("learner state lacks loss"))?;
+    hash_json(loss)
+}
+
+fn validate_provenance_shape(active: &AssetProvenanceV1) -> Result<(), AdaptiveError> {
+    if !matches!(active.execution_mode.as_str(), "native" | "wasm")
+        || !matches!(
+            active.provenance_status.as_str(),
+            "initialVerified"
+                | "candidateVerified"
+                | "checkpointVerified"
+                | "legacyUnverified"
+                | "unverifiedTest"
+        )
+        || !is_sha256_hex(&active.learner_canonical_sha256)
+        || !is_sha256_hex(&active.optimizer_contract)
+        || !is_sha256_hex(&active.loss_contract)
+        || active
+            .asset_identity
+            .as_deref()
+            .is_some_and(|v| !is_sha256_hex(v))
+        || active
+            .distribution_sha256
+            .as_deref()
+            .is_some_and(|v| !is_sha256_hex(v))
+        || active
+            .manifest_canonical_sha256
+            .as_deref()
+            .is_some_and(|v| !is_sha256_hex(v))
+        || active
+            .model_state_sha256
+            .as_deref()
+            .is_some_and(|v| !is_sha256_hex(v))
+        || (active.provenance_status == "legacyUnverified"
+            && (active.asset_identity.is_some()
+                || active.distribution_sha256.is_some()
+                || active.manifest_canonical_sha256.is_some()
+                || active.model_state_sha256.is_some()))
+    {
+        return Err(AdaptiveError::new(
+            "invalid_active_asset",
+            "invalid active provenance mode/status/digest",
+            false,
+        ));
+    }
+    Ok(())
+}
+
+fn validate_policy_checkpoint(policy: &PolicyCheckpointV1) -> Result<(), AdaptiveError> {
+    if policy.risk_stats.len() > MAX_POLICY_ENTRIES
+        || policy.action_support.len() > MAX_POLICY_ENTRIES
+        || policy.probes_in_window > MAX_PROBES_PER_WINDOW.saturating_mul(4)
+    {
+        return Err(AdaptiveError::new(
+            "invalid_previous_good",
+            "previous-good policy bounds exceeded",
+            false,
+        ));
+    }
+    for (key, stat) in &policy.risk_stats {
+        if stat.action_id.is_empty()
+            || stat.action_id.len() > MAX_ACTION_ID
+            || stat.context > 3
+            || key != &risk_key(&stat.action_id, stat.context)
+            || stat.observations == 0
+            || stat.support != stat.observations
+            || !stat.effective_observations.is_finite()
+            || stat.effective_observations < 1.0
+            || !stat.latency_error_ewma.is_finite()
+            || !(0.0..=1.5).contains(&stat.latency_error_ewma)
+            || !stat.cost_error_ewma.is_finite()
+            || !(0.0..=1.0).contains(&stat.cost_error_ewma)
+            || !stat.timeout_rate_ewma.is_finite()
+            || !(0.0..=1.0).contains(&stat.timeout_rate_ewma)
+        {
+            return Err(AdaptiveError::new(
+                "invalid_previous_good",
+                "invalid previous-good risk state",
+                false,
+            ));
+        }
+    }
+    for (action, support) in &policy.action_support {
+        if action.is_empty()
+            || action.len() > MAX_ACTION_ID
+            || *support == 0
+            || *support > policy.risk_observation_updates
+        {
+            return Err(AdaptiveError::new(
+                "invalid_previous_good",
+                "invalid previous-good action support",
+                false,
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn internal(message: &str) -> AdaptiveError {

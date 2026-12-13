@@ -18,7 +18,7 @@ use rill_ml::adaptive::SharedLearnerV1;
 use rill_runtime::{
     AdaptiveMethodV1, AdaptiveOutcomeV1, AdaptiveReplyV1, AdaptiveRuntimeConfigV1,
     AdaptiveRuntimeEngineV1, AdaptiveRuntimeSnapshotV1, AdaptiveScopeV1, AdaptiveViewV1,
-    PreviewHandlerManifestV1, PreviewModelManifestV1, TrustStore,
+    CandidateAssetV1, PreviewHandlerManifestV1, PreviewModelManifestV1, TrustStore,
     build_signed_preview_handler_pack_v1, build_signed_preview_model_pack_v1,
     load_preview_model_pack_v1,
 };
@@ -47,6 +47,10 @@ enum Command {
         state: PathBuf,
         #[arg(long)]
         model: PathBuf,
+        /// Optional signed active (post-promotion) model pack. It is verified
+        /// and must match every restored scope's per-scope active provenance.
+        #[arg(long)]
+        active_model: Option<PathBuf>,
         #[arg(long = "model-trust-key")]
         model_trust_keys: Vec<String>,
         #[arg(long)]
@@ -124,6 +128,12 @@ enum Command {
         client_name: String,
         #[arg(long, default_value = "default")]
         partition: String,
+        /// Authenticated ABI2 handler matching a WASM-created state. Omit only
+        /// for native shared-learner state; no guest is instantiated offline.
+        #[arg(long)]
+        handler: Option<PathBuf>,
+        #[arg(long = "handler-trust-key")]
+        handler_trust_keys: Vec<String>,
         #[arg(long)]
         confirm_test_admin: bool,
     },
@@ -148,6 +158,10 @@ enum Command {
         #[arg(long)]
         candidate_model: PathBuf,
         #[arg(long)]
+        handler: Option<PathBuf>,
+        #[arg(long = "handler-trust-key")]
+        handler_trust_keys: Vec<String>,
+        #[arg(long)]
         confirm_test_admin: bool,
     },
     /// Restore the explicitly marked previous-good learner and fence epochs.
@@ -164,6 +178,12 @@ enum Command {
         client_name: String,
         #[arg(long, default_value = "default")]
         partition: String,
+        /// Authenticated ABI2 handler matching a WASM-created state. Omit only
+        /// for native shared-learner state; no guest is instantiated offline.
+        #[arg(long)]
+        handler: Option<PathBuf>,
+        #[arg(long = "handler-trust-key")]
+        handler_trust_keys: Vec<String>,
         #[arg(long)]
         confirm_test_admin: bool,
     },
@@ -316,6 +336,7 @@ fn run(cli: Cli) -> Result<(), String> {
         Command::Serve {
             state,
             model,
+            active_model,
             model_trust_keys,
             configuration,
             client_name,
@@ -373,7 +394,7 @@ fn run(cli: Cli) -> Result<(), String> {
                     return Err("WASM handler support requires the 'wasm' feature".into());
                 }
             }
-            let (engine, scope) = build_engine_with_handler(
+            let mut engine_config = load_asset_config(
                 &model,
                 &model_trust_keys,
                 &configuration,
@@ -384,6 +405,24 @@ fn run(cli: Cli) -> Result<(), String> {
                 #[cfg(not(feature = "wasm"))]
                 None,
             )?;
+            if let Some(active_model) = active_model {
+                let active = load_candidate_learner(&active_model, &model_trust_keys)?;
+                validate_candidate_manifest(
+                    &active.1,
+                    &engine_config,
+                    "active-model does not match initial model contract",
+                )?;
+                engine_config.active_asset_identity = Some(semantic_asset_identity(
+                    &active.1,
+                    &configuration_bytes_for_identity(&configuration)?,
+                    engine_config.handler_module_sha256.as_deref(),
+                )?);
+            }
+            let scope =
+                AdaptiveScopeV1::new(&client_name, &partition).map_err(|e| e.to_string())?;
+            let initial_learner = load_initial_learner(&model, &model_trust_keys)?;
+            let engine = AdaptiveRuntimeEngineV1::new(engine_config, initial_learner)
+                .map_err(|e| e.to_string())?;
             #[cfg(feature = "wasm")]
             let engine = if let Some(executor) = wasm_executor {
                 engine.with_executor(executor)
@@ -395,7 +434,10 @@ fn run(cli: Cli) -> Result<(), String> {
                 let bytes = read_bounded(&state)?;
                 let parsed: AdaptiveRuntimeSnapshotV1 = serde_json::from_slice(&bytes)
                     .map_err(|e| format!("invalid state JSON: {e}"))?;
-                if migrate_candidate_asset && parsed.asset_identity.is_none() {
+                if migrate_candidate_asset
+                    && (parsed.asset_identity.is_none()
+                        || parsed.asset_identity != engine.config().asset_identity)
+                {
                     let backup = migration_backup_path(&state)?;
                     let mut options = OpenOptions::new();
                     options.create_new(true).write(true);
@@ -474,15 +516,19 @@ fn run(cli: Cli) -> Result<(), String> {
             configuration,
             client_name,
             partition,
+            handler,
+            handler_trust_keys,
             confirm_test_admin,
         } => {
             require_admin_confirmation(confirm_test_admin, "mark-good")?;
-            let (engine, scope) = build_engine(
+            let (engine, scope) = build_admin_engine(
                 &model,
                 &model_trust_keys,
                 &configuration,
                 &client_name,
                 &partition,
+                handler.as_deref(),
+                &handler_trust_keys,
             )?;
             let lock = rill_runtime::preview_fs::acquire_state_lock(&state, ".rill-adaptive.lock")?;
             restore_existing(&engine, &state)?;
@@ -502,38 +548,43 @@ fn run(cli: Cli) -> Result<(), String> {
             client_name,
             partition,
             candidate_model,
+            handler,
+            handler_trust_keys,
             confirm_test_admin,
         } => {
             require_admin_confirmation(confirm_test_admin, "promote")?;
-            let (engine, scope) = build_engine(
+            let (engine, scope) = build_admin_engine(
                 &model,
                 &model_trust_keys,
                 &configuration,
                 &client_name,
                 &partition,
+                handler.as_deref(),
+                &handler_trust_keys,
             )?;
-            let (candidate, candidate_manifest) =
-                load_candidate_learner(&candidate_model, &model_trust_keys)?;
-            let active_identity =
-                format!("{}:{}", candidate_manifest.id, candidate_manifest.version)
-                    .replace(['@', '/'], ":");
-            if active_identity != engine.config().model_identity
-                || candidate_manifest.feature_schema_hash != engine.config().feature_schema_hash
-                || candidate_manifest.reward_spec != engine.config().reward_spec
-                || candidate_manifest.encoder_id != engine.config().encoder_id
-                || candidate_manifest.encoder_version != engine.config().encoder_version
-                || candidate_manifest.projection_hash != engine.config().projection_hash
-                || candidate_manifest.configuration_sha256 != engine.config().configuration_sha256
-            {
-                return Err(
-                    "candidate model identity/schema/reward/configuration does not match active state"
-                        .into(),
-                );
-            }
+            let candidate_bytes = read_bounded(&candidate_model)?;
+            let candidate = load_candidate_pack(&candidate_bytes, &model_trust_keys)?;
+            validate_candidate_manifest(
+                &candidate.1,
+                engine.config(),
+                "candidate model identity/schema/reward/configuration does not match active state",
+            )?;
+            let semantic_identity = semantic_asset_identity(
+                &candidate.1,
+                &configuration_bytes_for_identity(&configuration)?,
+                engine.config().handler_module_sha256.as_deref(),
+            )?;
+            let asset = CandidateAssetV1 {
+                asset_identity: Some(semantic_identity),
+                distribution_sha256: Some(hex::encode(Sha256::digest(&candidate_bytes))),
+                manifest_canonical_sha256: Some(manifest_canonical_sha256(&candidate.1)?),
+                model_state_sha256: Some(candidate.1.model_state_sha256.clone()),
+                activated_at_ms: now_ms(),
+            };
             let lock = rill_runtime::preview_fs::acquire_state_lock(&state, ".rill-adaptive.lock")?;
             restore_existing(&engine, &state)?;
             let evidence = engine
-                .promote_candidate(&scope, candidate, |snapshot| {
+                .promote_candidate_with_asset(&scope, candidate.0, asset, |snapshot| {
                     write_snapshot(&state, snapshot)
                 })
                 .map_err(|e| e.to_string())?;
@@ -547,20 +598,26 @@ fn run(cli: Cli) -> Result<(), String> {
             configuration,
             client_name,
             partition,
+            handler,
+            handler_trust_keys,
             confirm_test_admin,
         } => {
             require_admin_confirmation(confirm_test_admin, "rollback")?;
-            let (engine, scope) = build_engine(
+            let (engine, scope) = build_admin_engine(
                 &model,
                 &model_trust_keys,
                 &configuration,
                 &client_name,
                 &partition,
+                handler.as_deref(),
+                &handler_trust_keys,
             )?;
             let lock = rill_runtime::preview_fs::acquire_state_lock(&state, ".rill-adaptive.lock")?;
             restore_existing(&engine, &state)?;
             let evidence = engine
-                .rollback_previous_good(&scope, |snapshot| write_snapshot(&state, snapshot))
+                .rollback_previous_good_at(&scope, now_ms(), |snapshot| {
+                    write_snapshot(&state, snapshot)
+                })
                 .map_err(|e| e.to_string())?;
             drop(lock);
             print_admin_evidence(evidence)
@@ -613,14 +670,162 @@ fn load_candidate_learner(
     path: &Path,
     trust_keys: &[String],
 ) -> Result<(SharedLearnerV1, PreviewModelManifestV1), String> {
+    let bytes = read_bounded(path)?;
+    load_candidate_pack(&bytes, trust_keys)
+}
+
+fn load_candidate_pack(
+    bytes: &[u8],
+    trust_keys: &[String],
+) -> Result<(SharedLearnerV1, PreviewModelManifestV1), String> {
     let trust = parse_trust(trust_keys, "model")?;
-    let loaded = load_preview_model_pack_v1(File::open(path).map_err(|e| e.to_string())?, &trust)
+    let loaded = load_preview_model_pack_v1(std::io::Cursor::new(bytes), &trust)
         .map_err(|e| e.to_string())?;
     let learner = SharedLearnerV1::from_json(
         std::str::from_utf8(&loaded.state_json).map_err(|e| e.to_string())?,
     )
     .map_err(|e| e.to_string())?;
     Ok((learner, loaded.manifest))
+}
+
+fn load_initial_learner(path: &Path, trust_keys: &[String]) -> Result<SharedLearnerV1, String> {
+    Ok(load_candidate_learner(path, trust_keys)?.0)
+}
+
+fn validate_candidate_manifest(
+    manifest: &PreviewModelManifestV1,
+    config: &AdaptiveRuntimeConfigV1,
+    message: &str,
+) -> Result<(), String> {
+    let identity = format!("{}:{}", manifest.id, manifest.version).replace(['@', '/'], ":");
+    if identity != config.model_identity
+        || manifest.feature_schema_hash != config.feature_schema_hash
+        || manifest.reward_spec != config.reward_spec
+        || manifest.encoder_id != config.encoder_id
+        || manifest.encoder_version != config.encoder_version
+        || manifest.projection_hash != config.projection_hash
+        || manifest.configuration_sha256 != config.configuration_sha256
+    {
+        return Err(message.into());
+    }
+    Ok(())
+}
+
+fn manifest_canonical_sha256(manifest: &PreviewModelManifestV1) -> Result<String, String> {
+    let bytes = serde_json::to_vec(manifest).map_err(|e| e.to_string())?;
+    let canonical = rill_runtime::canonical_json(&bytes).map_err(|e| e.to_string())?;
+    Ok(hex::encode(Sha256::digest(canonical)))
+}
+
+fn semantic_asset_identity(
+    manifest: &PreviewModelManifestV1,
+    configuration_bytes: &[u8],
+    handler_module_sha256: Option<&str>,
+) -> Result<String, String> {
+    let mut hasher = Sha256::new();
+    hasher.update(b"rillml-adaptive-asset-v2\0");
+    for part in [
+        manifest_canonical_sha256(manifest)?.as_bytes(),
+        manifest.model_state_sha256.as_bytes(),
+        hex::encode(Sha256::digest(configuration_bytes)).as_bytes(),
+        manifest.feature_schema_hash.as_bytes(),
+        manifest.reward_spec.as_bytes(),
+        manifest.encoder_id.as_bytes(),
+        manifest.encoder_version.as_bytes(),
+        manifest.projection_hash.as_bytes(),
+        handler_module_sha256
+            .unwrap_or("native-shared-learner-v1")
+            .as_bytes(),
+    ] {
+        hasher.update((part.len() as u64).to_le_bytes());
+        hasher.update(part);
+    }
+    Ok(hex::encode(hasher.finalize()))
+}
+
+fn legacy_v1_asset_identity(
+    pack_sha256: &str,
+    manifest: &PreviewModelManifestV1,
+    configuration_bytes: &[u8],
+    handler_module_sha256: Option<&str>,
+) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(b"rillml-adaptive-asset-v1\0");
+    for part in [
+        pack_sha256.as_bytes(),
+        manifest.model_state_sha256.as_bytes(),
+        hex::encode(Sha256::digest(configuration_bytes)).as_bytes(),
+        manifest.feature_schema_hash.as_bytes(),
+        manifest.reward_spec.as_bytes(),
+        manifest.encoder_id.as_bytes(),
+        manifest.encoder_version.as_bytes(),
+        manifest.projection_hash.as_bytes(),
+        handler_module_sha256
+            .unwrap_or("native-shared-learner-v1")
+            .as_bytes(),
+    ] {
+        hasher.update((part.len() as u64).to_le_bytes());
+        hasher.update(part);
+    }
+    hex::encode(hasher.finalize())
+}
+
+fn configuration_bytes_for_identity(configuration: &Path) -> Result<Vec<u8>, String> {
+    read_bounded(configuration)
+}
+
+#[cfg(feature = "wasm")]
+fn load_admin_handler_identity(
+    handler: Option<&Path>,
+    trust_keys: &[String],
+) -> Result<Option<String>, String> {
+    let Some(handler) = handler else {
+        if !trust_keys.is_empty() {
+            return Err("--handler-trust-key requires --handler".into());
+        }
+        return Ok(None);
+    };
+    let trust = parse_trust(trust_keys, "handler")?;
+    let loaded = rill_runtime::load_preview_handler_pack_v1(
+        File::open(handler).map_err(|e| e.to_string())?,
+        &trust,
+    )
+    .map_err(|e| e.to_string())?;
+    if loaded.manifest.capability != rill_runtime::PREVIEW_ADAPTIVE_CAPABILITY_V1
+        || loaded.manifest.handler_api_version != 2
+    {
+        return Err("handler capability/API version mismatch".into());
+    }
+    Ok(Some(loaded.manifest.module_sha256))
+}
+
+fn build_admin_engine(
+    model: &Path,
+    keys: &[String],
+    configuration: &Path,
+    client: &str,
+    partition: &str,
+    handler: Option<&Path>,
+    handler_trust_keys: &[String],
+) -> Result<(AdaptiveRuntimeEngineV1, AdaptiveScopeV1), String> {
+    #[cfg(feature = "wasm")]
+    let handler_sha = load_admin_handler_identity(handler, handler_trust_keys)?;
+    #[cfg(not(feature = "wasm"))]
+    let handler_sha = {
+        let _ = (handler, handler_trust_keys);
+        if handler.is_some() {
+            return Err("WASM handler support requires the 'wasm' feature".into());
+        }
+        None
+    };
+    build_engine_with_handler(
+        model,
+        keys,
+        configuration,
+        client,
+        partition,
+        handler_sha.as_deref(),
+    )
 }
 
 fn print_admin_evidence(evidence: rill_runtime::EvidenceStateV1) -> Result<(), String> {
@@ -649,6 +854,29 @@ fn build_engine_with_handler(
     partition: &str,
     handler_module_sha256: Option<&str>,
 ) -> Result<(AdaptiveRuntimeEngineV1, AdaptiveScopeV1), String> {
+    let config = load_asset_config(
+        model,
+        keys,
+        configuration,
+        client,
+        partition,
+        handler_module_sha256,
+    )?;
+    let learner = load_initial_learner(model, keys)?;
+    let scope = AdaptiveScopeV1::new(client, partition).map_err(|e| e.to_string())?;
+    let engine = AdaptiveRuntimeEngineV1::new(config, learner).map_err(|e| e.to_string())?;
+    Ok((engine, scope))
+}
+
+fn load_asset_config(
+    model: &Path,
+    keys: &[String],
+    configuration: &Path,
+    client: &str,
+    partition: &str,
+    handler_module_sha256: Option<&str>,
+) -> Result<AdaptiveRuntimeConfigV1, String> {
+    let _ = (client, partition);
     let trust = parse_trust(keys, "model")?;
     let model_bytes = read_bounded(model)?;
     let model_sha256 = hex::encode(Sha256::digest(&model_bytes));
@@ -711,28 +939,32 @@ fn build_engine_with_handler(
             ));
         }
     };
-    let mut asset_hasher = Sha256::new();
-    asset_hasher.update(b"rillml-adaptive-asset-v1\0");
-    for part in [
-        model_sha256.as_bytes(),
-        pack.manifest.model_state_sha256.as_bytes(),
-        hex::encode(Sha256::digest(&configuration_bytes)).as_bytes(),
-        pack.manifest.feature_schema_hash.as_bytes(),
-        pack.manifest.reward_spec.as_bytes(),
-        pack.manifest.encoder_id.as_bytes(),
-        pack.manifest.encoder_version.as_bytes(),
-        pack.manifest.projection_hash.as_bytes(),
-        handler_module_sha256
-            .unwrap_or("native-shared-learner-v1")
-            .as_bytes(),
-    ] {
-        asset_hasher.update((part.len() as u64).to_le_bytes());
-        asset_hasher.update(part);
-    }
-    let asset_identity = Some(hex::encode(asset_hasher.finalize()));
+    let asset_identity = Some(semantic_asset_identity(
+        &pack.manifest,
+        &configuration_bytes,
+        handler_module_sha256,
+    )?);
+    let legacy_asset_identity = Some(legacy_v1_asset_identity(
+        &model_sha256,
+        &pack.manifest,
+        &configuration_bytes,
+        handler_module_sha256,
+    ));
     let config = AdaptiveRuntimeConfigV1 {
         model_identity: identity,
         asset_identity,
+        asset_identity_version: "rillml-adaptive-asset-v2".into(),
+        legacy_asset_identity,
+        execution_mode: if handler_module_sha256.is_some() {
+            "wasm".into()
+        } else {
+            "native".into()
+        },
+        handler_module_sha256: handler_module_sha256.map(str::to_owned),
+        distribution_sha256: Some(model_sha256),
+        manifest_canonical_sha256: Some(manifest_canonical_sha256(&pack.manifest)?),
+        model_state_sha256: Some(pack.manifest.model_state_sha256.clone()),
+        active_asset_identity: None,
         feature_schema_hash: pack.manifest.feature_schema_hash.clone(),
         reward_spec: pack.manifest.reward_spec.clone(),
         encoder_id: pack.manifest.encoder_id.clone(),
@@ -751,9 +983,7 @@ fn build_engine_with_handler(
         max_snapshot_bytes: file.max_snapshot_bytes,
         max_future_skew_ms: file.max_future_skew_ms,
     };
-    let scope = AdaptiveScopeV1::new(client, partition).map_err(|e| e.to_string())?;
-    let engine = AdaptiveRuntimeEngineV1::new(config, learner).map_err(|e| e.to_string())?;
-    Ok((engine, scope))
+    Ok(config)
 }
 
 impl Runtime {

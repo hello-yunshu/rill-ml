@@ -198,7 +198,11 @@ class AdaptiveAdapter:
             'modelIdentity', 'decisionEpoch', 'stateRevision', 'learningUpdates',
             'durableSha256', 'nextDecideRequestSequence',
         }
-        if set(value) != fields:
+        optional = {
+            'activeAssetIdentity', 'activeExecutionMode',
+            'activeProvenanceStatus', 'lastRollbackPolicyRestored',
+        }
+        if not fields.issubset(value) or not set(value).issubset(fields | optional):
             raise ValueError(f'invalid evidence fields: {value}')
         if type(value['nextDecideRequestSequence']) is not int or value['nextDecideRequestSequence'] < 1:
             raise ValueError('invalid nextDecideRequestSequence')

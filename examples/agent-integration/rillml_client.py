@@ -43,6 +43,12 @@ EVIDENCE_KEYS = {
     "durableSha256",
     "nextDecideRequestSequence",
 }
+EVIDENCE_OPTIONAL_KEYS = {
+    "activeAssetIdentity",
+    "activeExecutionMode",
+    "activeProvenanceStatus",
+    "lastRollbackPolicyRestored",
+}
 SCOPE_KEYS = {"clientIdentityName", "partitionKey"}
 
 
@@ -418,7 +424,11 @@ def _integer(value: Any, name: str, *, minimum: int = 0) -> int:
 
 
 def normalize_evidence(raw: Any) -> Dict[str, Any]:
-    if not isinstance(raw, dict) or set(raw) != EVIDENCE_KEYS:
+    if (
+        not isinstance(raw, dict)
+        or not EVIDENCE_KEYS.issubset(raw)
+        or not set(raw).issubset(EVIDENCE_KEYS | EVIDENCE_OPTIONAL_KEYS)
+    ):
         raise ProtocolError(f"invalid EvidenceState fields: {sorted(raw) if isinstance(raw, dict) else raw!r}")
     digest = raw["durableSha256"]
     if not isinstance(digest, str) or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
