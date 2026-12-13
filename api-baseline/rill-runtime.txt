@@ -165,6 +165,7 @@ pub rill_runtime::AdaptiveRuntimeConfigV1::feature_count: usize
 pub rill_runtime::AdaptiveRuntimeConfigV1::feature_schema_hash: alloc::string::String
 pub rill_runtime::AdaptiveRuntimeConfigV1::frozen_policy: bool
 pub rill_runtime::AdaptiveRuntimeConfigV1::handler_module_sha256: core::option::Option<alloc::string::String>
+pub rill_runtime::AdaptiveRuntimeConfigV1::late_feedback_boost: f64
 pub rill_runtime::AdaptiveRuntimeConfigV1::learning_enabled: bool
 pub rill_runtime::AdaptiveRuntimeConfigV1::legacy_asset_identity: core::option::Option<alloc::string::String>
 pub rill_runtime::AdaptiveRuntimeConfigV1::manifest_canonical_sha256: core::option::Option<alloc::string::String>
@@ -177,9 +178,13 @@ pub rill_runtime::AdaptiveRuntimeConfigV1::model_identity: alloc::string::String
 pub rill_runtime::AdaptiveRuntimeConfigV1::model_state_sha256: core::option::Option<alloc::string::String>
 pub rill_runtime::AdaptiveRuntimeConfigV1::projection_hash: alloc::string::String
 pub rill_runtime::AdaptiveRuntimeConfigV1::recovery_exploit_first: bool
+pub rill_runtime::AdaptiveRuntimeConfigV1::recovery_opportunistic_probe: bool
 pub rill_runtime::AdaptiveRuntimeConfigV1::request_retention: usize
 pub rill_runtime::AdaptiveRuntimeConfigV1::residual_heuristic: bool
 pub rill_runtime::AdaptiveRuntimeConfigV1::reward_spec: alloc::string::String
+pub rill_runtime::AdaptiveRuntimeConfigV1::risk_half_life_ms: u64
+pub rill_runtime::AdaptiveRuntimeConfigV1::stale_after_ms: u64
+pub rill_runtime::AdaptiveRuntimeConfigV1::temporal_profile: alloc::string::String
 pub rill_runtime::AdaptiveRuntimeConfigV1::ttl_ms: u64
 pub rill_runtime::AdaptiveRuntimeConfigV1::value_mode: alloc::string::String
 impl rill_runtime::AdaptiveRuntimeConfigV1
