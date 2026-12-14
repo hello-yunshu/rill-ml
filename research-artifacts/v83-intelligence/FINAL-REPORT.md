@@ -96,7 +96,9 @@ history_a/history_b 的 step-64 后 regret 已按 profile 保存在 `neural-hist
 
 **v6 探测契约冲突（原始 probe 轨）**：V83_EXECUTION 第46行要求旧 v6 holdout 使用 `--no-probes`，但全局注册协议为 `allow_probes=true`，`evaluate_v6.py` 会拒绝与协议不一致的 `--no-probes`。上述 32 份原始 v6 报告因此全部是 **probe-enabled** 结果；该轨不能写成 no-probe PASS。随后已另建独立 no-probe 研究轨并真实完成，见下节；原协议、freeze、holdout 和这些 probe-enabled 数字均未改写。
 
-**Preview 内嵌训练 manifest 身份不匹配**：所有 pack 的 `manifest.trainingManifestSha256` 仍复制历史 K05 shared 值 `ed23c518…`，不是本轮外部训练 manifest（例如 MLP `e262d44f…`、Temporal `b4fb0874…`）。v8.3 freeze 已绑定并核验实际外部 `training_manifest` 文件 SHA，但不能宣称 Preview 内嵌训练出处可解析到本轮报告。冻结后未重新打包或重跑 holdout；该限制与修复项见 `REVIEW-REMEDIATION.json`。
+**Preview 内嵌训练 manifest 身份（R2）**：原评价 pack 的 `manifest.trainingManifestSha256` 曾统一复制历史 K05 shared 值 `ed23c518…`，不是本轮外部训练 manifest（例如 MLP `e262d44f…`、Temporal `b4fb0874…`）。根因是 v8.3 资产准备器未在签名前写入实际 SHA。后续已修复 `sign-model`：现在必须提供 `--training-manifest`，并在签名前后核对外部文件摘要；准备器也已改为先复制训练 manifest、写入真实 SHA 再签名。
+
+另在独立 `.rillml-v83/r2-corrected/` 根生成并验证了 **8 finalist × 3 profiles = 24 份修正版副本**：包内/外部训练 SHA 全部一致，配置、模型 state 与训练 manifest 字节不变，签名及 initial/neural evidence 可加载。因 semantic asset identity 覆盖签名 manifest，修正版的 pack SHA 与 initial-state/durable SHA 均改变；它们是**未参与原 holdout 的新资产身份**。原 pack、initial evidence、final freeze 和全部评价报告保持不变，因此不能追溯宣称“原评价 pack 的内嵌出处已正确”，也不能把修正版替换进原报告。逐包新旧 SHA 见 `r2-corrected/receipt.json`，核验摘要见 `r2-corrected/verification.json`。
 
 旧 `rillml-validation-driver.py aggregate` 仅接受 `allow_probes=false` 的训练回合报告，已对当前允许 probe 的报告真实返回 exit 2；旧 `verify-comparison` 也未伪造 no-probe round/result/commandEvidence，最终记录为不适用/未完成，而非通过。
 

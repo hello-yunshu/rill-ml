@@ -5,20 +5,20 @@
       "sha256": "2fe634be8297676d86fcc4fbd88afe538e8ef3e3588ecf01ed173dc220cf23cf"
     },
     "DELIVERY.json": {
-      "bytes": 1801,
-      "sha256": "31e820b34337abd65b736ba770221fbc9efa1a9b86d25c8ebd659180f2bd338d"
+      "bytes": 2135,
+      "sha256": "42ad95ebb60a8cb2e0fc238e354ad8057ecfc8150b512898be07aa9f3ca04ab2"
     },
     "FINAL-REPORT.md": {
-      "bytes": 13982,
-      "sha256": "2dc847c6021c5b65085dcbacdcb07dbc8df10860a238cd95a34fb37a04314390"
+      "bytes": 14735,
+      "sha256": "59820f65bed73403b6124b9329524aae622d483701443c6b2d9607cbfe7cde41"
     },
     "REGISTRATION-DEVIATIONS.json": {
       "bytes": 2653,
       "sha256": "2d0dde21975b1094a4045277bb4d09683f61863cfd4152861208cfda1a3be245"
     },
     "REVIEW-REMEDIATION.json": {
-      "bytes": 5937,
-      "sha256": "fa85f267d9592a0b18368042bdd4c6dd7b52c83850e625680fc7d4269173e612"
+      "bytes": 7134,
+      "sha256": "d96bbc4d63bf52ff2d28a799a59b43635c6460130b4c7a71778b365e0cfb3d91"
     },
     "assets/context_ewma/agent/configuration.json": {
       "bytes": 422,
@@ -980,13 +980,21 @@
       "bytes": 16400,
       "sha256": "86138e139c3d7a0a0c5494b98fdb97fc3edc36c0d94f3d2e6bf6fc2aa32b843d"
     },
+    "r2-corrected/receipt.json": {
+      "bytes": 25927,
+      "sha256": "469d2b6b1a9569042657c22d4a12f429f018ed144c9644c8bc0881f81b8bdbfd"
+    },
+    "r2-corrected/verification.json": {
+      "bytes": 382,
+      "sha256": "ab4a6edc4cc75fcb9c3ecbaef7b7f43640eb688cc25e7a2f299f4e9ff75dbc17"
+    },
     "resource-summary.json": {
       "bytes": 3532,
       "sha256": "e82d3103f277b2262a031115b968359474a0af17f0b7a2fb128b9f36d19dd937"
     },
     "review.md": {
-      "bytes": 2525,
-      "sha256": "39d01acd1e2b4bc067aa15e9fdb11c39bca94cb0c2c7385af271ae1712a50aaa"
+      "bytes": 2809,
+      "sha256": "c3671f6b0b5ec0f66eb8314e155c0113b484567452ec2836b60787246bffa710"
     },
     "selection.json": {
       "bytes": 2229,

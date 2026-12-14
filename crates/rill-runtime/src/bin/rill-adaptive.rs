@@ -116,6 +116,9 @@ enum Command {
         manifest: PathBuf,
         #[arg(long)]
         state: PathBuf,
+        /// Exact external training manifest whose SHA-256 is declared in the pack.
+        #[arg(long)]
+        training_manifest: PathBuf,
         #[arg(long)]
         output: PathBuf,
     },
@@ -312,9 +315,14 @@ fn run(cli: Cli) -> Result<(), String> {
         Command::SignModel {
             manifest,
             state,
+            training_manifest,
             output,
         } => {
             let manifest: PreviewModelManifestV1 = read_json(&manifest)?;
+            verify_training_manifest_binding(
+                &training_manifest,
+                &manifest.training_manifest_sha256,
+            )?;
             let state_bytes = fs::read(&state).map_err(|e| e.to_string())?;
             let key = signing_key(
                 &std::env::var("RILL_PREVIEW_SIGNING_KEY_HEX")
@@ -322,6 +330,11 @@ fn run(cli: Cli) -> Result<(), String> {
             )?;
             let pack = build_signed_preview_model_pack_v1(&manifest, &state_bytes, &key)
                 .map_err(|e| e.to_string())?;
+            // Fail closed if the external provenance file changed while signing.
+            verify_training_manifest_binding(
+                &training_manifest,
+                &manifest.training_manifest_sha256,
+            )?;
             write_new(&output, &pack)?;
             println!("{}", sha256(&pack));
             Ok(())
@@ -1629,6 +1642,40 @@ fn sha256(bytes: &[u8]) -> String {
 fn file_sha256(path: &Path) -> Result<String, String> {
     Ok(sha256(&fs::read(path).map_err(|e| e.to_string())?))
 }
+
+fn verify_training_manifest_binding(path: &Path, expected: &str) -> Result<(), String> {
+    let actual = file_sha256(path)?;
+    if actual != expected {
+        return Err(format!(
+            "trainingManifestSha256 mismatch for {}: declared {expected}, actual {actual}",
+            path.display()
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod training_manifest_binding_tests {
+    use super::*;
+
+    #[test]
+    fn training_manifest_digest_must_match_external_bytes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("training-manifest.json");
+        fs::write(&path, b"actual training manifest").unwrap();
+        let actual = file_sha256(&path).unwrap();
+        assert!(verify_training_manifest_binding(&path, &actual).is_ok());
+
+        let stale = "0".repeat(64);
+        let error = verify_training_manifest_binding(&path, &stale).unwrap_err();
+        assert!(error.contains("trainingManifestSha256 mismatch"), "{error}");
+
+        fs::write(&path, b"changed after signing").unwrap();
+        let error = verify_training_manifest_binding(&path, &actual).unwrap_err();
+        assert!(error.contains("trainingManifestSha256 mismatch"), "{error}");
+    }
+}
+
 fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)

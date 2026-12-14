@@ -17,7 +17,7 @@
 - 资源在评价结束后独占重测；仍是 Python transport 诊断，不冒充生产 p95 认证。
 - R1 后续已按用户批准另开独立 no-probe 轨道：false 协议、独立 seed registry、新 Validation 与一次新 holdout；8 份 Validation 报告通过旧 driver aggregate，32 份 holdout 报告通过零探测/身份/反馈完整性核验。原 probe 轨、协议、freeze 和 holdout 未被改写。R1 的“无法执行 `--no-probes`”已修复；这不是原 adaptive/teacher 配对或所有旧智能门禁的 PASS。
 - 历史 K05 `verify-comparison` 仍未完成：保留的 `rill-adaptive-v71a` 在本机 `exec format error`，未用其他 binary 顶替；原 paired-online/paired-frozen 与 teacher/paired holdout 比较也未纳入新八候选冻结队列。
-- R2 未修复：未在 holdout 后重打包或改变冻结身份，Preview 内嵌训练出处仍 NOT_VERIFIED。
+- R2 后续已修复根因并生成 24 份独立修正版：签名强制绑定外部训练 manifest，修正版包内/外部 SHA、签名和 initial/neural evidence 均验证通过。原评价 pack/freeze/报告未改写，原精确评价字节的内嵌出处仍 NOT_VERIFIED；修正版未参与原 holdout，不能冒充原冻结资产。
 - 本 Review 不对未实测的独立 OS 隔离、真实 Agent 收益、校准、L3/L4、生产许可作通过声明。
 
-**最终状态：研究执行与负面结果可复核；no-probe 执行契约冲突已闭环，R2、历史训练 comparison、独立隔离及其他列明限制仍不能写成全 AC PASS。**
+**最终状态：研究执行与负面结果可复核；no-probe 冲突与 R2 的未来签名/修正版副本已闭环，但原评价 pack 的历史出处、历史训练 comparison、独立隔离及其他列明限制仍不能写成全 AC PASS。**

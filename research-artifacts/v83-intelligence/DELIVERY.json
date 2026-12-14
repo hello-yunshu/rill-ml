@@ -13,7 +13,14 @@
   "production_signing_key_used": false,
   "overall_intelligence_increment": "NO_POSITIVE_INCREMENT_DEMONSTRATED",
   "automatic_dynamic_qualification": "PASS_EXECUTION_AND_CONSISTENCY; all registered metric comparisons FAIL for improvement",
-  "strict_full_acceptance": "BLOCKED_BY_PREVIEW_TRAINING_HASH, incomplete historical paired-training comparison, independent isolation and other listed gaps; the v6 no-probe execution conflict is resolved by a separate independently registered track",
+  "strict_full_acceptance": "BLOCKED_BY_HISTORICAL_EVALUATED_PACK_PROVENANCE, incomplete historical paired-training comparison, independent isolation and other listed gaps; no-probe execution and future Preview signing are fixed, and corrected R2 copies are separately verified",
+  "r2_preview_followup": {
+    "archive": "r2-corrected/",
+    "status": "SIGNING_BINDING_FIXED; 24 corrected copies verified; original evaluated pack bytes and reports unchanged",
+    "corrected_pack_count": 24,
+    "new_holdout_run": false,
+    "original_pack_provenance_retroactively_fixed": false
+  },
   "noprobe_v6_followup": {
     "archive": "noprobe-v6/",
     "status": "EXECUTION_AND_ZERO_PROBE_EVIDENCE_PASS; all eight recovery/contextual formula evaluations FAIL; original adaptive/teacher paired gates NOT_APPLICABLE or NOT_RUN as documented",

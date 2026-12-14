@@ -1,0 +1,10 @@
+{
+  "allTrainingManifestBindingsVerified": true,
+  "correctedInitialStateShaChanged": 24,
+  "note": "Corrected copies are new asset identities and were not used in original validation/holdout.",
+  "originalConfigurationStateAndTrainingBytesUnchanged": true,
+  "originalPacksAndFreezeUnchanged": true,
+  "packs": 24,
+  "schema": "rillml-v83-r2-verification-v1",
+  "status": "PASS"
+}

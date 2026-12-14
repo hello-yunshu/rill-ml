@@ -27,8 +27,17 @@
       "severity": "identity-chain",
       "finding": "Preview pack manifest.trainingManifestSha256 was copied from the historical K05 shared asset (ed23c518...) and was not updated to the external v8.3 training manifest. This affects all evaluated packs including shared and is distinct from the external training_manifest file hash frozen by v8.3 specs.",
       "observed": "For mlp_scalar external manifest is e262d44f..., temporal T0 is b4fb0874..., while pack metadata says ed23c518.... The referenced ed23... is a historical K05 training manifest, not the current external file.",
-      "remediation": "Do not repack after holdout or alter frozen bytes. Record the mismatch and preserve original packs. v8.3 freeze still binds the actual external training manifest SHA and tool verification passed; however the claim that Preview embedded training provenance resolves to the current training report is NOT_VERIFIED. Future assets must set this field before signing and validation.",
-      "status": "DISCLOSED_EMBEDDED_PROVENANCE_MISMATCH"
+      "remediation": "Root cause fixed in the signing path: sign-model now requires --training-manifest and verifies the exact external bytes before and after signing; the v8.3 asset preparer writes the actual SHA before signing. Twenty-four corrected copies (8 finalists x 3 profiles) were generated in a separate r2-corrected root, with matching embedded/external training hashes, valid signatures and initial/neural evidence. Original packs, initial evidence, freeze and holdout reports remain unchanged. Corrected packs have new pack and initial-state identities because semantic asset identity includes the signed manifest; they were not used by the original holdout and no new holdout was run.",
+      "status": "FUTURE_SIGNING_FIXED_AND_CORRECTED_COPIES_VERIFIED; ORIGINAL_EVALUATED_PACKS_PRESERVED_WITH_HISTORICAL_MISMATCH",
+      "resolutionEvidence": {
+        "archive": "r2-corrected/",
+        "correctedPacks": 24,
+        "verification": "all embedded/external training SHA-256 pairs match; configuration, model state and training bytes unchanged from source; initial/neural evidence generated successfully",
+        "originalFinalFreezeSha256": "43b21d332ce9e4499abbc6d686ce89c5b7991899e8d98bd064ade385adf5a81e",
+        "originalV6HoldoutManifestSha256": "50544cae5554827cf83dbe72d3692c5817e4a4f8254eb2fcfc469985f63d93af",
+        "newHoldoutRun": false,
+        "originalPackProvenanceClaim": "still NOT_VERIFIED for the exact evaluated bytes; corrected copies must not be substituted into the original freeze or reports"
+      }
     },
     {
       "id": "R3-registration-semantics",
@@ -62,7 +71,8 @@
   "not_claimed": [
     "original paired-online/paired-frozen adaptiveIncrement or teacherIncrement PASS",
     "historical K05 verify-comparison PASS",
-    "embedded Preview training-manifest identity resolved",
+    "original evaluated Preview packs retroactively having correct embedded training provenance",
+    "corrected r2 packs having participated in the original holdout",
     "independent blind holdout",
     "bit-exact Native/WASM post-update canonical SHA",
     "calibration metrics",

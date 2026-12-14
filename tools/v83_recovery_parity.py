@@ -225,6 +225,13 @@ class Assets:
         config_bytes = json.dumps(config, indent=2).encode() + b"\n"
         config_path = directory / "configuration.json"
         config_path.write_bytes(config_bytes)
+        training_manifest_path = directory / "training-manifest.json"
+        training_manifest_bytes = json.dumps({
+            "schema": "rillml-v83-parity-diagnostic-training-provenance-v1",
+            "note": "Synthetic parity diagnostic asset; not offline training evidence.",
+            "name": name,
+        }, sort_keys=True).encode() + b"\n"
+        training_manifest_path.write_bytes(training_manifest_bytes)
         manifest = {
             "formatVersion": 1, "kind": "rillml-preview-model",
             "id": f"v83-{name}", "version": "1.9.0-rc.1",
@@ -234,7 +241,7 @@ class Assets:
             "rewardSpec": "routing-utility-v4", "encoderId": "identity",
             "encoderVersion": "1", "projectionHash": "00" * 32,
             "modelStateSchema": 1, "modelStateSha256": sha(state_bytes),
-            "trainingManifestSha256": "ab" * 32,
+            "trainingManifestSha256": sha(training_manifest_bytes),
             "configurationSha256": sha(config_bytes),
         }
         manifest_path = directory / "manifest.json"
@@ -242,7 +249,9 @@ class Assets:
         pack = directory / "model.previewpack"
         signed = subprocess.run(
             [str(self.runtime), "sign-model", "--manifest", str(manifest_path),
-             "--state", str(state_path), "--output", str(pack)],
+             "--state", str(state_path),
+             "--training-manifest", str(training_manifest_path),
+             "--output", str(pack)],
             env=self.env, capture_output=True, text=True,
         )
         if signed.returncode:
