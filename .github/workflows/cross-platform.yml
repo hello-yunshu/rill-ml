@@ -67,6 +67,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2 # v2
         with:
           key: linux-x86_64-gnu
+      - name: Install Zig (default rill-pack implementation)
+        uses: xyzzylabs/setup-zig@v1 # v1
+        with:
+          version: "0.16.0"
+          cache-key: linux-x86_64-gnu
       - name: Native x86_64 GNU gate (fmt / clippy / test / doc / runtime smoke)
         run: ./scripts/qemu-cross-gate.sh x86_64-unknown-linux-gnu
 
@@ -88,6 +93,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2 # v2
         with:
           key: linux-aarch64-gnu
+      - name: Install Zig (default rill-pack implementation)
+        uses: xyzzylabs/setup-zig@v1 # v1
+        with:
+          version: "0.16.0"
+          cache-key: linux-aarch64-gnu
       - name: Native ARM64 GNU gate (test / doc / runtime smoke)
         env:
           # The executable ARM64 runner exercises the same backend policy as
@@ -150,6 +160,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2 # v2
         with:
           key: linux-x86_64-musl
+      - name: Install Zig (default rill-pack implementation)
+        uses: xyzzylabs/setup-zig@v1 # v1
+        with:
+          version: "0.16.0"
+          cache-key: linux-x86_64-musl
       - name: Build + execute x86_64 musl Runtime
         run: ./scripts/musl-gate.sh x86_64-unknown-linux-musl
 
@@ -168,6 +183,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2 # v2
         with:
           key: linux-aarch64-musl
+      - name: Install Zig (default rill-pack implementation)
+        uses: xyzzylabs/setup-zig@v1 # v1
+        with:
+          version: "0.16.0"
+          cache-key: linux-aarch64-musl
       - name: Build + execute ARM64 musl Runtime
         run: ./scripts/musl-gate.sh aarch64-unknown-linux-musl
 
@@ -193,6 +213,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2 # v2
         with:
           key: riscv64-gnu
+      - name: Install Zig (default rill-pack implementation)
+        uses: xyzzylabs/setup-zig@v1 # v1
+        with:
+          version: "0.16.0"
+          cache-key: riscv64-gnu
       - name: RISC-V64 direct QEMU gate (test + runtime + WASM handler)
         run: ./scripts/qemu-cross-gate.sh riscv64gc-unknown-linux-gnu
 
@@ -221,6 +246,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2 # v2
         with:
           key: loongarch64-gnu
+      - name: Install Zig (default rill-pack implementation)
+        uses: xyzzylabs/setup-zig@v1 # v1
+        with:
+          version: "0.16.0"
+          cache-key: loongarch64-gnu
       - name: LoongArch64 direct QEMU gate (test + runtime + Pulley WASM handler)
         run: ./scripts/loongarch-cross-gate.sh
 

@@ -176,6 +176,13 @@ fi
 # and real-executes them — that is the musl execution proof that matters. The
 # actual musl release assets are also cross-compiled again by pipeline's
 # build-runtime-cross, so musl linking of the shipped surface is covered there.
+#
+# NOTE: this container gate deliberately keeps building the *Rust* `rill-pack`
+# inside the target container: the image has cargo (and cargo-zigbuild) but not
+# the pinned Zig toolchain that `scripts/build-rill-pack.sh` uses for the
+# default implementation, and this job is also the native compile+execute
+# coverage of the Rust reference implementation. The host-based gates use the
+# Zig binary (see musl-gate.sh / qemu-cross-gate.sh / musl-cross-gate.sh).
 if [[ "$ZIGBUILD" == "1" ]]; then
   TEST_LINES="    echo 'musl: skip workspace link-check; runtime smoke is the execution proof'"
   BUILD_CMD="cargo zigbuild"

@@ -56,6 +56,8 @@ jobs:
       - name: Install Zig musl linker
         uses: xyzzylabs/setup-zig@v1
         with:
+          # Also the pinned toolchain for the default (Zig) `rill-pack` build.
+          version: "0.16.0"
           cache-key: ${{ matrix.target }}
       - uses: actions/cache@v6
         with:

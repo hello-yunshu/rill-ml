@@ -263,9 +263,15 @@ if [[ "$RUNTIME_SMOKE" != "0" ]]; then
   # the Full Runtime and those targets are excluded from the Stable index.
   RUNTIME_FEATURES_FLAGS="${RUNTIME_FEATURES_FLAGS:---features wasm}"
   cargo build --locked --release --target "$TARGET" \
-    -p rill-runtime --bin rill-runtime --bin rill-pack $RUNTIME_FEATURES_FLAGS
+    -p rill-runtime --bin rill-runtime $RUNTIME_FEATURES_FLAGS
 
   BIN="target/${TARGET}/release"
+
+  # `rill-pack` comes from the packaging entry point: Zig by default, Rust
+  # reference/fallback (--impl auto keeps the gate runnable without the pinned
+  # Zig toolchain, e.g. on a host provisioning only the Debian cross gcc).
+  echo "==> Building rill-pack for ${TARGET}"
+  ./scripts/build-rill-pack.sh --impl auto --target "$TARGET" --out "$BIN/rill-pack"
   run_qemu() { # run a target binary through the configured runner
     if [[ -n "$RUNNER" ]]; then
       # shellcheck disable=SC2086

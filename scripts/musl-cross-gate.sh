@@ -125,8 +125,11 @@ if [[ "$RUNTIME_SMOKE" == "1" ]]; then
   echo "==> Full Runtime Stable gate under QEMU"
   /usr/bin/time -f 'runtime_max_rss_kib=%M' \
     cargo build --locked --release --target "$TARGET" \
-    -p rill-runtime --bin rill-runtime --bin rill-pack --features wasm
+    -p rill-runtime --bin rill-runtime --features wasm
   BIN="target/${TARGET}/release"
+  # rill-pack: Zig implementation by default, Rust reference as fallback.
+  stage="pack-tool-build"
+  ./scripts/build-rill-pack.sh --impl auto --target "$TARGET" --out "$BIN/rill-pack"
   stage="runtime-help"
   "${QEMU}" "${QEMU_ARGS[@]}" "$BIN/rill-runtime" --help >/dev/null
   seed="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"

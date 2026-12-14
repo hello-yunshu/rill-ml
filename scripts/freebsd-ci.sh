@@ -74,9 +74,14 @@ cargo test --locked --workspace --doc --all-features --exclude rill-ml-python
 
 # ── 4. Runtime smoke (mirrors scripts/docker-release-smoke.sh, native) ──────
 echo "==> Runtime smoke"
-cargo build --locked --release -p rill-runtime --bin rill-runtime --bin rill-pack --features wasm
+cargo build --locked --release -p rill-runtime --bin rill-runtime --features wasm
 
 bin=target/release
+
+# rill-pack comes from the packaging entry point (Zig by default, Rust
+# reference/fallback). The FreeBSD VM does not install the pinned Zig toolchain,
+# so this normally reports the Rust fallback; set ZIG=... to use the Zig build.
+./scripts/build-rill-pack.sh --impl auto --out "$bin/rill-pack"
 
 echo '-- rill-runtime --help'
 "$bin/rill-runtime" --help >/dev/null

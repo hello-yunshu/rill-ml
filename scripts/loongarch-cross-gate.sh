@@ -182,9 +182,11 @@ cargo test --locked --workspace --doc --all-features \
 if [[ "$RUNTIME_SMOKE" != "0" ]]; then
   echo "==> Runtime smoke for ${TARGET} via QEMU user-mode"
   cargo build --locked --release --target "$TARGET" \
-    -p rill-runtime --bin rill-runtime --bin rill-pack --features wasm
+    -p rill-runtime --bin rill-runtime --features wasm
 
   BIN="target/${TARGET}/release"
+  # rill-pack: Zig implementation by default, Rust reference as fallback.
+  ./scripts/build-rill-pack.sh --impl auto --target "$TARGET" --out "$BIN/rill-pack"
   run_qemu() {
     # shellcheck disable=SC2086
     $RUNNER "$BIN/$1" "${@:2}"

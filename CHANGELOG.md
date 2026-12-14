@@ -31,6 +31,14 @@ with the Rust-specific convention that 0.x releases may break the public API.
 
 ### Changed
 
+- `rill-pack` now defaults to the Zig implementation under `tools/rill-pack-zig`
+  for `create` / `verify` / `inspect` / `create-handler` / `inspect-handler`;
+  the Rust binary stays as the reference and the fallback. Package signing,
+  canonical JSON and float formatting are byte-identical to the Rust tool, so
+  signatures and inspection output are unchanged. `sign-index` /
+  `verify-index` remain Rust-only, and the release-index steps keep using the
+  Rust binary. Build with `scripts/build-rill-pack.sh` (`--impl rust` for the
+  reference) and verify parity with `scripts/rill-pack-parity.sh`.
 - The full `rill-runtime` (default WASM feature) now requires Rust 1.96.0;
   core libraries and the explicit core-only runtime retain Rust 1.94.0.
   Downstream full-runtime builders must update their compiler and requalify.
