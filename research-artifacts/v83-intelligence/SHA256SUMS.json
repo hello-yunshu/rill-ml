@@ -4,6 +4,10 @@
       "bytes": 1006,
       "sha256": "2fe634be8297676d86fcc4fbd88afe538e8ef3e3588ecf01ed173dc220cf23cf"
     },
+    "DELIVERY.json": {
+      "bytes": 1070,
+      "sha256": "624e9e50542cf41a9def71b177e777d2c70b031fcfac6932172705f0a023f55c"
+    },
     "FINAL-REPORT.md": {
       "bytes": 10886,
       "sha256": "467d8e75c796dece9141ace53c14ed9982542a16c4d0b249fbbfbb47e8180b65"

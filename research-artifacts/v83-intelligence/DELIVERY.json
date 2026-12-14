@@ -1,0 +1,18 @@
+{
+  "schema": "rillml-v83-delivery-v1",
+  "branch": "research/rillml-1.9-intelligence",
+  "research_commit": "780b04fe47e27c7fc5ec0e5fccef3178349a56b1",
+  "evidence_delivery_commit": "see git log -1 on research/rillml-1.9-intelligence",
+  "pushed": true,
+  "pr_57_comment": "https://github.com/hello-yunshu/rill-ml/pull/57#issuecomment-7700175423",
+  "merged": false,
+  "new_pr_created": false,
+  "default_policy_changed": false,
+  "tag_or_rc_created": false,
+  "release_or_feed_updated": false,
+  "production_signing_key_used": false,
+  "overall_intelligence_increment": "NO_POSITIVE_INCREMENT_DEMONSTRATED",
+  "automatic_dynamic_qualification": "PASS_EXECUTION_AND_CONSISTENCY; all registered metric comparisons FAIL for improvement",
+  "strict_full_acceptance": "BLOCKED_BY_DISCLOSED_V6_PROBE_CONFLICT_AND_PREVIEW_TRAINING_HASH; independent isolation and other listed gaps remain",
+  "note": "Commit hash in this delivery record refers to the research commit created before this file was added; the final evidence-refresh commit is recorded separately by Git log."
+}
