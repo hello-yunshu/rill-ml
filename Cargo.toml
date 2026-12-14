@@ -66,7 +66,10 @@ getrandom = { version = "0.2", features = ["js"] }
 pyo3 = { version = "0.29", features = ["extension-module"] }
 clap = { version = "4.5", features = ["derive"] }
 libc = "0.2"
-wasmtime = { version = "49.0.6", default-features = false, features = ["pulley", "component-model", "runtime", "parallel-compilation"] }
+# Wasmtime 49 is not patched for the December 2026 component-model
+# advisories. 48.0.11 is the patched maintenance line that still builds with
+# the reviewed Rust 1.96 compiler; 50+ raises the MSRV to 1.97.
+wasmtime = { version = "48.0.11", default-features = false, features = ["pulley", "component-model", "runtime", "parallel-compilation"] }
 
 [features]
 default = ["bandit"]

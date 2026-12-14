@@ -22,12 +22,20 @@ with the Rust-specific convention that 0.x releases may break the public API.
 
 ### Security
 
-- Upgrade the default WASM engine to Wasmtime 49.0.6 without disabling
-  signed handlers, resource limits, or the Component Model. Audit the resolved
-  target feature union and reject unreviewed component-model async support.
+- Upgrade the default WASM engine to Wasmtime 48.0.11 without disabling
+  signed handlers, resource limits, or the Component Model. The 49.x line has
+  no release for the December 2026 Component Model advisories
+  (RUSTSEC-2026-0633 through -0648) and 50.0.4+ requires Rust 1.97, so the
+  patched 48 maintenance line is the reviewed engine for the Rust 1.96
+  toolchain. Audit the resolved target feature union and reject unreviewed
+  component-model async support.
 - Upgrade `zip` to 9.0.5 and `rustix` to 1.1.6 so the shipped Runtime graph
   stays free of the November 2026 RustSec advisories; no advisory ignore is
   added to the audit gate.
+- Bump `serde` to 1.0.230, `serde_json` to 1.0.157, `curve25519-dalek` to
+  5.1.0 (RUSTSEC-2026-0620) and `pin-project-lite` to 0.2.19 so the shipped
+  Runtime graph also clears the yanked releases and the December 2026 JSON
+  advisories. No advisory ignore is added.
 
 ### Changed
 
