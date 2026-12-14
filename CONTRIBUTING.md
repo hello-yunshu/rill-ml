@@ -81,10 +81,11 @@ binary in `crates/rill-runtime/src/bin/rill-pack.rs` is the reference and
 fallback. Always build it through the packaging entry point:
 
 ```bash
-./scripts/build-rill-pack.sh                 # Zig (default), pinned Zig 0.16.0
+./scripts/build-rill-pack.sh                 # Zig (default), pinned Zig 0.17.1
 ./scripts/build-rill-pack.sh --impl rust     # Rust reference
 ./scripts/build-rill-pack.sh --impl auto     # Zig, Rust when Zig is unusable
 ./scripts/rill-pack-parity.sh                # byte-level parity between both
+./scripts/rill-pack-parity.sh --strict       # merge gate: no SKIP, no gaps
 ```
 
 `sign-index` / `verify-index` are still Rust-only. `version.txt` in the Zig tool

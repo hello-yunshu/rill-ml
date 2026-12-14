@@ -39,6 +39,51 @@ with the Rust-specific convention that 0.x releases may break the public API.
   `verify-index` remain Rust-only, and the release-index steps keep using the
   Rust binary. Build with `scripts/build-rill-pack.sh` (`--impl rust` for the
   reference) and verify parity with `scripts/rill-pack-parity.sh`.
+- The Zig implementation is pinned to Zig 0.17.1, the current official stable
+  release; `scripts/install-zig.sh` fetches exactly that release and verifies
+  its published SHA-256. `ReleaseSafe` is the default mode and non-Debug builds
+  are stripped, so the shipped `rill-pack` is ~607 KiB instead of ~2.1 MiB.
+  `--impl zig` never falls back to Rust, and `<binary>.manifest.json` records
+  the implementation, Zig version, optimisation mode, size and digest.
+
+### Fixed
+
+- `rill-pack` (Zig): pre-release identifiers wider than `u64` were compared as
+  strings, so `1.5.6-100000000000000000000` sorted below
+  `1.5.6-99999999999999999999`; identifiers are now compared as
+  arbitrary-precision integers, a longer identifier list wins, and build
+  metadata breaks ties exactly like the `semver` crate. A ~5,900-case
+  differential test now covers the comparison.
+- `rill-pack` (Zig): a repeated field in a manifest or `checksums.json` was
+  collapsed to the last value; it is now rejected like a derived `serde` struct,
+  while duplicate keys inside payload documents and the `files` map keep the
+  reference's last-wins semantics.
+- `rill-pack` (Zig): JSON strings that are not valid UTF-8 (truncated
+  characters, overlong encodings, lone continuation bytes) were accepted and
+  re-emitted; both the parser and the writer now reject them.
+- `rill-pack` (Zig): archives with a duplicate entry, an end record whose
+  declared central-directory range is inconsistent, a local header that
+  contradicts the central directory, trailing data after the end record, or an
+  entry count above the limit were accepted or parsed before the limit applied.
+  All of these are now rejected, the entry budget is applied from the end record
+  before the directory is walked, and every offset/length addition is
+  bounds-checked.
+- `rill-pack` (Zig): the CLI silently accepted unknown flags, rejected
+  `--flag=value`, accepted a repeated flag, exited 1 (instead of 2) on usage
+  errors, printed usage to stdout for a missing subcommand, rejected
+  `create --help`, and wrote output files non-atomically. It now matches the
+  clap reference: per-subcommand flag allowlist, both flag spellings, repeated
+  and unknown flags are usage errors with exit 2, help/version exit 0, and packs
+  are written through a temporary file + `rename`.
+- `rill-pack` (Zig): `sign-index` / `verify-index` are rejected with an
+  explicit message pointing at the Rust build instead of "unrecognized
+  subcommand".
+- CI: `tools/rill-pack-zig/**` and `platform-support.toml` were not in the
+  workflow path filters, so a Zig-only change could land without running any
+  gate. Both workflows now trigger on them, and a mandatory `rill-pack-zig-gate`
+  job builds ReleaseSafe and Debug, runs the unit tests and `--strict` parity
+  (zero SKIP) against the released signed packs, and records the artefact
+  manifests.
 - The full `rill-runtime` (default WASM feature) now requires Rust 1.96.0;
   core libraries and the explicit core-only runtime retain Rust 1.94.0.
   Downstream full-runtime builders must update their compiler and requalify.

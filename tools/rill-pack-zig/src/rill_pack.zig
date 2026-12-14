@@ -51,6 +51,8 @@ pub const Error = error{
 fn mapZip(err: anyerror) Error {
     return switch (err) {
         zip.Error.UnsafePath => Error.UnsafePath,
+        zip.Error.Duplicate => Error.Duplicate,
+        zip.Error.Limit => Error.Limit,
         else => Error.Zip,
     };
 }
@@ -114,19 +116,25 @@ pub const HandlerManifest = struct {
     module_size: u64,
 };
 
+/// Field lookup with `serde`'s error layering: a missing field or a value of
+/// the wrong JSON type is a *deserialisation* error (`Json`, which is what the
+/// reference surfaces from `serde_json::from_slice` into the manifest struct),
+/// while a value that deserialises but violates the shape contract is
+/// `Manifest` (the reference's `validate_shape`). Keeping the two apart means
+/// the same input fails in the same category on both sides (RL-03).
 fn requireField(value: json.Value, key: []const u8, comptime expected: []const u8) Error!json.Value {
-    const field = value.get(key) orelse return Error.Manifest;
+    const field = value.get(key) orelse return Error.Json;
     switch (field) {
         .pos_int => {
-            if (comptime !std.mem.eql(u8, expected, "int")) return Error.Manifest;
+            if (comptime !std.mem.eql(u8, expected, "int")) return Error.Json;
         },
         .string => {
-            if (comptime !std.mem.eql(u8, expected, "string")) return Error.Manifest;
+            if (comptime !std.mem.eql(u8, expected, "string")) return Error.Json;
         },
         .array => {
-            if (comptime !std.mem.eql(u8, expected, "array")) return Error.Manifest;
+            if (comptime !std.mem.eql(u8, expected, "array")) return Error.Json;
         },
-        else => return Error.Manifest,
+        else => return Error.Json,
     }
     return field;
 }
@@ -149,11 +157,11 @@ fn requireString(value: json.Value, key: []const u8) Error![]const u8 {
 
 fn requireStringArray(alloc: Allocator, value: json.Value, key: []const u8) Error![]const []const u8 {
     const field = try requireField(value, key, "array");
-    const out = alloc.alloc([]const u8, field.array.len) catch return Error.Manifest;
+    const out = alloc.alloc([]const u8, field.array.len) catch return Error.Json;
     for (field.array, 0..) |item, index| {
         out[index] = switch (item) {
             .string => |s| s,
-            else => return Error.Manifest,
+            else => return Error.Json,
         };
     }
     return out;
@@ -171,10 +179,12 @@ fn denyUnknown(value: json.Value, allowed: []const []const u8) Error!void {
                         break;
                     }
                 }
-                if (!known) return Error.Manifest;
+                // `serde(deny_unknown_fields)` reports this through serde_json,
+                // so it stays in the Json category.
+                if (!known) return Error.Json;
             }
         },
-        else => return Error.Manifest,
+        else => return Error.Json,
     }
 }
 
@@ -191,7 +201,7 @@ pub fn validateCapabilities(capabilities: []const []const u8) Error!void {
 }
 
 pub fn parseModelManifest(alloc: Allocator, bytes: []const u8) Error!ModelManifest {
-    const value = json.parse(alloc, bytes) catch return Error.Json;
+    const value = json.parseTyped(alloc, bytes) catch return Error.Json;
     return modelManifestFromValue(alloc, value);
 }
 
@@ -216,7 +226,7 @@ fn modelManifestFromValue(alloc: Allocator, value: json.Value) Error!ModelManife
 }
 
 pub fn parseHandlerManifest(alloc: Allocator, bytes: []const u8) Error!HandlerManifest {
-    const value = json.parse(alloc, bytes) catch return Error.Json;
+    const value = json.parseTyped(alloc, bytes) catch return Error.Json;
     return handlerManifestFromValue(alloc, value);
 }
 
@@ -425,7 +435,7 @@ fn readArchive(
     allowed: []const []const u8,
     limits: Limits,
 ) !Archive {
-    const entries = zip.readCentralDirectory(alloc, bytes) catch |err| return mapZip(err);
+    const entries = zip.readCentralDirectory(alloc, bytes, limits.max_files) catch |err| return mapZip(err);
     if (entries.len > limits.max_files) return Error.Limit;
     var total: u64 = 0;
     var compressed_total: u64 = 0;
@@ -493,9 +503,13 @@ fn verifyChecksumsAndSignature(
     archive: Archive,
     payload_name: []const u8,
     publisher_key_id: []const u8,
+    requested_key_id: []const u8,
     public_key: [32]u8,
 ) !void {
-    const checksums_value = json.parse(alloc, archive.checksums_bytes) catch return Error.Json;
+    // `Checksums` is a typed struct in the reference (`deny_unknown_fields`), so
+    // a repeated top-level field must be rejected before validation, exactly
+    // like serde's derived deserializer (RL-03).
+    const checksums_value = json.parseTyped(alloc, archive.checksums_bytes) catch return Error.Json;
     try denyUnknown(checksums_value, &.{ "schemaVersion", "files" });
     const schema_version = try requireU32(checksums_value, "schemaVersion");
     if (schema_version != 1) return Error.Missing;
@@ -535,11 +549,17 @@ fn verifyChecksumsAndSignature(
         if (!std.mem.eql(u8, digest, member.value.string)) return Error.Digest;
     }
 
+    // Signature block first, then the trust-store lookup: the reference parses
+    // the signature (`Signature::from_slice`) before it looks the publisher key
+    // up, so a pack with both a malformed signature and an unknown key is a
+    // signature failure on both sides.
     if (archive.signature_bytes.len != 64) return Error.Signature;
     var signature: [64]u8 = undefined;
     @memcpy(&signature, archive.signature_bytes);
+    // The tool builds a one-entry trust store keyed by `--key-id`; the reader
+    // looks the manifest's publisher key up in it.
+    if (!std.mem.eql(u8, requested_key_id, publisher_key_id)) return Error.UnknownKey;
     const message = try signingMessage(alloc, archive.manifest_bytes, archive.checksums_bytes);
-    _ = publisher_key_id;
     if (!keys.verify(public_key, message, signature)) return Error.Signature;
 }
 
@@ -561,14 +581,11 @@ pub fn loadModelPack(
 ) !ModelInspection {
     const archive = try readArchive(alloc, bytes, &model_allowed, model_limits);
     const manifest = try parseModelManifest(alloc, archive.manifest_bytes);
-    // The Rust tool builds a one-entry trust store keyed by `--key-id` and the
-    // reader looks the manifest's publisher key up in it.
-    if (!std.mem.eql(u8, key_id, manifest.publisher_key_id)) return Error.UnknownKey;
     if (semver.parse(manifest.version) == null) return Error.Manifest;
     const minimum = semver.parse(manifest.min_runtime_version) orelse return Error.Manifest;
     const runtime = semver.parse(runtime_version) orelse return Error.Manifest;
     if (semver.lessThan(runtime, minimum)) return Error.RuntimeTooOld;
-    try verifyChecksumsAndSignature(alloc, archive, model_path, manifest.publisher_key_id, public_key);
+    try verifyChecksumsAndSignature(alloc, archive, model_path, manifest.publisher_key_id, key_id, public_key);
     const model = json.parse(alloc, archive.payload_bytes) catch return Error.Json;
     return .{ .manifest = manifest, .model = model };
 }
@@ -581,12 +598,11 @@ pub fn loadHandlerPack(
 ) !HandlerInspection {
     const archive = try readArchive(alloc, bytes, &handler_allowed, handler_limits);
     const manifest = try parseHandlerManifest(alloc, archive.manifest_bytes);
-    if (!std.mem.eql(u8, key_id, manifest.publisher_key_id)) return Error.UnknownKey;
     if (semver.parse(manifest.version) == null) return Error.Manifest;
     const minimum = semver.parse(manifest.min_runtime_version) orelse return Error.Manifest;
     const runtime = semver.parse(runtime_version) orelse return Error.Manifest;
     if (semver.lessThan(runtime, minimum)) return Error.RuntimeTooOld;
-    try verifyChecksumsAndSignature(alloc, archive, module_path, manifest.publisher_key_id, public_key);
+    try verifyChecksumsAndSignature(alloc, archive, module_path, manifest.publisher_key_id, key_id, public_key);
 
     const module = archive.payload_bytes;
     const actual = try sha256Hex(alloc, module);

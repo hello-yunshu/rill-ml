@@ -29,10 +29,14 @@ set -Eeuo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
 
-REQUIRED_ZIG="0.16.0"
+REQUIRED_ZIG="0.17.1"
 TARGET=""
 OUT=""
 IMPL="${RILL_PACK_IMPL:-zig}"
+# ReleaseSafe is the default: the gates need the safety checks (they turn a
+# contract violation into a deterministic trap instead of silent corruption),
+# and it is what ships. Debug is built separately to exercise the same tests.
+ZIG_OPTIMIZE="${RILL_PACK_ZIG_OPTIMIZE:-ReleaseSafe}"
 
 usage() {
   sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'
@@ -43,6 +47,7 @@ while [[ $# -gt 0 ]]; do
     --target) TARGET="${2:?--target needs a Rust triple}"; shift 2 ;;
     --out) OUT="${2:?--out needs a path}"; shift 2 ;;
     --impl) IMPL="${2:?--impl needs zig or rust}"; shift 2 ;;
+    --zig-optimize) ZIG_OPTIMIZE="${2:?--zig-optimize needs a mode}"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) echo "build-rill-pack: unknown argument '$1'" >&2; exit 2 ;;
   esac
@@ -53,6 +58,11 @@ case "$IMPL" in
   *) echo "build-rill-pack: --impl must be zig, rust or auto (got '$IMPL')" >&2; exit 2 ;;
 esac
 IMPL_REQUESTED="$IMPL"
+
+case "$ZIG_OPTIMIZE" in
+  Debug|ReleaseSafe|ReleaseFast|ReleaseSmall) : ;;
+  *) echo "build-rill-pack: --zig-optimize must be Debug, ReleaseSafe, ReleaseFast or ReleaseSmall (got '$ZIG_OPTIMIZE')" >&2; exit 2 ;;
+esac
 
 # ── version consistency ─────────────────────────────────────────────────────
 read_cargo_version() {
@@ -170,8 +180,12 @@ build_zig() {
       return 1
     fi
   fi
-  local prefix="$ROOT/target/rill-pack-zig/${TARGET:-host}"
-  local build_args=(build -Doptimize=ReleaseSafe)
+  # ReleaseSafe keeps the stable path the other gates look for; a non-default
+  # mode gets its own directory so both builds can be verified side by side.
+  local suffix=""
+  [[ "$ZIG_OPTIMIZE" != "ReleaseSafe" ]] && suffix="-$(echo "$ZIG_OPTIMIZE" | tr 'A-Z' 'a-z')"
+  local prefix="$ROOT/target/rill-pack-zig/${TARGET:-host}${suffix}"
+  local build_args=(build "-Doptimize=${ZIG_OPTIMIZE}")
   [[ -n "$zig_target" ]] && build_args+=("-Dtarget=$zig_target")
   (
     cd "$ROOT/tools/rill-pack-zig"
@@ -228,10 +242,10 @@ fi
 chmod +x "$OUT"
 
 # ── checksum manifest ───────────────────────────────────────────────────────
-python3 - "$OUT" "$CARGO_VERSION" "$IMPL" "${TARGET:-host}" "${ZIG_ACTUAL:-}" "$ROOT" <<'PY'
+python3 - "$OUT" "$CARGO_VERSION" "$IMPL" "${TARGET:-host}" "${ZIG_ACTUAL:-}" "$ROOT" "$ZIG_OPTIMIZE" <<'PY'
 import hashlib, json, os, sys
 
-binary, version, impl, target, zig_version, root = sys.argv[1:7]
+binary, version, impl, target, zig_version, root, optimize = sys.argv[1:8]
 digest = hashlib.sha256()
 with open(binary, 'rb') as handle:
     for chunk in iter(lambda: handle.read(1 << 20), b''):
@@ -242,6 +256,7 @@ document = {
     "implementation": impl,
     "target": target,
     "zigVersion": zig_version if impl == "zig" else None,
+    "zigOptimize": optimize if impl == "zig" else None,
     "source": "tools/rill-pack-zig" if impl == "zig" else "crates/rill-runtime/src/bin/rill-pack.rs",
     "path": os.path.relpath(binary, root),
     "size": os.path.getsize(binary),
@@ -254,6 +269,51 @@ with open(manifest, 'w', encoding='utf-8') as handle:
 print(f"    sha256  {document['sha256']}")
 print(f"    size    {document['size']} bytes")
 print(f"    manifest {os.path.relpath(manifest, root)}")
+PY
+
+# ── artefact identity ───────────────────────────────────────────────────────
+# RL-01: the merge gate must be able to prove that the binary it is about to
+# exercise really is the implementation it asked for. `--impl zig` never falls
+# back, and the recorded manifest is re-read from disk and cross-checked against
+# the produced file, so a stale or replaced artefact cannot be reported as a
+# Zig pass.
+python3 - "$OUT" "$IMPL_REQUESTED" "$IMPL" "$CARGO_VERSION" "${TARGET:-host}" "$REQUIRED_ZIG" <<'PY'
+import hashlib, json, os, sys
+
+binary, requested, impl, version, target, required_zig = sys.argv[1:7]
+
+def fail(message):
+    print(f"build-rill-pack: {message}", file=sys.stderr)
+    raise SystemExit(1)
+
+manifest_path = binary + ".manifest.json"
+if not os.path.isfile(manifest_path):
+    fail(f"missing identity manifest {manifest_path}")
+document = json.load(open(manifest_path, encoding="utf-8"))
+if document.get("implementation") != impl:
+    fail(f"manifest implementation {document.get('implementation')!r} != {impl!r}")
+if requested == "zig" and impl != "zig":
+    fail("--impl zig produced a non-Zig artefact")
+if document.get("version") != version:
+    fail(f"manifest version {document.get('version')!r} != {version!r}")
+if str(document.get("target")) != str(target):
+    fail(f"manifest target {document.get('target')!r} != {target!r}")
+if not os.access(binary, os.X_OK):
+    fail(f"{binary} is not executable")
+digest = hashlib.sha256()
+with open(binary, "rb") as handle:
+    for chunk in iter(lambda: handle.read(1 << 20), b""):
+        digest.update(chunk)
+if digest.hexdigest() != document.get("sha256"):
+    fail(f"artefact sha256 {digest.hexdigest()} != manifest {document.get('sha256')}")
+if os.path.getsize(binary) != document.get("size"):
+    fail("artefact size does not match the manifest")
+if impl == "zig":
+    if document.get("zigVersion") != required_zig:
+        fail(f"Zig implementation built by {document.get('zigVersion')!r}, expected {required_zig!r}")
+    if document.get("source") != "tools/rill-pack-zig":
+        fail(f"Zig implementation source {document.get('source')!r} is not tools/rill-pack-zig")
+print(f"==> verified {impl} artefact for {target} (sha256 {document['sha256'][:16]}…)")
 PY
 
 echo "==> built $OUT"

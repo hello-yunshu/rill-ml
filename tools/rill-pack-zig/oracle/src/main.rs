@@ -11,6 +11,7 @@
 //!   canon            stdin = JSON doc      stdout = canonical JSON bytes (hex per line)
 //!   pretty           stdin = JSON doc      stdout = serde_json::to_vec_pretty bytes (hex)
 //!   floats           stdin = u64 hex bits  stdout = serde_json number rendering, one per line
+//!   semver           stdin = "LEFT<TAB>RIGHT" lines  stdout = lt/eq/gt/invalid
 //!   sha256           stdin = raw bytes     stdout = hex digest
 
 use std::collections::BTreeMap;
@@ -69,6 +70,37 @@ fn main() {
                 let number = serde_json::Number::from_f64(value).expect("finite");
                 let rendered = serde_json::to_vec(&Value::Number(number)).expect("serialize");
                 writeln!(out, "{}", String::from_utf8(rendered).expect("utf8")).expect("write");
+            }
+        }
+        "semver" => {
+            let text = String::from_utf8(input).expect("utf8");
+            for line in text.lines() {
+                let line = line.trim();
+                if line.is_empty() {
+                    continue;
+                }
+                let mut parts = line.split(['\t', ' ']).filter(|part| !part.is_empty());
+                let left = parts.next().unwrap_or_default();
+                let right = parts.next().unwrap_or_default();
+                let parsed = (
+                    semver::Version::parse(left),
+                    semver::Version::parse(right),
+                );
+                match parsed {
+                    (Ok(a), Ok(b)) => {
+                        let token = if a < b {
+                            "lt"
+                        } else if b < a {
+                            "gt"
+                        } else {
+                            "eq"
+                        };
+                        writeln!(out, "{token}").expect("write");
+                    }
+                    _ => {
+                        writeln!(out, "invalid").expect("write");
+                    }
+                }
             }
         }
         "sha256" => {

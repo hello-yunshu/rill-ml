@@ -24,6 +24,7 @@ pub const ParseError = error{
     NumberOutOfRange,
     InvalidEscape,
     InvalidUnicode,
+    DuplicateKey,
     DepthLimitExceeded,
     TrailingCharacters,
     OutOfMemory,
@@ -247,6 +248,15 @@ pub const Parser = struct {
     pos: usize = 0,
     alloc: Allocator,
     depth: usize = 0,
+    /// Nesting level of the object currently being parsed (0 = outside).
+    object_depth: usize = 0,
+    /// A key repeated inside the root object. `serde_json::Value` collapses it
+    /// (last value wins) but a derived `serde` *struct* rejects the document
+    /// with "duplicate field", so the information is kept for the typed
+    /// manifest/checksums contract (RL-03).
+    root_duplicate: bool = false,
+    /// A key repeated in any object of the document.
+    any_duplicate: bool = false,
 
     const max_depth = 128;
 
@@ -347,6 +357,8 @@ pub const Parser = struct {
 
     fn parseObject(self: *Parser) ParseError!Value {
         self.pos += 1; // '{'
+        self.object_depth += 1;
+        defer self.object_depth -= 1;
         var members: std.ArrayList(Member) = .empty;
         errdefer members.deinit(self.alloc);
         self.skipWhitespace();
@@ -365,7 +377,8 @@ pub const Parser = struct {
             self.skipWhitespace();
             const value = try self.parseValue();
             // serde_json stores objects in a BTreeMap: a repeated key replaces
-            // the earlier value while keeping one entry.
+            // the earlier value while keeping one entry. Typed `serde` structs
+            // reject the document instead, so remember that it happened.
             var replaced = false;
             for (members.items) |*member| {
                 if (std.mem.eql(u8, member.key, key)) {
@@ -374,7 +387,12 @@ pub const Parser = struct {
                     break;
                 }
             }
-            if (!replaced) try members.append(self.alloc, .{ .key = key, .value = value });
+            if (replaced) {
+                self.any_duplicate = true;
+                if (self.object_depth == 1) self.root_duplicate = true;
+            } else {
+                try members.append(self.alloc, .{ .key = key, .value = value });
+            }
             self.skipWhitespace();
             switch (self.advance() orelse return ParseError.UnexpectedEndOfInput) {
                 ',' => continue,
@@ -435,7 +453,13 @@ pub const Parser = struct {
                 else => try out.append(self.alloc, byte),
             }
         }
-        return try out.toOwnedSlice(self.alloc);
+        const text = try out.toOwnedSlice(self.alloc);
+        // serde_json decodes JSON strings into Rust `String`s, so a raw byte
+        // sequence that is not valid UTF-8 (truncated character, overlong
+        // encoding, lone continuation byte, surrogate half) is rejected rather
+        // than carried through opaquely (RL-04).
+        if (!std.unicode.utf8ValidateSlice(text)) return ParseError.InvalidUnicode;
+        return text;
     }
 
     fn parseHex4(self: *Parser) ParseError!u16 {
@@ -632,6 +656,21 @@ pub fn parse(alloc: Allocator, input: []const u8) ParseError!Value {
     return parser.parseDocument();
 }
 
+/// Parse a *typed protocol document* (a pack manifest or `checksums.json`).
+///
+/// `serde_json::Value` collapses duplicate object keys (last value wins), which
+/// is what `parse` keeps doing for payload documents. A derived `serde`
+/// *struct*, however, rejects a repeated field with "duplicate field", so the
+/// typed readers must see that difference before any type validation runs
+/// (RL-03). Duplicates inside nested maps (`checksums.files`) are still
+/// collapsed, matching `BTreeMap` deserialisation.
+pub fn parseTyped(alloc: Allocator, input: []const u8) ParseError!Value {
+    var parser = Parser.init(alloc, input);
+    const value = try parser.parseDocument();
+    if (parser.root_duplicate) return ParseError.DuplicateKey;
+    return value;
+}
+
 // ---------------------------------------------------------------------------
 // Float rendering (zmij / Schubfach presentation)
 // ---------------------------------------------------------------------------
@@ -727,6 +766,10 @@ pub fn appendFloat(buf: *Buf, value: f64) (FloatError || Allocator.Error)!void {
 // ---------------------------------------------------------------------------
 
 fn escapeString(buf: *Buf, value: []const u8) !void {
+    // A serde_json `String` can never hold invalid UTF-8, so emitting one is a
+    // contract violation: the writer refuses instead of producing a document
+    // that the reference implementation would reject (RL-04).
+    if (!std.unicode.utf8ValidateSlice(value)) return error.InvalidUtf8;
     const hex_digits = "0123456789abcdef";
     try buf.byte('"');
     for (value) |byte| {
@@ -855,4 +898,113 @@ pub fn writePrettyOrdered(buf: *Buf, members: []const Member, depth: usize) !voi
     try buf.byte('\n');
     try indent(buf, depth);
     try buf.byte('}');
+}
+
+// ---------------------------------------------------------------------------
+// Tests (`zig build test`)
+// ---------------------------------------------------------------------------
+
+const testing = std.testing;
+
+fn canonicalText(alloc: Allocator, input: []const u8) ![]u8 {
+    const value = try parse(alloc, input);
+    var buf = Buf.init(alloc);
+    try writeCanonical(&buf, value);
+    return buf.list.toOwnedSlice(alloc);
+}
+
+test "canonical bytes sort keys, keep last duplicate and match serde rules" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const alloc = arena_state.allocator();
+    try testing.expectEqualStrings("{\"a\":1,\"b\":2}", try canonicalText(alloc, "{\"b\":2,\"a\":1}"));
+    try testing.expectEqualStrings("{\"dup\":2}", try canonicalText(alloc, "{\"dup\":1,\"dup\":2}"));
+    try testing.expectEqualStrings("[1,2.5,true,null]", try canonicalText(alloc, "[1,2.5,true,null]"));
+    try testing.expectEqualStrings("\"\\u0001\\u0000\\u001f\"", try canonicalText(alloc, "\"\\u0001\\u0000\\u001f\""));
+    try testing.expectEqualStrings("\"\u{00e9}\"", try canonicalText(alloc, "\"\\u00e9\""));
+    try testing.expectEqualStrings("\"\u{1f600}\"", try canonicalText(alloc, "\"\\ud83d\\ude00\""));
+}
+
+test "typed documents reject duplicate root fields but collapse nested maps" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const alloc = arena_state.allocator();
+    try testing.expectError(ParseError.DuplicateKey, parseTyped(alloc, "{\"a\":1,\"a\":2}"));
+    // Nested maps are deserialised as a map, where the crate's BTreeMap keeps
+    // the last value: no error, last value wins.
+    const value = try parseTyped(alloc, "{\"files\":{\"k\":\"1\",\"k\":\"2\"}}");
+    try testing.expectEqualStrings("2", value.get("files").?.get("k").?.string);
+}
+
+test "invalid UTF-8, lone surrogates and control characters are rejected" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const alloc = arena_state.allocator();
+    try testing.expectError(ParseError.InvalidUnicode, parse(alloc, "\"\xc3\""));
+    try testing.expectError(ParseError.InvalidUnicode, parse(alloc, "\"\xff\""));
+    try testing.expectError(ParseError.InvalidUnicode, parse(alloc, "\"\xc0\xaf\""));
+    try testing.expectError(ParseError.InvalidUnicode, parse(alloc, "\"\x80\""));
+    try testing.expectError(ParseError.InvalidUnicode, parse(alloc, "\"\\ud800\""));
+    try testing.expectError(ParseError.InvalidUnicode, parse(alloc, "\"\\udc00\""));
+    try testing.expectError(ParseError.InvalidUnicode, parse(alloc, "\"\\ud800\\u0041\""));
+    try testing.expectError(ParseError.Syntax, parse(alloc, "\"a\x01\""));
+    // A valid surrogate pair still decodes.
+    try testing.expect((try parse(alloc, "\"\\ud83d\\ude00\"")).string.len == 4);
+}
+
+test "number contract: integers, floats and out-of-range literals" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const alloc = arena_state.allocator();
+    try testing.expectEqualStrings("18446744073709551615", try canonicalText(alloc, "18446744073709551615"));
+    try testing.expectEqualStrings("-9223372036854775808", try canonicalText(alloc, "-9223372036854775808"));
+    // Beyond the integer range serde_json falls back to f64.
+    try testing.expectEqualStrings("1.8446744073709552e+19", try canonicalText(alloc, "18446744073709551616"));
+    try testing.expectEqualStrings("0.1", try canonicalText(alloc, "0.1"));
+    try testing.expectEqualStrings("-0.0", try canonicalText(alloc, "-0"));
+    try testing.expectEqualStrings("1e+300", try canonicalText(alloc, "1e300"));
+    try testing.expectError(ParseError.NumberOutOfRange, parse(alloc, "1e400"));
+    try testing.expectEqualStrings("0.0", try canonicalText(alloc, "1e-400"));
+}
+
+test "depth limit matches the reference recursion bound" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const alloc = arena_state.allocator();
+    // 127 nested arrays are accepted, 128 hit the limit: the same boundary as
+    // serde_json's `recursion limit exceeded`.
+    const deep = try alloc.alloc(u8, 127 * 2 + 1);
+    for (0..127) |index| {
+        deep[index] = '[';
+        deep[deep.len - 1 - index] = ']';
+    }
+    deep[127] = '1';
+    _ = try parse(alloc, deep);
+    const deeper = try alloc.alloc(u8, 200 * 2 + 1);
+    for (0..200) |index| {
+        deeper[index] = '[';
+        deeper[deeper.len - 1 - index] = ']';
+    }
+    deeper[200] = '1';
+    try testing.expectError(ParseError.DepthLimitExceeded, parse(alloc, deeper));
+}
+
+test "float rendering is shortest round-trip with zmij presentation" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const alloc = arena_state.allocator();
+    const cases = [_]struct { value: f64, text: []const u8 }{
+        .{ .value = 0.0, .text = "0.0" },
+        .{ .value = 1.0, .text = "1.0" },
+        .{ .value = -1.5, .text = "-1.5" },
+        .{ .value = 1e15, .text = "1000000000000000.0" },
+        .{ .value = 1e16, .text = "1e+16" },
+        .{ .value = 1e-6, .text = "1e-6" },
+        .{ .value = 1e-7, .text = "1e-7" },
+    };
+    for (cases) |case| {
+        var buf = Buf.init(alloc);
+        try appendFloat(&buf, case.value);
+        try testing.expectEqualStrings(case.text, buf.items());
+    }
 }
