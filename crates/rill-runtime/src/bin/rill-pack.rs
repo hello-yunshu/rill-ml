@@ -3,14 +3,11 @@ use std::{fs, path::PathBuf};
 use clap::{Parser, Subcommand};
 use ed25519_dalek::{SigningKey, VerifyingKey};
 use rill_runtime::{
-    HandlerPackError, ModelPackError, ReleaseIndexError, TrustStore, build_signed_handler_pack,
-    build_signed_model_pack, load_handler_pack, load_model_pack, sign_release_index,
-    verify_release_index,
+    HandlerPackError, ModelPackError, ReleaseIndexError, TrustStore,
+    build_signed_handler_pack_from_template, build_signed_model_pack, load_handler_pack,
+    load_model_pack, sign_release_index, verify_release_index,
 };
-use rill_runtime_protocol::{
-    HandlerPackManifest, ModelPackManifest, ReleaseIndexPayload, SignedReleaseIndex,
-};
-use sha2::{Digest, Sha256};
+use rill_runtime_protocol::{ModelPackManifest, ReleaseIndexPayload, SignedReleaseIndex};
 use thiserror::Error;
 
 #[derive(Debug, Parser)]
@@ -138,27 +135,14 @@ fn run(cli: Cli) -> Result<(), CliError> {
             output,
         } => {
             let module = fs::read(&module)?;
-            // Compute moduleSha256 and moduleSize from the actual module bytes,
-            // then inject them into the manifest JSON. This lets the manifest
-            // template omit these fields (they can only be known after building
-            // the WASM module).
-            let actual_digest = hex::encode(Sha256::digest(&module));
-            let module_size = module.len() as u64;
-            let mut manifest_value: serde_json::Value =
-                serde_json::from_slice(&fs::read(manifest)?)?;
-            if let Some(obj) = manifest_value.as_object_mut() {
-                obj.insert(
-                    "moduleSha256".into(),
-                    serde_json::Value::String(actual_digest),
-                );
-                obj.insert(
-                    "moduleSize".into(),
-                    serde_json::Value::Number(module_size.into()),
-                );
-            }
-            let manifest: HandlerPackManifest = serde_json::from_value(manifest_value)?;
+            // moduleSha256 and moduleSize are derived from the actual module
+            // bytes and injected into the manifest template. The builder hashes
+            // the module exactly once and reuses that digest for checksums and
+            // signing.
+            let manifest_value: serde_json::Value = serde_json::from_slice(&fs::read(manifest)?)?;
             let signing_key = signing_key_from_environment()?;
-            let bytes = build_signed_handler_pack(&manifest, &module, &signing_key)?;
+            let bytes =
+                build_signed_handler_pack_from_template(&manifest_value, &module, &signing_key)?;
             write_output(&output, &bytes)?;
             Ok(())
         }

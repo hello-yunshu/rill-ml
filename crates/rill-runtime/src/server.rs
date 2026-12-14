@@ -251,7 +251,30 @@ pub enum EngineResponse {
 
 impl EngineResponse {
     /// Convert to a v1 wire response. Handler identity fields are dropped.
+    ///
+    /// This borrowing form is retained for 1.x API compatibility. The IPC
+    /// server uses [`EngineResponse::into_v1`] instead so the response payload
+    /// is moved rather than cloned.
     pub fn to_v1(&self, api_version: u32) -> RuntimeResponse {
+        self.clone().into_v1(api_version)
+    }
+
+    /// Convert to a v2 wire response. If no handler is loaded, handler fields
+    /// are filled with empty/zero values and effective_capabilities equals the
+    /// model capabilities.
+    ///
+    /// This borrowing form is retained for 1.x API compatibility. The IPC
+    /// server uses [`EngineResponse::into_v2`] instead so the response payload
+    /// is moved rather than cloned.
+    pub fn to_v2(&self, api_version: u32) -> RuntimeResponseV2 {
+        self.clone().into_v2(api_version)
+    }
+
+    /// Consume this response and build the v1 wire response.
+    ///
+    /// Unlike [`EngineResponse::to_v1`] this moves owned fields, so the IPC
+    /// hot path performs a single construction and no payload clone.
+    pub fn into_v1(self, api_version: u32) -> RuntimeResponse {
         match self {
             Self::Handshake {
                 request_id,
@@ -261,12 +284,12 @@ impl EngineResponse {
                 capabilities,
                 ..
             } => RuntimeResponse::Handshake {
-                request_id: request_id.clone(),
+                request_id,
                 api_version,
-                runtime_version: runtime_version.clone(),
-                model_pack_id: model_pack_id.clone(),
-                model_pack_version: model_pack_version.clone(),
-                capabilities: capabilities.clone(),
+                runtime_version,
+                model_pack_id,
+                model_pack_version,
+                capabilities,
             },
             Self::Health {
                 request_id,
@@ -274,16 +297,16 @@ impl EngineResponse {
                 model_pack_id,
                 model_pack_version,
             } => RuntimeResponse::Health {
-                request_id: request_id.clone(),
+                request_id,
                 api_version,
-                healthy: *healthy,
-                model_pack_id: model_pack_id.clone(),
-                model_pack_version: model_pack_version.clone(),
+                healthy,
+                model_pack_id,
+                model_pack_version,
             },
             Self::Result { request_id, output } => RuntimeResponse::Result {
-                request_id: request_id.clone(),
+                request_id,
                 api_version,
-                output: output.clone(),
+                output,
             },
             Self::Error {
                 request_id,
@@ -291,19 +314,20 @@ impl EngineResponse {
                 message,
                 retryable,
             } => RuntimeResponse::Error {
-                request_id: request_id.clone(),
+                request_id,
                 api_version,
-                code: code.clone(),
-                message: message.clone(),
-                retryable: *retryable,
+                code,
+                message,
+                retryable,
             },
         }
     }
 
-    /// Convert to a v2 wire response. If no handler is loaded, handler fields
-    /// are filled with empty/zero values and effective_capabilities equals the
-    /// model capabilities.
-    pub fn to_v2(&self, api_version: u32) -> RuntimeResponseV2 {
+    /// Consume this response and build the v2 wire response.
+    ///
+    /// Unlike [`EngineResponse::to_v2`] this moves owned fields, so the IPC
+    /// hot path performs a single construction and no payload clone.
+    pub fn into_v2(self, api_version: u32) -> RuntimeResponseV2 {
         match self {
             Self::Handshake {
                 request_id,
@@ -315,20 +339,29 @@ impl EngineResponse {
             } => {
                 let (handler_id, handler_version, handler_api_version, effective) = match handler {
                     Some(h) => (
-                        h.handler_id.clone(),
-                        h.handler_version.clone(),
+                        h.handler_id,
+                        h.handler_version,
                         h.handler_api_version,
-                        h.effective_capabilities.clone(),
+                        h.effective_capabilities,
                     ),
-                    None => (String::new(), String::new(), 0, capabilities.clone()),
+                    None => (
+                        String::new(),
+                        String::new(),
+                        0,
+                        // Both `capabilities` and `effective_capabilities` must
+                        // carry the model list when no handler is loaded; this
+                        // is the only remaining copy and is required by the
+                        // frozen v2 wire shape.
+                        capabilities.clone(),
+                    ),
                 };
                 RuntimeResponseV2::Handshake {
-                    request_id: request_id.clone(),
+                    request_id,
                     api_version,
-                    runtime_version: runtime_version.clone(),
-                    model_pack_id: model_pack_id.clone(),
-                    model_pack_version: model_pack_version.clone(),
-                    capabilities: capabilities.clone(),
+                    runtime_version,
+                    model_pack_id,
+                    model_pack_version,
+                    capabilities,
                     handler_id,
                     handler_version,
                     handler_api_version,
@@ -341,16 +374,16 @@ impl EngineResponse {
                 model_pack_id,
                 model_pack_version,
             } => RuntimeResponseV2::Health {
-                request_id: request_id.clone(),
+                request_id,
                 api_version,
-                healthy: *healthy,
-                model_pack_id: model_pack_id.clone(),
-                model_pack_version: model_pack_version.clone(),
+                healthy,
+                model_pack_id,
+                model_pack_version,
             },
             Self::Result { request_id, output } => RuntimeResponseV2::Result {
-                request_id: request_id.clone(),
+                request_id,
                 api_version,
-                output: output.clone(),
+                output,
             },
             Self::Error {
                 request_id,
@@ -358,11 +391,11 @@ impl EngineResponse {
                 message,
                 retryable,
             } => RuntimeResponseV2::Error {
-                request_id: request_id.clone(),
+                request_id,
                 api_version,
-                code: code.clone(),
-                message: message.clone(),
-                retryable: *retryable,
+                code,
+                message,
+                retryable,
             },
         }
     }

@@ -19,7 +19,7 @@ use std::sync::{
 use std::time::Duration;
 
 use serde_json::Value;
-use wasmtime::component::{Component, Linker};
+use wasmtime::component::Linker;
 use wasmtime::{Config, Engine, ResourceLimiter, Store, Trap};
 
 use crate::handler::HandlerLoadError;
@@ -211,7 +211,7 @@ impl WasmInvokeHandler {
         // function (or by `?` propagation) stops the thread.
         let ticker = EpochTicker::start(engine.clone());
 
-        let component = Component::new(&engine, &pack.module)
+        let component = crate::handler::component_cache::load_or_compile(&engine, &pack.module)
             .map_err(|e| HandlerLoadError::Init(format!("component compilation failed: {e}")))?;
 
         let linker: Linker<HostState> = Linker::new(&engine);

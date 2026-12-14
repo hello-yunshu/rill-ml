@@ -374,13 +374,18 @@ pub(crate) fn read_archive<R: Read + Seek>(
 ///
 /// `checksum_files` lists the payload file names that checksums.json must
 /// cover, in canonical order.
+///
+/// Returns the SHA-256 hex digest computed for every covered file. Callers
+/// that also validate a digest declared elsewhere (for example
+/// `moduleSha256` in a handler manifest) must reuse these values instead of
+/// hashing the same payload again.
 pub(crate) fn verify_checksums_and_signature(
     files: &BTreeMap<String, Vec<u8>>,
     paths: &PackPaths,
     checksum_payload_names: &[&str],
     publisher_key_id: &str,
     trust: &TrustStore,
-) -> Result<(), ArchiveError> {
+) -> Result<BTreeMap<String, String>, ArchiveError> {
     let checksum_bytes = files
         .get(paths.checksums)
         .ok_or(ArchiveError::Missing(paths.checksums))?;
@@ -397,6 +402,7 @@ pub(crate) fn verify_checksums_and_signature(
     if actual_names != expected_names {
         return Err(ArchiveError::ChecksumCoverage);
     }
+    let mut digests = BTreeMap::new();
     for (name, expected) in &checksums.files {
         let bytes = files
             .get(name)
@@ -405,6 +411,7 @@ pub(crate) fn verify_checksums_and_signature(
         if &actual != expected {
             return Err(ArchiveError::Digest(name.clone()));
         }
+        digests.insert(name.clone(), actual);
     }
     let raw_signature = files
         .get(paths.signature)
@@ -421,7 +428,8 @@ pub(crate) fn verify_checksums_and_signature(
     message.push(b'\n');
     message.extend(canonical_json(checksum_bytes)?);
     key.verify(&message, &signature)
-        .map_err(|_| ArchiveError::Signature)
+        .map_err(|_| ArchiveError::Signature)?;
+    Ok(digests)
 }
 
 /// Build a signed ZIP archive from manifest bytes, payload bytes, and a
@@ -432,6 +440,29 @@ pub(crate) fn build_signed_archive(
     payload_bytes: &[u8],
     signing_key: &SigningKey,
 ) -> Result<Vec<u8>, ArchiveError> {
+    let mut payload_digest = [0u8; 32];
+    payload_digest.copy_from_slice(&Sha256::digest(payload_bytes));
+    build_signed_archive_with_payload_digest(
+        manifest_bytes,
+        payload_name,
+        payload_bytes,
+        payload_digest,
+        signing_key,
+    )
+}
+
+/// Build a signed ZIP archive reusing an already-computed payload digest.
+///
+/// Callers that had to hash the payload for another check (for example the
+/// handler manifest `moduleSha256`) pass that digest so the payload is not
+/// hashed a second time.
+pub(crate) fn build_signed_archive_with_payload_digest(
+    manifest_bytes: &[u8],
+    payload_name: &str,
+    payload_bytes: &[u8],
+    payload_digest: [u8; 32],
+    signing_key: &SigningKey,
+) -> Result<Vec<u8>, ArchiveError> {
     let checksums = Checksums {
         schema_version: 1,
         files: BTreeMap::from([
@@ -439,10 +470,7 @@ pub(crate) fn build_signed_archive(
                 MANIFEST_PATH.into(),
                 hex::encode(Sha256::digest(manifest_bytes)),
             ),
-            (
-                payload_name.into(),
-                hex::encode(Sha256::digest(payload_bytes)),
-            ),
+            (payload_name.into(), hex::encode(payload_digest)),
         ]),
     };
     let checksum_bytes = serde_json::to_vec_pretty(&checksums)?;

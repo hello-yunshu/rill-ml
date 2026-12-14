@@ -9,6 +9,8 @@
 
 pub(crate) mod builtin;
 #[cfg(feature = "wasm")]
+pub(crate) mod component_cache;
+#[cfg(feature = "wasm")]
 pub(crate) mod wasm;
 
 use serde::Serialize;

@@ -54,6 +54,11 @@ wasmtime = { workspace = true, optional = true, features = ["cranelift"] }
 [target.'cfg(target_env = "ohos")'.dependencies]
 wasmtime = { workspace = true, optional = true, features = ["cranelift", "all-arch"] }
 
+# Used by the on-disk component cache to verify that its directory is owned by
+# the current user before loading compiled artifacts from it.
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
 [dev-dependencies]
 tempfile = "3"
 

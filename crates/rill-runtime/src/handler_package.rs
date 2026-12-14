@@ -9,8 +9,8 @@ use sha2::{Digest, Sha256};
 use thiserror::Error;
 
 use crate::archive::{
-    ArchiveError, ArchiveLimits, DEFAULT_PATHS, TrustStore, build_signed_archive, read_archive,
-    verify_checksums_and_signature,
+    ArchiveError, ArchiveLimits, DEFAULT_PATHS, TrustStore,
+    build_signed_archive_with_payload_digest, read_archive, verify_checksums_and_signature,
 };
 
 const MODULE_PATH: &str = "handler.wasm";
@@ -89,7 +89,7 @@ pub fn load_handler_pack<R: Read + Seek>(
             actual: runtime.to_string(),
         });
     }
-    verify_checksums_and_signature(
+    let verified_digests = verify_checksums_and_signature(
         &files,
         &DEFAULT_PATHS,
         &[DEFAULT_PATHS.manifest, MODULE_PATH],
@@ -102,9 +102,13 @@ pub fn load_handler_pack<R: Read + Seek>(
         .ok_or(ArchiveError::Missing(MODULE_PATH))?
         .clone();
 
-    // Verify the manifest's moduleSha256 matches the actual module bytes.
-    let actual_digest = hex::encode(Sha256::digest(&module));
-    if actual_digest != manifest.module_sha256 {
+    // Verify the manifest's moduleSha256 against the digest that checksum
+    // verification just computed. Reusing the digest keeps a single SHA-256
+    // pass over the module while preserving the exact check semantics.
+    let actual_digest = verified_digests
+        .get(MODULE_PATH)
+        .ok_or(ArchiveError::Missing(MODULE_PATH))?;
+    if actual_digest != &manifest.module_sha256 {
         return Err(HandlerPackError::ModuleDigestMismatch);
     }
     if module.len() as u64 != manifest.module_size {
@@ -130,11 +134,51 @@ pub fn build_signed_handler_pack(
     module: &[u8],
     signing_key: &SigningKey,
 ) -> Result<Vec<u8>, HandlerPackError> {
+    let mut module_digest = [0u8; 32];
+    module_digest.copy_from_slice(&Sha256::digest(module));
+    build_signed_handler_pack_with_digest(manifest, module, module_digest, signing_key)
+}
+
+/// Build a signed handler pack from an unsigned manifest template.
+///
+/// `moduleSha256` and `moduleSize` are derived from `module` and injected
+/// into the template, matching `rill-pack create-handler`. The module bytes
+/// are hashed exactly once: the same digest is used for the manifest field,
+/// the checksums entry and the signature payload.
+pub fn build_signed_handler_pack_from_template(
+    manifest_template: &serde_json::Value,
+    module: &[u8],
+    signing_key: &SigningKey,
+) -> Result<Vec<u8>, HandlerPackError> {
+    let mut module_digest = [0u8; 32];
+    module_digest.copy_from_slice(&Sha256::digest(module));
+    let mut manifest_value = manifest_template.clone();
+    if let Some(object) = manifest_value.as_object_mut() {
+        object.insert(
+            "moduleSha256".into(),
+            serde_json::Value::String(hex::encode(module_digest)),
+        );
+        object.insert(
+            "moduleSize".into(),
+            serde_json::Value::Number((module.len() as u64).into()),
+        );
+    }
+    let manifest: HandlerPackManifest = serde_json::from_value(manifest_value)?;
+    build_signed_handler_pack_with_digest(&manifest, module, module_digest, signing_key)
+}
+
+fn build_signed_handler_pack_with_digest(
+    manifest: &HandlerPackManifest,
+    module: &[u8],
+    module_digest: [u8; 32],
+    signing_key: &SigningKey,
+) -> Result<Vec<u8>, HandlerPackError> {
     manifest
         .validate_shape()
         .map_err(|message| HandlerPackError::Manifest(message.into()))?;
-    // Verify moduleSha256 and moduleSize match the actual module.
-    let actual_digest = hex::encode(Sha256::digest(module));
+    // Verify moduleSha256 and moduleSize match the actual module. The digest
+    // was computed once by the caller.
+    let actual_digest = hex::encode(module_digest);
     if actual_digest != manifest.module_sha256 {
         return Err(HandlerPackError::ModuleDigestMismatch);
     }
@@ -142,13 +186,20 @@ pub fn build_signed_handler_pack(
         return Err(HandlerPackError::Manifest("module size mismatch".into()));
     }
     let manifest_bytes = serde_json::to_vec_pretty(manifest)?;
-    let archive = build_signed_archive(&manifest_bytes, MODULE_PATH, module, signing_key)?;
+    let archive = build_signed_archive_with_payload_digest(
+        &manifest_bytes,
+        MODULE_PATH,
+        module,
+        module_digest,
+        signing_key,
+    )?;
     Ok(archive)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::archive::build_signed_archive;
     use rill_runtime_protocol::{HANDLER_API_VERSION, HANDLER_PACKAGE_FORMAT_VERSION};
     use std::collections::BTreeMap;
 

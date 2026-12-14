@@ -35,7 +35,7 @@ pub use handler::wasm::{
 pub use handler::{HandlerIdentity, HandlerLoadError, effective_capabilities};
 pub use handler_package::{
     HandlerPackError, HandlerPackInspection, LoadedHandlerPack, build_signed_handler_pack,
-    load_handler_pack,
+    build_signed_handler_pack_from_template, load_handler_pack,
 };
 pub use package::{
     LoadedModelPack, ModelPackError, ModelPackInspection, build_signed_model_pack, load_model_pack,
