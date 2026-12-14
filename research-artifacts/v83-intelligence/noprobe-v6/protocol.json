@@ -1,0 +1,13 @@
+{
+  "allow_probes": false,
+  "domain": "validation",
+  "metrics": "unmodified baseline_v71 v6 data generation, evaluator and online phase formulas",
+  "mode": "frozen_v83_candidate_no_probe_evaluation",
+  "no_probes": true,
+  "qualification": "nonblind synthetic until independent OS isolation and durable evidence are separately verified",
+  "schema": "rillml-evaluation-protocol-v1",
+  "seedPolicy": "fresh validation and holdout seeds in a separate registry; no reuse of consumed v6/v8 seeds",
+  "selection": "frozen v8.3 finalists reused; no retraining, reselection or holdout-driven modification in this track",
+  "sourceGlobalProtocolSha256": "3f0c7737d32f359ddee709c652dee45f5b93f39b1ad95abbd780fb0da4f3634d",
+  "track": "independent-v6-no-probe-v1"
+}

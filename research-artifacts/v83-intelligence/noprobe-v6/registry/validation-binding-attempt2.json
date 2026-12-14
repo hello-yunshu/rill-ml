@@ -1,0 +1,8 @@
+{
+  "createdAt": "2026-12-14T15:09:04Z",
+  "domain": "validation",
+  "output": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/private/validation-attempt2",
+  "protocol_sha256": "dc7e98a13d1422f675afb7b892f6afb63cf37f26a7ff0ccd1522ba632324ebda",
+  "schema": "rillml-v6-noprobe-reservation-v1",
+  "status": "reserved"
+}

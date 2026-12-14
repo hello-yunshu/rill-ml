@@ -1,0 +1,51 @@
+{
+  "domain": "holdout",
+  "manifest": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/private/holdout/manifest.json",
+  "manifest_sha256": "60d471bdc4c5ceec1a98487dbad07bdd62e79823deca9411712d824065a77398",
+  "protocol": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/protocol.json",
+  "protocol_sha256": "dc7e98a13d1422f675afb7b892f6afb63cf37f26a7ff0ccd1522ba632324ebda",
+  "reservation": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/registry/holdout-binding.json",
+  "result": {
+    "kind": "holdout",
+    "manifest_sha256": "60d471bdc4c5ceec1a98487dbad07bdd62e79823deca9411712d824065a77398",
+    "qualification": "NOT_RUN; verify OS isolation separately",
+    "rows": {
+      "counterfactuals": 320,
+      "episodes": 15360,
+      "ood": 600,
+      "test": 600
+    }
+  },
+  "schema": "rillml-v6-noprobe-completion-v1",
+  "seed_domains": {
+    "counterfactuals": [
+      2178903399647901151,
+      1489019789569852381,
+      2957556797981019469,
+      3109770061196914088,
+      3612144616980320543
+    ],
+    "episodes": [
+      1178970479781502797,
+      2791288673101756905,
+      3322046905804783417,
+      2824367167123565982,
+      663479163452516026
+    ],
+    "ood": [
+      1528587115451054660,
+      3293406733566951464,
+      692952468761112089,
+      3576076921433342396,
+      3630109339326333341
+    ],
+    "test": [
+      2399301447798504918,
+      1710354948599488673,
+      1057304114123253167,
+      3353237600363108074,
+      3570050187890119721
+    ]
+  },
+  "status": "complete"
+}

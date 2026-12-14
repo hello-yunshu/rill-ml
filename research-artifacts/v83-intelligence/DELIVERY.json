@@ -13,6 +13,14 @@
   "production_signing_key_used": false,
   "overall_intelligence_increment": "NO_POSITIVE_INCREMENT_DEMONSTRATED",
   "automatic_dynamic_qualification": "PASS_EXECUTION_AND_CONSISTENCY; all registered metric comparisons FAIL for improvement",
-  "strict_full_acceptance": "BLOCKED_BY_DISCLOSED_V6_PROBE_CONFLICT_AND_PREVIEW_TRAINING_HASH; independent isolation and other listed gaps remain",
-  "note": "Commit hash in this delivery record refers to the research commit created before this file was added; the final evidence-refresh commit is recorded separately by Git log."
+  "strict_full_acceptance": "BLOCKED_BY_PREVIEW_TRAINING_HASH, incomplete historical paired-training comparison, independent isolation and other listed gaps; the v6 no-probe execution conflict is resolved by a separate independently registered track",
+  "noprobe_v6_followup": {
+    "archive": "noprobe-v6/",
+    "status": "EXECUTION_AND_ZERO_PROBE_EVIDENCE_PASS; all eight recovery/contextual formula evaluations FAIL; original adaptive/teacher paired gates NOT_APPLICABLE or NOT_RUN as documented",
+    "protocol_sha256": "dc7e98a13d1422f675afb7b892f6afb63cf37f26a7ff0ccd1522ba632324ebda",
+    "validation_manifest_sha256": "a4595ec42ff1892105985ae9192367a068f33a51a184f2cfc4f1b7cd2fe10b0b",
+    "holdout_manifest_sha256": "60d471bdc4c5ceec1a98487dbad07bdd62e79823deca9411712d824065a77398",
+    "original_probe_enabled_results_unchanged": true
+  },
+  "note": "Commit hash in this delivery record refers to the research commit created before this file was added; final evidence-refresh and no-probe follow-up commits are recorded by Git log and push evidence."
 }

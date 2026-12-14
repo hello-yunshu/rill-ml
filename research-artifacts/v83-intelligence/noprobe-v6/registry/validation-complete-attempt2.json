@@ -1,0 +1,27 @@
+{
+  "domain": "validation",
+  "manifest": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/private/validation-attempt2/manifest.json",
+  "manifest_sha256": "a4595ec42ff1892105985ae9192367a068f33a51a184f2cfc4f1b7cd2fe10b0b",
+  "protocol": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/protocol.json",
+  "protocol_sha256": "dc7e98a13d1422f675afb7b892f6afb63cf37f26a7ff0ccd1522ba632324ebda",
+  "reservation": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/registry/validation-binding-attempt2.json",
+  "result": {
+    "kind": "validation",
+    "manifest_sha256": "a4595ec42ff1892105985ae9192367a068f33a51a184f2cfc4f1b7cd2fe10b0b",
+    "qualification": "NOT_RUN; verify OS isolation separately",
+    "rows": {
+      "validation": 600
+    }
+  },
+  "schema": "rillml-v6-noprobe-completion-v1",
+  "seed_domains": {
+    "validation": [
+      3997328906153397194,
+      3230906534922525686,
+      237949810241868030,
+      182337191619718086,
+      154945036417630185
+    ]
+  },
+  "status": "complete"
+}

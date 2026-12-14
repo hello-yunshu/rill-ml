@@ -1,0 +1,17 @@
+{
+  "assetPolicy": "five non-protocol identities exactly match the original v8.3 projection",
+  "candidates": [
+    "context_ewma",
+    "history_pooling",
+    "linear_scalar",
+    "mlp_scalar",
+    "shared",
+    "strong_simple",
+    "temporal_t1",
+    "temporal_t2"
+  ],
+  "freeze_sha256": "438ffd64a81f43e5acaac34c1db99c7703e4ea7458ef41b355fe586bc5c53f2b",
+  "originalV6FreezeSha256": "cfeb785d40b2c1d943262741fd8b0e4ffd0238b3a66feb2f0dc8cec1297fe272",
+  "protocol_sha256": "dc7e98a13d1422f675afb7b892f6afb63cf37f26a7ff0ccd1522ba632324ebda",
+  "schema": "rillml-v6-noprobe-freeze-binding-v1"
+}

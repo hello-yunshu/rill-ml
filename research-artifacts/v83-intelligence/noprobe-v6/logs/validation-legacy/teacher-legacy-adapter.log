@@ -1,0 +1,22 @@
+Traceback (most recent call last):
+  File "/Users/yunshu/Documents/GitHub/rill-ml/../.rillml-v83/pack/RillML_1.9_Intelligence_Expansion_Pack_v8.3/baseline_v71/tools/evaluate_v6.py", line 54, in <module>
+    if __name__=='__main__':main()
+                            ~~~~^^
+  File "/Users/yunshu/Documents/GitHub/rill-ml/../.rillml-v83/pack/RillML_1.9_Intelligence_Expansion_Pack_v8.3/baseline_v71/tools/evaluate_v6.py", line 49, in main
+    reports[str(seed)]=data.eval_cf(group,predict) if a.domain=='counterfactuals' else c.evaluate(group,predict)
+                                                                                       ~~~~~~~~~~^^^^^^^^^^^^^^^
+  File "/Users/yunshu/Documents/GitHub/.rillml-v83/pack/RillML_1.9_Intelligence_Expansion_Pack_v8.3/baseline_v71/tools/corpus_v4.py", line 219, in evaluate
+    a=policy(view)
+  File "/Users/yunshu/Documents/GitHub/rill-ml/../.rillml-v83/pack/RillML_1.9_Intelligence_Expansion_Pack_v8.3/baseline_v71/tools/evaluate_v6.py", line 48, in predict
+    def predict(v):return b.predict_readonly(v,initial)
+                          ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^
+  File "/Users/yunshu/Documents/GitHub/rill-ml/../.rillml-v83/pack/RillML_1.9_Intelligence_Expansion_Pack_v8.3/baseline_v71/tools/evaluate_v6.py", line 13, in predict_readonly
+    before=ep.evidence_state(self.inspect())
+                             ~~~~~~~~~~~~^^
+  File "/Users/yunshu/Documents/GitHub/rill-ml/../.rillml-v83/pack/RillML_1.9_Intelligence_Expansion_Pack_v8.3/baseline_v71/tools/evaluate_v6.py", line 11, in inspect
+    def inspect(self):return self.call('inspect')
+                             ~~~~~~~~~^^^^^^^^^^^
+  File "/Users/yunshu/Documents/GitHub/.rillml-v83/pack/RillML_1.9_Intelligence_Expansion_Pack_v8.3/baseline_v71/tools/isolated_evaluator.py", line 48, in call
+    if isinstance(line,Exception):raise line
+                                  ^^^^^^^^^^
+ValueError: adapter EOF/oversize/incomplete response

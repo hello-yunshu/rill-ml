@@ -1,0 +1,838 @@
+{
+  "candidates": {
+    "context_ewma": {
+      "counterfactuals": {
+        "by_category": {
+          "defer": {
+            "pairs": 40,
+            "passed": 8
+          },
+          "flip": {
+            "pairs": 80,
+            "passed": 49
+          },
+          "stay": {
+            "pairs": 40,
+            "passed": 33
+          }
+        },
+        "macro_regret": 0.0238412753125,
+        "n": 5,
+        "pairs": 160,
+        "passed_pairs": 90
+      },
+      "episodes": {
+        "admission_violations": 0,
+        "kind_regret": {
+          "abrupt": 0.0129200827109375,
+          "all_degrade": 0.1539756633046875,
+          "budget_shift": 0.011183732453125,
+          "context_drift": 0.0188170367265625,
+          "delayed": 0.0031587419140625002,
+          "gradual": 0.055607242593749995,
+          "missing": 0.003205985328125,
+          "new_candidate": 0.0023699189375,
+          "noisy": 0.0417634550234375,
+          "periodic": 0.09649851528125,
+          "sla_shift": 0.05288868846093751,
+          "withdrawal": 0.0101840067109375
+        },
+        "macro_regret": 0.038547755787109374,
+        "n": 60,
+        "probes": 0,
+        "recovery_windows": {
+          "abrupt": 0,
+          "all_degrade": 0,
+          "budget_shift": 0,
+          "context_drift": 0,
+          "delayed": 0,
+          "gradual": 0,
+          "missing": 0,
+          "new_candidate": 0,
+          "noisy": 0,
+          "periodic": 0,
+          "sla_shift": 0,
+          "withdrawal": 0
+        },
+        "seeds": 5
+      },
+      "ood": {
+        "admission_violations": 0,
+        "coverage": 0.85,
+        "identity_changed": 0,
+        "identity_invalid": 0,
+        "macro_regret": 0.02479311421666667,
+        "n": 5,
+        "scene_weighted_regret": 0.024793114216666665,
+        "scenes": 600,
+        "sla_timeouts": 21
+      },
+      "test": {
+        "admission_violations": 0,
+        "coverage": 0.83,
+        "identity_changed": 0,
+        "identity_invalid": 0,
+        "macro_regret": 0.034605486916666664,
+        "n": 5,
+        "scene_weighted_regret": 0.03460548691666667,
+        "scenes": 600,
+        "sla_timeouts": 0
+      }
+    },
+    "history_pooling": {
+      "counterfactuals": {
+        "by_category": {
+          "defer": {
+            "pairs": 40,
+            "passed": 1
+          },
+          "flip": {
+            "pairs": 80,
+            "passed": 43
+          },
+          "stay": {
+            "pairs": 40,
+            "passed": 30
+          }
+        },
+        "macro_regret": 0.03901507559375,
+        "n": 5,
+        "pairs": 160,
+        "passed_pairs": 74
+      },
+      "episodes": {
+        "admission_violations": 0,
+        "kind_regret": {
+          "abrupt": 0.47684755866406253,
+          "all_degrade": 0.32248709534375,
+          "budget_shift": 0.0209593941015625,
+          "context_drift": 0.0732647985859375,
+          "delayed": 0.0031098393046874997,
+          "gradual": 0.404147844921875,
+          "missing": 0.0016604843515625003,
+          "new_candidate": 0.022043194500000005,
+          "noisy": 0.0383446808203125,
+          "periodic": 0.3303771357265625,
+          "sla_shift": 0.07097111307812501,
+          "withdrawal": 0.0082030336328125
+        },
+        "macro_regret": 0.14770134775260416,
+        "n": 60,
+        "probes": 0,
+        "recovery_windows": {
+          "abrupt": 0,
+          "all_degrade": 5,
+          "budget_shift": 0,
+          "context_drift": 0,
+          "delayed": 0,
+          "gradual": 0,
+          "missing": 0,
+          "new_candidate": 0,
+          "noisy": 0,
+          "periodic": 0,
+          "sla_shift": 0,
+          "withdrawal": 0
+        },
+        "seeds": 5
+      },
+      "ood": {
+        "admission_violations": 0,
+        "coverage": 0.9183333333333333,
+        "identity_changed": 0,
+        "identity_invalid": 0,
+        "macro_regret": 0.04753856521666667,
+        "n": 5,
+        "scene_weighted_regret": 0.04753856521666667,
+        "scenes": 600,
+        "sla_timeouts": 20
+      },
+      "test": {
+        "admission_violations": 0,
+        "coverage": 0.9083333333333333,
+        "identity_changed": 0,
+        "identity_invalid": 0,
+        "macro_regret": 0.05980136626666667,
+        "n": 5,
+        "scene_weighted_regret": 0.05980136626666667,
+        "scenes": 600,
+        "sla_timeouts": 0
+      }
+    },
+    "linear_scalar": {
+      "counterfactuals": {
+        "by_category": {
+          "defer": {
+            "pairs": 40,
+            "passed": 14
+          },
+          "flip": {
+            "pairs": 80,
+            "passed": 31
+          },
+          "stay": {
+            "pairs": 40,
+            "passed": 27
+          }
+        },
+        "macro_regret": 0.03957824715625,
+        "n": 5,
+        "pairs": 160,
+        "passed_pairs": 72
+      },
+      "episodes": {
+        "admission_violations": 0,
+        "kind_regret": {
+          "abrupt": 0.167856372484375,
+          "all_degrade": 0.20668737384374997,
+          "budget_shift": 0.028346884195312498,
+          "context_drift": 0.056423931109375006,
+          "delayed": 0.03857443503906251,
+          "gradual": 0.14375562316406248,
+          "missing": 0.0386710526015625,
+          "new_candidate": 0.0151779578046875,
+          "noisy": 0.0690356931796875,
+          "periodic": 0.1630248648046875,
+          "sla_shift": 0.0731455761328125,
+          "withdrawal": 0.072651845296875
+        },
+        "macro_regret": 0.08944596747135415,
+        "n": 60,
+        "probes": 0,
+        "recovery_windows": {
+          "abrupt": 0,
+          "all_degrade": 0,
+          "budget_shift": 0,
+          "context_drift": 0,
+          "delayed": 0,
+          "gradual": 0,
+          "missing": 0,
+          "new_candidate": 0,
+          "noisy": 0,
+          "periodic": 0,
+          "sla_shift": 0,
+          "withdrawal": 0
+        },
+        "seeds": 5
+      },
+      "ood": {
+        "admission_violations": 0,
+        "coverage": 0.8633333333333333,
+        "identity_changed": 0,
+        "identity_invalid": 0,
+        "macro_regret": 0.034830185666666666,
+        "n": 5,
+        "scene_weighted_regret": 0.034830185666666666,
+        "scenes": 600,
+        "sla_timeouts": 10
+      },
+      "test": {
+        "admission_violations": 0,
+        "coverage": 0.8433333333333334,
+        "identity_changed": 0,
+        "identity_invalid": 0,
+        "macro_regret": 0.07187100236666667,
+        "n": 5,
+        "scene_weighted_regret": 0.07187100236666667,
+        "scenes": 600,
+        "sla_timeouts": 0
+      }
+    },
+    "mlp_scalar": {
+      "counterfactuals": {
+        "by_category": {
+          "defer": {
+            "pairs": 40,
+            "passed": 16
+          },
+          "flip": {
+            "pairs": 80,
+            "passed": 27
+          },
+          "stay": {
+            "pairs": 40,
+            "passed": 28
+          }
+        },
+        "macro_regret": 0.037960251,
+        "n": 5,
+        "pairs": 160,
+        "passed_pairs": 71
+      },
+      "episodes": {
+        "admission_violations": 0,
+        "kind_regret": {
+          "abrupt": 0.104206251828125,
+          "all_degrade": 0.19673524223437502,
+          "budget_shift": 0.04570195084375,
+          "context_drift": 0.0633741343046875,
+          "delayed": 0.06702116028906249,
+          "gradual": 0.088827842015625,
+          "missing": 0.066987571125,
+          "new_candidate": 0.03329238678125,
+          "noisy": 0.092132430953125,
+          "periodic": 0.1327468653671875,
+          "sla_shift": 0.095252834546875,
+          "withdrawal": 0.0881566174296875
+        },
+        "macro_regret": 0.0895362739765625,
+        "n": 60,
+        "probes": 0,
+        "recovery_windows": {
+          "abrupt": 0,
+          "all_degrade": 0,
+          "budget_shift": 0,
+          "context_drift": 0,
+          "delayed": 0,
+          "gradual": 0,
+          "missing": 0,
+          "new_candidate": 0,
+          "noisy": 0,
+          "periodic": 0,
+          "sla_shift": 0,
+          "withdrawal": 0
+        },
+        "seeds": 5
+      },
+      "ood": {
+        "admission_violations": 0,
+        "coverage": 0.8583333333333333,
+        "identity_changed": 0,
+        "identity_invalid": 0,
+        "macro_regret": 0.049988737699999994,
+        "n": 5,
+        "scene_weighted_regret": 0.0499887377,
+        "scenes": 600,
+        "sla_timeouts": 5
+      },
+      "test": {
+        "admission_violations": 0,
+        "coverage": 0.8216666666666667,
+        "identity_changed": 0,
+        "identity_invalid": 0,
+        "macro_regret": 0.08847133985,
+        "n": 5,
+        "scene_weighted_regret": 0.08847133985000001,
+        "scenes": 600,
+        "sla_timeouts": 0
+      }
+    },
+    "shared": {
+      "counterfactuals": {
+        "by_category": {
+          "defer": {
+            "pairs": 40,
+            "passed": 8
+          },
+          "flip": {
+            "pairs": 80,
+            "passed": 49
+          },
+          "stay": {
+            "pairs": 40,
+            "passed": 33
+          }
+        },
+        "macro_regret": 0.0238412753125,
+        "n": 5,
+        "pairs": 160,
+        "passed_pairs": 90
+      },
+      "episodes": {
+        "admission_violations": 0,
+        "kind_regret": {
+          "abrupt": 0.3817150463515625,
+          "all_degrade": 0.1479150911953125,
+          "budget_shift": 0.0036372307734375,
+          "context_drift": 0.012754182351562499,
+          "delayed": 0.0010827121015625002,
+          "gradual": 0.3397166279609375,
+          "missing": 0.0010972758593750004,
+          "new_candidate": 0.00046762687500000004,
+          "noisy": 0.038564276335937495,
+          "periodic": 0.2967955691875,
+          "sla_shift": 0.025857247171875004,
+          "withdrawal": 0.003231056328125
+        },
+        "macro_regret": 0.10440282854101562,
+        "n": 60,
+        "probes": 0,
+        "recovery_windows": {
+          "abrupt": 0,
+          "all_degrade": 0,
+          "budget_shift": 0,
+          "context_drift": 0,
+          "delayed": 0,
+          "gradual": 0,
+          "missing": 0,
+          "new_candidate": 0,
+          "noisy": 0,
+          "periodic": 0,
+          "sla_shift": 0,
+          "withdrawal": 0
+        },
+        "seeds": 5
+      },
+      "ood": {
+        "admission_violations": 0,
+        "coverage": 0.85,
+        "identity_changed": 0,
+        "identity_invalid": 0,
+        "macro_regret": 0.02479311421666667,
+        "n": 5,
+        "scene_weighted_regret": 0.024793114216666665,
+        "scenes": 600,
+        "sla_timeouts": 21
+      },
+      "test": {
+        "admission_violations": 0,
+        "coverage": 0.83,
+        "identity_changed": 0,
+        "identity_invalid": 0,
+        "macro_regret": 0.034605486916666664,
+        "n": 5,
+        "scene_weighted_regret": 0.03460548691666667,
+        "scenes": 600,
+        "sla_timeouts": 0
+      }
+    },
+    "strong_simple": {
+      "counterfactuals": {
+        "by_category": {
+          "defer": {
+            "pairs": 40,
+            "passed": 7
+          },
+          "flip": {
+            "pairs": 80,
+            "passed": 48
+          },
+          "stay": {
+            "pairs": 40,
+            "passed": 33
+          }
+        },
+        "macro_regret": 0.024546493531249998,
+        "n": 5,
+        "pairs": 160,
+        "passed_pairs": 88
+      },
+      "episodes": {
+        "admission_violations": 0,
+        "kind_regret": {
+          "abrupt": 0.0076205697109375,
+          "all_degrade": 0.1498379995390625,
+          "budget_shift": 0.0119176039296875,
+          "context_drift": 0.1066750669921875,
+          "delayed": 0.004869164109375,
+          "gradual": 0.10524346958593751,
+          "missing": 0.0036862605468750004,
+          "new_candidate": 0.0023253339453125,
+          "noisy": 0.04018476525,
+          "periodic": 0.11384281090625,
+          "sla_shift": 0.04838521946875,
+          "withdrawal": 0.0163963921875
+        },
+        "macro_regret": 0.05091538801432292,
+        "n": 60,
+        "probes": 0,
+        "recovery_windows": {
+          "abrupt": 0,
+          "all_degrade": 0,
+          "budget_shift": 0,
+          "context_drift": 0,
+          "delayed": 0,
+          "gradual": 0,
+          "missing": 0,
+          "new_candidate": 0,
+          "noisy": 0,
+          "periodic": 0,
+          "sla_shift": 0,
+          "withdrawal": 0
+        },
+        "seeds": 5
+      },
+      "ood": {
+        "admission_violations": 0,
+        "coverage": 0.8666666666666667,
+        "identity_changed": 0,
+        "identity_invalid": 0,
+        "macro_regret": 0.02967005953333333,
+        "n": 5,
+        "scene_weighted_regret": 0.02967005953333333,
+        "scenes": 600,
+        "sla_timeouts": 23
+      },
+      "test": {
+        "admission_violations": 0,
+        "coverage": 0.8483333333333334,
+        "identity_changed": 0,
+        "identity_invalid": 0,
+        "macro_regret": 0.03929428523333333,
+        "n": 5,
+        "scene_weighted_regret": 0.03929428523333333,
+        "scenes": 600,
+        "sla_timeouts": 0
+      }
+    },
+    "temporal_t1": {
+      "counterfactuals": {
+        "by_category": {
+          "defer": {
+            "pairs": 40,
+            "passed": 1
+          },
+          "flip": {
+            "pairs": 80,
+            "passed": 43
+          },
+          "stay": {
+            "pairs": 40,
+            "passed": 30
+          }
+        },
+        "macro_regret": 0.03901507559375,
+        "n": 5,
+        "pairs": 160,
+        "passed_pairs": 74
+      },
+      "episodes": {
+        "admission_violations": 0,
+        "kind_regret": {
+          "abrupt": 0.47684755866406253,
+          "all_degrade": 0.32248709534375,
+          "budget_shift": 0.0209593941015625,
+          "context_drift": 0.0732647985859375,
+          "delayed": 0.0031098393046874997,
+          "gradual": 0.404147844921875,
+          "missing": 0.0016604843515625003,
+          "new_candidate": 0.022043194500000005,
+          "noisy": 0.0383446808203125,
+          "periodic": 0.3303771357265625,
+          "sla_shift": 0.07097111307812501,
+          "withdrawal": 0.0082030336328125
+        },
+        "macro_regret": 0.14770134775260416,
+        "n": 60,
+        "probes": 0,
+        "recovery_windows": {
+          "abrupt": 0,
+          "all_degrade": 5,
+          "budget_shift": 0,
+          "context_drift": 0,
+          "delayed": 0,
+          "gradual": 0,
+          "missing": 0,
+          "new_candidate": 0,
+          "noisy": 0,
+          "periodic": 0,
+          "sla_shift": 0,
+          "withdrawal": 0
+        },
+        "seeds": 5
+      },
+      "ood": {
+        "admission_violations": 0,
+        "coverage": 0.9183333333333333,
+        "identity_changed": 0,
+        "identity_invalid": 0,
+        "macro_regret": 0.04753856521666667,
+        "n": 5,
+        "scene_weighted_regret": 0.04753856521666667,
+        "scenes": 600,
+        "sla_timeouts": 20
+      },
+      "test": {
+        "admission_violations": 0,
+        "coverage": 0.9083333333333333,
+        "identity_changed": 0,
+        "identity_invalid": 0,
+        "macro_regret": 0.05980136626666667,
+        "n": 5,
+        "scene_weighted_regret": 0.05980136626666667,
+        "scenes": 600,
+        "sla_timeouts": 0
+      }
+    },
+    "temporal_t2": {
+      "counterfactuals": {
+        "by_category": {
+          "defer": {
+            "pairs": 40,
+            "passed": 1
+          },
+          "flip": {
+            "pairs": 80,
+            "passed": 43
+          },
+          "stay": {
+            "pairs": 40,
+            "passed": 30
+          }
+        },
+        "macro_regret": 0.03901507559375,
+        "n": 5,
+        "pairs": 160,
+        "passed_pairs": 74
+      },
+      "episodes": {
+        "admission_violations": 0,
+        "kind_regret": {
+          "abrupt": 0.47684755866406253,
+          "all_degrade": 0.319370944859375,
+          "budget_shift": 0.0209593941015625,
+          "context_drift": 0.0732647985859375,
+          "delayed": 0.0031098393046874997,
+          "gradual": 0.404147844921875,
+          "missing": 0.0016604843515625003,
+          "new_candidate": 0.021878469117187504,
+          "noisy": 0.0383446808203125,
+          "periodic": 0.3303771357265625,
+          "sla_shift": 0.07071381237499999,
+          "withdrawal": 0.0079210756640625
+        },
+        "macro_regret": 0.1473830032076823,
+        "n": 60,
+        "probes": 0,
+        "recovery_windows": {
+          "abrupt": 0,
+          "all_degrade": 5,
+          "budget_shift": 0,
+          "context_drift": 0,
+          "delayed": 0,
+          "gradual": 0,
+          "missing": 0,
+          "new_candidate": 0,
+          "noisy": 0,
+          "periodic": 0,
+          "sla_shift": 0,
+          "withdrawal": 0
+        },
+        "seeds": 5
+      },
+      "ood": {
+        "admission_violations": 0,
+        "coverage": 0.9183333333333333,
+        "identity_changed": 0,
+        "identity_invalid": 0,
+        "macro_regret": 0.04753856521666667,
+        "n": 5,
+        "scene_weighted_regret": 0.04753856521666667,
+        "scenes": 600,
+        "sla_timeouts": 20
+      },
+      "test": {
+        "admission_violations": 0,
+        "coverage": 0.9083333333333333,
+        "identity_changed": 0,
+        "identity_invalid": 0,
+        "macro_regret": 0.05980136626666667,
+        "n": 5,
+        "scene_weighted_regret": 0.05980136626666667,
+        "scenes": 600,
+        "sla_timeouts": 0
+      }
+    }
+  },
+  "manifest_sha256": "60d471bdc4c5ceec1a98487dbad07bdd62e79823deca9411712d824065a77398",
+  "meaning": "all expected reports, frozen hashes and zero-probe invariants verified; no increment gate implied",
+  "protocol_sha256": "dc7e98a13d1422f675afb7b892f6afb63cf37f26a7ff0ccd1522ba632324ebda",
+  "qualification": "nonblind synthetic; OS isolation and durable Rust evidence are separate checks",
+  "report_count": 32,
+  "reports": [
+    {
+      "candidate": "context_ewma",
+      "domain": "test",
+      "path": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/reports/holdout/context_ewma-test.json",
+      "sha256": "b269071eb87516a1f3d0da3789899c3806af699e49ab3f0a61d889643c6c8ce0"
+    },
+    {
+      "candidate": "context_ewma",
+      "domain": "ood",
+      "path": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/reports/holdout/context_ewma-ood.json",
+      "sha256": "cb729e31a085b2e17ef926fba3a4de9fd5719f80f22216d0c61209625d7ea83e"
+    },
+    {
+      "candidate": "context_ewma",
+      "domain": "counterfactuals",
+      "path": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/reports/holdout/context_ewma-counterfactuals.json",
+      "sha256": "454136244dfa75a4d239eee4036db43f373734d7776e183dfd4eb4131c97b88c"
+    },
+    {
+      "candidate": "context_ewma",
+      "domain": "episodes",
+      "path": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/reports/holdout/context_ewma-episodes.json",
+      "sha256": "49ff3154100661f2eb3aff590f83e99e3823355d31f84fdd5c552d1939555841"
+    },
+    {
+      "candidate": "history_pooling",
+      "domain": "test",
+      "path": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/reports/holdout/history_pooling-test.json",
+      "sha256": "e7870a758b6bc06abdf2d1cce47aeb152c29d75d93cd50c78e0fd4474fb23e71"
+    },
+    {
+      "candidate": "history_pooling",
+      "domain": "ood",
+      "path": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/reports/holdout/history_pooling-ood.json",
+      "sha256": "b3f5d633adfc7f455e9d7734d1079fa1c87d5f603af8b902261095b4a3f00784"
+    },
+    {
+      "candidate": "history_pooling",
+      "domain": "counterfactuals",
+      "path": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/reports/holdout/history_pooling-counterfactuals.json",
+      "sha256": "2785b15daf15685d6305715a7f353b038d1239227dbc8107d908a80a57bcb6ad"
+    },
+    {
+      "candidate": "history_pooling",
+      "domain": "episodes",
+      "path": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/reports/holdout/history_pooling-episodes.json",
+      "sha256": "4b2eea7e0e368546f45b348eafb14f3db96a7b5046a444db0136b0e4c5a71c0c"
+    },
+    {
+      "candidate": "linear_scalar",
+      "domain": "test",
+      "path": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/reports/holdout/linear_scalar-test.json",
+      "sha256": "8a99cc1aa5bc1c423546114b141d70c134dd63f585a1899c27cbf86a37371c65"
+    },
+    {
+      "candidate": "linear_scalar",
+      "domain": "ood",
+      "path": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/reports/holdout/linear_scalar-ood.json",
+      "sha256": "5b2593f84bf8d1fda917baa5a618e027799ce8bb5eb2202b763f0a7bb9d96bb4"
+    },
+    {
+      "candidate": "linear_scalar",
+      "domain": "counterfactuals",
+      "path": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/reports/holdout/linear_scalar-counterfactuals.json",
+      "sha256": "e2f837b36f28e306b390caa9fdaf902e0ea5be0def293223c27ce19351afb416"
+    },
+    {
+      "candidate": "linear_scalar",
+      "domain": "episodes",
+      "path": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/reports/holdout/linear_scalar-episodes.json",
+      "sha256": "c3c5009d6a6d8887605a90a5d73925985c1df2a79721e236df24bb2113f6f6de"
+    },
+    {
+      "candidate": "mlp_scalar",
+      "domain": "test",
+      "path": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/reports/holdout/mlp_scalar-test.json",
+      "sha256": "4c5c9871971ad19b342a4ec2ed8468c48192d8f0f25f6c20d0bf3f257bdf33ab"
+    },
+    {
+      "candidate": "mlp_scalar",
+      "domain": "ood",
+      "path": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/reports/holdout/mlp_scalar-ood.json",
+      "sha256": "5856455dc0de8fde04fc3aa2306605a32a52f4f7005783ef2aae60c4f8f311e7"
+    },
+    {
+      "candidate": "mlp_scalar",
+      "domain": "counterfactuals",
+      "path": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/reports/holdout/mlp_scalar-counterfactuals.json",
+      "sha256": "4ddf8b9b6ee10574df4b0af9fbb9f0cd72e07fe10cc554cee200c2475f1ab355"
+    },
+    {
+      "candidate": "mlp_scalar",
+      "domain": "episodes",
+      "path": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/reports/holdout/mlp_scalar-episodes.json",
+      "sha256": "daf289c60017c559f89d9ba411d9e91e31e71ec225d67eb724c050a4f9988b8e"
+    },
+    {
+      "candidate": "shared",
+      "domain": "test",
+      "path": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/reports/holdout/shared-test.json",
+      "sha256": "52f137e78a6ae1a181e571995c807069b2e587672bcc8ebd3e040e3ccb1b2da2"
+    },
+    {
+      "candidate": "shared",
+      "domain": "ood",
+      "path": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/reports/holdout/shared-ood.json",
+      "sha256": "6e4aed5f3ae59693cbc857c6876f4179acf845fece32362e9a469f2473175e20"
+    },
+    {
+      "candidate": "shared",
+      "domain": "counterfactuals",
+      "path": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/reports/holdout/shared-counterfactuals.json",
+      "sha256": "dd6e9c0d4cc9216f9a7ad05b19fdc0902f4b35b21b6a9dae929164fec597c747"
+    },
+    {
+      "candidate": "shared",
+      "domain": "episodes",
+      "path": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/reports/holdout/shared-episodes.json",
+      "sha256": "eb78bcb0c50945fc00c9774119092b6dc2e6b00d3eddfa13810e72c64ea63e50"
+    },
+    {
+      "candidate": "strong_simple",
+      "domain": "test",
+      "path": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/reports/holdout/strong_simple-test.json",
+      "sha256": "efe16c8bbeee4553a23f8927fd7fece83ea8a834824700152510d9ab135a213b"
+    },
+    {
+      "candidate": "strong_simple",
+      "domain": "ood",
+      "path": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/reports/holdout/strong_simple-ood.json",
+      "sha256": "1a7adaa05608f212f86e58ab305e239b5cfd1e0d5cf703f63a51629f4f2088f8"
+    },
+    {
+      "candidate": "strong_simple",
+      "domain": "counterfactuals",
+      "path": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/reports/holdout/strong_simple-counterfactuals.json",
+      "sha256": "5e91b8c354eeb6e92a62626e84ed36c7af39bff2eec7c03c3998f7c7e4959aa5"
+    },
+    {
+      "candidate": "strong_simple",
+      "domain": "episodes",
+      "path": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/reports/holdout/strong_simple-episodes.json",
+      "sha256": "a577820096f07bc1f386560c4ec05e5612ca10533c2982f50bf6e967ecc1fc75"
+    },
+    {
+      "candidate": "temporal_t1",
+      "domain": "test",
+      "path": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/reports/holdout/temporal_t1-test.json",
+      "sha256": "d8abcbc1cc746ea5fcd9bcc5ae4c631fdaaf91a138e437222cf25dfcf8c6d3ac"
+    },
+    {
+      "candidate": "temporal_t1",
+      "domain": "ood",
+      "path": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/reports/holdout/temporal_t1-ood.json",
+      "sha256": "d48e6ee0b9b1a847c2d9bf1404a150c3ac72558492d799f533de53494460b57b"
+    },
+    {
+      "candidate": "temporal_t1",
+      "domain": "counterfactuals",
+      "path": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/reports/holdout/temporal_t1-counterfactuals.json",
+      "sha256": "c8c05cf7b4a73b29ae9ae3e321cdb85c5b8094a3903908c30849f90368d06cad"
+    },
+    {
+      "candidate": "temporal_t1",
+      "domain": "episodes",
+      "path": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/reports/holdout/temporal_t1-episodes.json",
+      "sha256": "98732040adef71172e2439ed5d17b83182e8c6c418b1fc5c51099d954e0ae3a1"
+    },
+    {
+      "candidate": "temporal_t2",
+      "domain": "test",
+      "path": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/reports/holdout/temporal_t2-test.json",
+      "sha256": "bea2942f8e24c134152e0fff9103e33d060cf69929d47fa6146e8435c306773f"
+    },
+    {
+      "candidate": "temporal_t2",
+      "domain": "ood",
+      "path": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/reports/holdout/temporal_t2-ood.json",
+      "sha256": "fcf54bef31414576ce86c81af0224cf0ba10c35890d865547de439fe5adef384"
+    },
+    {
+      "candidate": "temporal_t2",
+      "domain": "counterfactuals",
+      "path": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/reports/holdout/temporal_t2-counterfactuals.json",
+      "sha256": "44e328228bc125c92cfed457ea968eb3ff1835c9262a7ae446b8682411dbb725"
+    },
+    {
+      "candidate": "temporal_t2",
+      "domain": "episodes",
+      "path": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/reports/holdout/temporal_t2-episodes.json",
+      "sha256": "1eace782465c63c7b8c15e049f4fb35099ca61e3754b98c38941308e0ac7f31c"
+    }
+  ],
+  "schema": "rillml-v6-noprobe-report-verification-v1",
+  "status": "PASS",
+  "track": "holdout"
+}

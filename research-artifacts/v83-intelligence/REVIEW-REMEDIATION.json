@@ -7,8 +7,20 @@
       "severity": "acceptance-limiting",
       "finding": "V83_EXECUTION.md section 46 says old v6 holdout uses --no-probes 'consistent with formal protocol', but the registered protocol has allow_probes=true and evaluate_v6.py rejects --no-probes unless the protocol says false.",
       "observed": "All 32 v6 holdout reports record allow_probes=true. Running --no-probes with the frozen protocol would fail before evaluation.",
-      "remediation": "No protocol/manifest/freeze rewrite and no selective rerun. Preserve probe-enabled v6 metrics as a separate research track. Old no-probe v6 gates remain NOT_RUN / cannot be claimed PASS. A future no-probe study needs its own preregistration, protocol, validation and holdout generation.",
-      "status": "DISCLOSED_CONTRACT_CONFLICT_NOT_CLAIMED_PASS"
+      "remediation": "The original protocol/freeze/manifests were not rewritten. A separately registered no-probe track was then executed with domain=validation, allow_probes=false, its own seed registry, Validation and one holdout. It reused the eight frozen v8.3 finalist assets and changed only the evaluation-protocol identity. All 32 holdout reports and 8 Validation reports passed identity, seed, episode-count, feedback-drain and zero-probe checks. Original probe-enabled results remain a separate track. This resolves the executable no-probe contract conflict, not every legacy adaptive/teacher training-comparison requirement.",
+      "status": "RESOLVED_BY_INDEPENDENT_NOPROBE_TRACK",
+      "resolutionEvidence": {
+        "archive": "noprobe-v6/",
+        "protocolSha256": "dc7e98a13d1422f675afb7b892f6afb63cf37f26a7ff0ccd1522ba632324ebda",
+        "validationManifestSha256": "a4595ec42ff1892105985ae9192367a068f33a51a184f2cfc4f1b7cd2fe10b0b",
+        "holdoutManifestSha256": "60d471bdc4c5ceec1a98487dbad07bdd62e79823deca9411712d824065a77398",
+        "holdoutReportsVerified": 32,
+        "validationReportsAggregatedByLegacyDriver": 8,
+        "originalFinalFreezeSha256Unchanged": "43b21d332ce9e4499abbc6d686ce89c5b7991899e8d98bd064ade385adf5a81e",
+        "recoveryFormula": "FAIL for all eight candidates",
+        "contextualReferenceFormula": "FAIL for all eight candidates",
+        "originalAdaptiveTeacherGates": "NOT_APPLICABLE to this eight-finalist freeze; historical K05 verify-comparison remained NOT_RUN because its preserved binary is not executable on this macOS host"
+      }
     },
     {
       "id": "R2-preview-training-manifest-hash",
@@ -31,8 +43,25 @@
     "resource_benchmark": "An exclusive post-evaluation benchmark replaced the contended draft for final resource summary. It remains a Python-transport diagnostic, not a production p95 certification.",
     "evidence_index_and_commit": "Generated; final commit/push recorded in DELIVERY.json."
   },
+  "reviewFollowup": {
+    "scope": "fresh-context read-only review of the no-probe runner and archived evidence",
+    "findings": [
+      {
+        "severity": "medium",
+        "finding": "context_drift calculation initially omitted the aggregate mean-improvement condition.",
+        "resolution": "Added mean baseline/student improvement with the registered 5% or near-zero 0.002 rule, plus a regression test where four seed wins coexist with a severe mean regression and must FAIL. All eight real candidates remained FAIL."
+      },
+      {
+        "severity": "medium",
+        "finding": "Report verification initially checked seed counts and episode kinds but did not exactly match report seed keys to the manifest per domain.",
+        "resolution": "Added exact per-domain seed-set checks for test/OOD/CF and episode IDs, with rejection tests. Revalidated all 32 holdout and 8 Validation reports against their manifests."
+      }
+    ],
+    "limitation": "The follow-up review was targeted, not a full independent AC sign-off; adapter/launcher identity and OS isolation were not independently re-audited."
+  },
   "not_claimed": [
-    "old no-probe v6 gate PASS",
+    "original paired-online/paired-frozen adaptiveIncrement or teacherIncrement PASS",
+    "historical K05 verify-comparison PASS",
     "embedded Preview training-manifest identity resolved",
     "independent blind holdout",
     "bit-exact Native/WASM post-update canonical SHA",

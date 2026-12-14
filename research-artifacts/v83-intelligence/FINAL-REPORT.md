@@ -94,11 +94,32 @@ history_a/history_b 的 step-64 后 regret 已按 profile 保存在 `neural-hist
 
 所有候选 counterfactuals 均未全对；旧 contextualIncrement、adaptiveIncrement、recoveryRisk、teacherIncrement 等仍需按原门禁分别裁决，本报告不将其写成 PASS。
 
-**v6 探测契约冲突**：V83_EXECUTION 第46行要求旧 v6 holdout 使用 `--no-probes`，但全局注册协议为 `allow_probes=true`，`evaluate_v6.py` 会拒绝与协议不一致的 `--no-probes`。本轮 32 份 v6 报告因此全部是 **probe-enabled** 结果，旧 no-probe v6 门禁保持 `NOT_RUN`，不能写 PASS；probe-enabled 指标只作独立研究轨。未来 no-probe 研究必须另建预注册、Validation 与 holdout。
+**v6 探测契约冲突（原始 probe 轨）**：V83_EXECUTION 第46行要求旧 v6 holdout 使用 `--no-probes`，但全局注册协议为 `allow_probes=true`，`evaluate_v6.py` 会拒绝与协议不一致的 `--no-probes`。上述 32 份原始 v6 报告因此全部是 **probe-enabled** 结果；该轨不能写成 no-probe PASS。随后已另建独立 no-probe 研究轨并真实完成，见下节；原协议、freeze、holdout 和这些 probe-enabled 数字均未改写。
 
 **Preview 内嵌训练 manifest 身份不匹配**：所有 pack 的 `manifest.trainingManifestSha256` 仍复制历史 K05 shared 值 `ed23c518…`，不是本轮外部训练 manifest（例如 MLP `e262d44f…`、Temporal `b4fb0874…`）。v8.3 freeze 已绑定并核验实际外部 `training_manifest` 文件 SHA，但不能宣称 Preview 内嵌训练出处可解析到本轮报告。冻结后未重新打包或重跑 holdout；该限制与修复项见 `REVIEW-REMEDIATION.json`。
 
 旧 `rillml-validation-driver.py aggregate` 仅接受 `allow_probes=false` 的训练回合报告，已对当前允许 probe 的报告真实返回 exit 2；旧 `verify-comparison` 也未伪造 no-probe round/result/commandEvidence，最终记录为不适用/未完成，而非通过。
+
+## 独立 no-probe v6 修复轨
+
+为消除 R1 的可执行契约冲突，后续另建 `../.rillml-v83-noprobe` 实验根和独立 registry，没有改写原全局协议、final freeze、v6 projection 或一次性 holdout。新协议为 `domain=validation, allow_probes=false, no_probes=true`，SHA256 `dc7e98a13d1422f675afb7b892f6afb63cf37f26a7ff0ccd1522ba632324ebda`。新 Validation manifest 为 `a4595ec4…`（600 行、5 个新 seed），新 holdout manifest 为 `60d471bd…`（test/OOD/CF/60 episodes × 8）。种子同时排除原 v6/v8/neural registry 已用值；首次 Validation 目录准备失败预留的五个 seed 也保留为 consumed，没有删除重试记录。
+
+八个 finalist 的五项非协议资产逐一匹配原 v8.3 freeze，仅 `protocol_sha256` 替换为新 false 协议。该轨复用已冻结模型，不重新训练、不重新选模，也不是第三轮 Validation。8 份 Validation 报告均被仓库原版 `rillml-validation-driver.py aggregate` 接受；32 份 holdout 报告全部通过 manifest/六项 artifact 哈希、5 seeds、60 episodes、`probes=0/probe_cap=0`、trace 无 probe、步数及反馈 drain 守恒核验。这里的 `PASS` 仅指 no-probe 执行与证据完整性，不是智能增量 PASS。
+
+| 候选 | test regret | OOD regret | episodes macro | CF passed | recovery windows | context reference |
+|---|---:|---:|---:|---:|---:|---|
+| context_ewma | 0.03461 | 0.02479 | 0.03855 | 90/160 | 0/5 | FAIL |
+| shared | 0.03461 | 0.02479 | 0.10440 | 90/160 | 0/5 | FAIL |
+| strong_simple | 0.03929 | 0.02967 | 0.05092 | 88/160 | 0/5 | FAIL |
+| linear_scalar | 0.07187 | 0.03483 | 0.08945 | 72/160 | 0/5 | FAIL |
+| mlp_scalar | 0.08847 | 0.04999 | 0.08954 | 71/160 | 0/5 | FAIL |
+| history_pooling | 0.05980 | 0.04754 | 0.14770 | 74/160 | 5/5，但负效用执行率守卫失败 | FAIL |
+| temporal_t1 | 0.05980 | 0.04754 | 0.14770 | 74/160 | 5/5，但负效用执行率守卫失败 | FAIL |
+| temporal_t2 | 0.05980 | 0.04754 | 0.14738 | 74/160 | 5/5，但负效用执行率守卫失败 | FAIL |
+
+contextual 列是按原 `frozenSimpleBaselineByKind` 对同一批新 episode 的 **Python no-probe 参考策略**计算；参考基线不是 Rust 候选证据。八候选均未满足原 contextual 全场景约束，context_drift 胜出数最高仅 1/5。pooling/T1/T2 虽在 5/5 seed 找到恢复窗口，但 stress 期负效用执行率达到 1.0，故 `recoveryRiskFormula` 仍为 `FAIL`。
+
+原 `adaptiveIncrement` 的 paired-online↔paired-frozen 和 `teacherIncrement` 的 teacher↔paired 不在这八候选冻结队列中，标 `NOT_APPLICABLE`，不拿其它配对替代。尝试用保留的 K05 teacher/paired 原始训练证据补跑新 Validation 时，发现 `rill-adaptive-v71a` 在本机为不可执行的异构二进制（`exec format error`），current/same-snapshot adapter 均在首个 inspect 前失败，因此历史 `verify-comparison` 仍为 `NOT_RUN`；没有换 binary 冒充原冻结身份。完整身份、逐 seed 序号指标、报告 SHA 和失败尝试记录见 `noprobe-v6/`。
 
 ## 教师迁移
 

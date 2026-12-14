@@ -1,0 +1,12 @@
+{
+  "manifest_sha256": "a4595ec42ff1892105985ae9192367a068f33a51a184f2cfc4f1b7cd2fe10b0b",
+  "protocol_sha256": "dc7e98a13d1422f675afb7b892f6afb63cf37f26a7ff0ccd1522ba632324ebda",
+  "schema": "rillml-v6-noprobe-validation-seeds-v1",
+  "validationSeeds": [
+    3997328906153397194,
+    3230906534922525686,
+    237949810241868030,
+    182337191619718086,
+    154945036417630185
+  ]
+}

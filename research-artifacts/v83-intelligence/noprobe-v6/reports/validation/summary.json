@@ -1,0 +1,166 @@
+{
+  "candidates": {
+    "context_ewma": {
+      "validation": {
+        "admission_violations": 0,
+        "coverage": 0.8316666666666667,
+        "identity_changed": 0,
+        "identity_invalid": 0,
+        "macro_regret": 0.0035519652,
+        "n": 5,
+        "scene_weighted_regret": 0.0035519651999999994,
+        "scenes": 600,
+        "sla_timeouts": 0
+      }
+    },
+    "history_pooling": {
+      "validation": {
+        "admission_violations": 0,
+        "coverage": 0.8966666666666666,
+        "identity_changed": 0,
+        "identity_invalid": 0,
+        "macro_regret": 0.021284302416666668,
+        "n": 5,
+        "scene_weighted_regret": 0.021284302416666668,
+        "scenes": 600,
+        "sla_timeouts": 0
+      }
+    },
+    "linear_scalar": {
+      "validation": {
+        "admission_violations": 0,
+        "coverage": 0.855,
+        "identity_changed": 0,
+        "identity_invalid": 0,
+        "macro_regret": 0.028201659950000003,
+        "n": 5,
+        "scene_weighted_regret": 0.02820165995,
+        "scenes": 600,
+        "sla_timeouts": 0
+      }
+    },
+    "mlp_scalar": {
+      "validation": {
+        "admission_violations": 0,
+        "coverage": 0.87,
+        "identity_changed": 0,
+        "identity_invalid": 0,
+        "macro_regret": 0.044266435833333326,
+        "n": 5,
+        "scene_weighted_regret": 0.04426643583333333,
+        "scenes": 600,
+        "sla_timeouts": 0
+      }
+    },
+    "shared": {
+      "validation": {
+        "admission_violations": 0,
+        "coverage": 0.8316666666666667,
+        "identity_changed": 0,
+        "identity_invalid": 0,
+        "macro_regret": 0.0035519652,
+        "n": 5,
+        "scene_weighted_regret": 0.0035519651999999994,
+        "scenes": 600,
+        "sla_timeouts": 0
+      }
+    },
+    "strong_simple": {
+      "validation": {
+        "admission_violations": 0,
+        "coverage": 0.8566666666666667,
+        "identity_changed": 0,
+        "identity_invalid": 0,
+        "macro_regret": 0.006658525333333333,
+        "n": 5,
+        "scene_weighted_regret": 0.006658525333333333,
+        "scenes": 600,
+        "sla_timeouts": 0
+      }
+    },
+    "temporal_t1": {
+      "validation": {
+        "admission_violations": 0,
+        "coverage": 0.8966666666666666,
+        "identity_changed": 0,
+        "identity_invalid": 0,
+        "macro_regret": 0.021284302416666668,
+        "n": 5,
+        "scene_weighted_regret": 0.021284302416666668,
+        "scenes": 600,
+        "sla_timeouts": 0
+      }
+    },
+    "temporal_t2": {
+      "validation": {
+        "admission_violations": 0,
+        "coverage": 0.8966666666666666,
+        "identity_changed": 0,
+        "identity_invalid": 0,
+        "macro_regret": 0.021284302416666668,
+        "n": 5,
+        "scene_weighted_regret": 0.021284302416666668,
+        "scenes": 600,
+        "sla_timeouts": 0
+      }
+    }
+  },
+  "manifest_sha256": "a4595ec42ff1892105985ae9192367a068f33a51a184f2cfc4f1b7cd2fe10b0b",
+  "meaning": "all expected reports, frozen hashes and zero-probe invariants verified; no increment gate implied",
+  "protocol_sha256": "dc7e98a13d1422f675afb7b892f6afb63cf37f26a7ff0ccd1522ba632324ebda",
+  "qualification": "nonblind synthetic; OS isolation and durable Rust evidence are separate checks",
+  "report_count": 8,
+  "reports": [
+    {
+      "candidate": "context_ewma",
+      "domain": "validation",
+      "path": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/reports/validation/context_ewma-validation.json",
+      "sha256": "e2f75ebf58994d978bdf9dc1219a68230fa01b6627603fe1c9f15fc68012b418"
+    },
+    {
+      "candidate": "history_pooling",
+      "domain": "validation",
+      "path": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/reports/validation/history_pooling-validation.json",
+      "sha256": "fd6433734515ec6b508831697bc6f5c59229a799ca61abceb09047db45322a1c"
+    },
+    {
+      "candidate": "linear_scalar",
+      "domain": "validation",
+      "path": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/reports/validation/linear_scalar-validation.json",
+      "sha256": "b907b404743bad249d9c731083e25245a5db3655a5db586f2d787a63948125b8"
+    },
+    {
+      "candidate": "mlp_scalar",
+      "domain": "validation",
+      "path": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/reports/validation/mlp_scalar-validation.json",
+      "sha256": "05e31deea597505c604647f8fa02496a2697456ad1c2314bf53d9d522072d0f1"
+    },
+    {
+      "candidate": "shared",
+      "domain": "validation",
+      "path": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/reports/validation/shared-validation.json",
+      "sha256": "2a16cd38576b413695392a300ac09445e7a207fd35c006ed09cbf0c7abf5979f"
+    },
+    {
+      "candidate": "strong_simple",
+      "domain": "validation",
+      "path": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/reports/validation/strong_simple-validation.json",
+      "sha256": "132e8a47c84d1ee8c5e005a6c89edb9ee75b242d990a5e9771edb0d0c3dcb99a"
+    },
+    {
+      "candidate": "temporal_t1",
+      "domain": "validation",
+      "path": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/reports/validation/temporal_t1-validation.json",
+      "sha256": "f762fcd873375359493e43d1d11d48f754abfa769305bc49d7834f9a32c2e683"
+    },
+    {
+      "candidate": "temporal_t2",
+      "domain": "validation",
+      "path": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/reports/validation/temporal_t2-validation.json",
+      "sha256": "45ccc792255af7c76497f6f21502af284f40a91503fd54ab5fb661fcc2411103"
+    }
+  ],
+  "schema": "rillml-v6-noprobe-report-verification-v1",
+  "status": "PASS",
+  "track": "validation"
+}

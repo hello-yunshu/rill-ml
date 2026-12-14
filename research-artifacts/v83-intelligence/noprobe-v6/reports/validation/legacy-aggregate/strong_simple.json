@@ -1,0 +1,113 @@
+{
+  "schema": "rillml-validation-aggregate-v2",
+  "candidates": {
+    "strong_simple": {
+      "reportPath": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/reports/validation/strong_simple-validation.json",
+      "reportSha256": "132e8a47c84d1ee8c5e005a6c89edb9ee75b242d990a5e9771edb0d0c3dcb99a",
+      "candidate": "strong_simple",
+      "round": "round1",
+      "manifestSha256": "a4595ec42ff1892105985ae9192367a068f33a51a184f2cfc4f1b7cd2fe10b0b",
+      "artifactHashes": {
+        "binary_sha256": "aebd427970d92d4b04b6d28706e5d7fb327904eb8f48a9c56f5eaf4ef2c1f096",
+        "model_sha256": "771f82f33631102c99937ad04ec33610b14448aff09e09e27aaaa719923a2eb1",
+        "configuration_sha256": "bd62e9911092479899bb655fcb5201a2c260abcaf56edf96b8fd81e390c5c5e7",
+        "training_manifest_sha256": "53f13eae0586d908d402c53790e1abe57d5502c75c3f003335958965cd75edcd",
+        "protocol_sha256": "dc7e98a13d1422f675afb7b892f6afb63cf37f26a7ff0ccd1522ba632324ebda",
+        "initial_state_sha256": "10199f2ee6a48c98fefa7cc1bab31de19bfaed1e095ca9d9d574859c129d437a"
+      },
+      "seedCount": 5,
+      "seedSetSha256": "e180a86ca9a7afcbe296bfc6578315ead2d8a855638db9118467456f7fb07c3b",
+      "scenes": 600,
+      "meanRegret": 0.006658525333333333,
+      "meanUtility": 0.3546182773166667,
+      "multiRegret": 0.0059284029238329235,
+      "multiCount": 407,
+      "coverage": 0.8566666666666667,
+      "selectedCount": 514,
+      "rejections": 86,
+      "admissionViolations": 0,
+      "slaTimeouts": 0,
+      "noLegal": 56,
+      "allLegalNegative": 57,
+      "identityProbeChanged": 0,
+      "identityProbeInvalid": 0,
+      "bySeed": {
+        "seed-1": {
+          "meanRegret": 0.005344518833333334,
+          "multiRegret": 0.0058623355,
+          "coverage": 0.85,
+          "admissionViolations": 0,
+          "rejections": 18,
+          "slaTimeouts": 0
+        },
+        "seed-2": {
+          "meanRegret": 0.009854863583333333,
+          "multiRegret": 0.0059923564197530855,
+          "coverage": 0.8833333333333333,
+          "admissionViolations": 0,
+          "rejections": 14,
+          "slaTimeouts": 0
+        },
+        "seed-3": {
+          "meanRegret": 0.0033361339166666656,
+          "multiRegret": 0.002516566097560974,
+          "coverage": 0.85,
+          "admissionViolations": 0,
+          "rejections": 18,
+          "slaTimeouts": 0
+        },
+        "seed-4": {
+          "meanRegret": 0.009465662333333335,
+          "multiRegret": 0.011834560897435899,
+          "coverage": 0.8583333333333333,
+          "admissionViolations": 0,
+          "rejections": 17,
+          "slaTimeouts": 0
+        },
+        "seed-5": {
+          "meanRegret": 0.005291448,
+          "multiRegret": 0.00382602453488372,
+          "coverage": 0.8416666666666667,
+          "admissionViolations": 0,
+          "rejections": 19,
+          "slaTimeouts": 0
+        }
+      },
+      "qualification": "NOT_RUN: actual Rust binary/OS isolation/independently observed durable file and learning evidence required"
+    }
+  },
+  "comparison": {
+    "round": "round1",
+    "manifestSha256": "a4595ec42ff1892105985ae9192367a068f33a51a184f2cfc4f1b7cd2fe10b0b",
+    "seedSetSha256": "e180a86ca9a7afcbe296bfc6578315ead2d8a855638db9118467456f7fb07c3b",
+    "seedCount": 5,
+    "sharedArtifactHashes": {
+      "binary_sha256": "aebd427970d92d4b04b6d28706e5d7fb327904eb8f48a9c56f5eaf4ef2c1f096",
+      "configuration_sha256": "bd62e9911092479899bb655fcb5201a2c260abcaf56edf96b8fd81e390c5c5e7",
+      "protocol_sha256": "dc7e98a13d1422f675afb7b892f6afb63cf37f26a7ff0ccd1522ba632324ebda"
+    },
+    "preRegisteredSeedIdentityVerified": true,
+    "manifestSeedIdentityVerified": true,
+    "singleRoundVerified": true,
+    "referenceReportsSkipped": []
+  },
+  "validationManifest": {
+    "path": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/private/validation-attempt2/manifest.json",
+    "sha256": "a4595ec42ff1892105985ae9192367a068f33a51a184f2cfc4f1b7cd2fe10b0b",
+    "rows": 600,
+    "bytes": 840338,
+    "inputSha256": "10ca5710c2104dd8354f14ce868c56f2bd549d38ed24fe4a287bb0142c26c03d",
+    "inputBytesVerified": true,
+    "inputRowsVerified": true,
+    "inputPath": "/Users/yunshu/Documents/GitHub/.rillml-v83-noprobe/private/validation-attempt2/validation.jsonl"
+  },
+  "verification": {
+    "reportConsistency": "PASS",
+    "unverified": [
+      "trainingInputsAndBudget (use verify-comparison evidence index)",
+      "trainingManifestModelPackAndActualAssetBytes (use verify-comparison evidence index)",
+      "sourceShaDirtyPatchAgainstGitAndSnapshot (recorded fields only unless separately reverified)"
+    ]
+  },
+  "note": "weighted directly from unmodified evaluate_v6.py per-seed output; no oracle access; PASS here is report consistency only unless listed checks are verified"
+}

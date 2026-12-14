@@ -1,0 +1,58 @@
+{
+  "schema": "rillml-v6-noprobe-execution-attempts-v1",
+  "preparedBeforeHoldout": true,
+  "validation": [
+    {
+      "attempt": 1,
+      "binding": "registry/validation-binding.json",
+      "status": "FAILED_BEFORE_DATA_OUTPUT",
+      "reason": "private/ parent directory did not exist; old generator failed before writing validation data. Reserved seeds retained as consumed.",
+      "dataReportProduced": false
+    },
+    {
+      "attempt": 2,
+      "binding": "registry/validation-binding-attempt2.json",
+      "completion": "registry/validation-complete-attempt2.json",
+      "status": "COMPLETE",
+      "manifestSha256": "a4595ec42ff1892105985ae9192367a068f33a51a184f2cfc4f1b7cd2fe10b0b"
+    },
+    {
+      "candidate": "shared",
+      "status": "FIRST_EVALUATION_COMPUTED_BUT_REPORT_WRITE_FAILED",
+      "reason": "reports/validation parent directory did not exist when evaluate_v6.py opened its new report.",
+      "reportProduced": false,
+      "preservedLog": "logs/validation/shared-validation.log",
+      "recovery": "created report parent directory and reran the same frozen Validation; no data or protocol change"
+    }
+  ],
+  "legacyK05Comparison": [
+    {
+      "candidates": ["teacher", "paired"],
+      "status": "NOT_RUN",
+      "reason": "The preserved historical binary rill-adaptive-v71a is not executable on this macOS host (exec format error). Both current and same-snapshot Python adapters failed at initial inspect. No report was produced and no alternative binary was substituted for the historical freeze.",
+      "preservedLogs": [
+        "logs/validation-legacy/teacher.log",
+        "logs/validation-legacy/paired.log",
+        "logs/validation-legacy/teacher-legacy-adapter.log",
+        "logs/validation-legacy/paired-legacy-adapter.log"
+      ]
+    }
+  ],
+  "holdout": {
+    "attempt": 1,
+    "binding": "registry/holdout-binding.json",
+    "manifestSha256": "60d471bdc4c5ceec1a98487dbad07bdd62e79823deca9411712d824065a77398",
+    "regeneration": false,
+    "candidates": [
+      "strong_simple",
+      "shared",
+      "context_ewma",
+      "linear_scalar",
+      "mlp_scalar",
+      "history_pooling",
+      "temporal_t1",
+      "temporal_t2"
+    ],
+    "note": "Independent secondary no-probe confirmation using the original v8.3 finalist assets; no retraining, reselection, threshold change or substitution into the original probe-enabled holdout."
+  }
+}

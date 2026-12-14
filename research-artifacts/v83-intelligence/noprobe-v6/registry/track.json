@@ -1,0 +1,7 @@
+{
+  "originalFinalFreezeSha256": "43b21d332ce9e4499abbc6d686ce89c5b7991899e8d98bd064ade385adf5a81e",
+  "protocolSha256": "dc7e98a13d1422f675afb7b892f6afb63cf37f26a7ff0ccd1522ba632324ebda",
+  "schema": "rillml-v83-v6-noprobe-track-v1",
+  "scope": "secondary no-probe v6 validation/holdout only; does not alter the original three-domain freeze",
+  "sourceGlobalProtocolSha256": "3f0c7737d32f359ddee709c652dee45f5b93f39b1ad95abbd780fb0da4f3634d"
+}
