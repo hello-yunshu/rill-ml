@@ -1,0 +1,42 @@
+{
+  "schema": "rillml-v83-review-remediation-v1",
+  "reviewer": "fresh-context independent general-purpose read-only agent",
+  "findings": [
+    {
+      "id": "R1-v6-probe-contract-conflict",
+      "severity": "acceptance-limiting",
+      "finding": "V83_EXECUTION.md section 46 says old v6 holdout uses --no-probes 'consistent with formal protocol', but the registered protocol has allow_probes=true and evaluate_v6.py rejects --no-probes unless the protocol says false.",
+      "observed": "All 32 v6 holdout reports record allow_probes=true. Running --no-probes with the frozen protocol would fail before evaluation.",
+      "remediation": "No protocol/manifest/freeze rewrite and no selective rerun. Preserve probe-enabled v6 metrics as a separate research track. Old no-probe v6 gates remain NOT_RUN / cannot be claimed PASS. A future no-probe study needs its own preregistration, protocol, validation and holdout generation.",
+      "status": "DISCLOSED_CONTRACT_CONFLICT_NOT_CLAIMED_PASS"
+    },
+    {
+      "id": "R2-preview-training-manifest-hash",
+      "severity": "identity-chain",
+      "finding": "Preview pack manifest.trainingManifestSha256 was copied from the historical K05 shared asset (ed23c518...) and was not updated to the external v8.3 training manifest. This affects all evaluated packs including shared and is distinct from the external training_manifest file hash frozen by v8.3 specs.",
+      "observed": "For mlp_scalar external manifest is e262d44f..., temporal T0 is b4fb0874..., while pack metadata says ed23c518.... The referenced ed23... is a historical K05 training manifest, not the current external file.",
+      "remediation": "Do not repack after holdout or alter frozen bytes. Record the mismatch and preserve original packs. v8.3 freeze still binds the actual external training manifest SHA and tool verification passed; however the claim that Preview embedded training provenance resolves to the current training report is NOT_VERIFIED. Future assets must set this field before signing and validation.",
+      "status": "DISCLOSED_EMBEDDED_PROVENANCE_MISMATCH"
+    },
+    {
+      "id": "R3-registration-semantics",
+      "severity": "preregistration-fidelity",
+      "finding": "linear_scalar used AdaGrad+residual rather than registered SGD/direct utility; mlp_scalar used residual=true rather than registered false; adaptiveMemory used profile-scaled half-lives rather than fixed registered values.",
+      "remediation": "Disclosed in REGISTRATION-DEVIATIONS.json without rewriting protocol or freeze. Negative conclusions apply to actual evaluated variants; literal configuration compliance is not claimed.",
+      "status": "DISCLOSED"
+    }
+  ],
+  "resolved_after_review": {
+    "final_metric_results": "All 64 dynamic reports (40 v8 episode + 24 neural) passed qualify_intelligence.py; metric-results.json generated. Reviewer's pending Neural note is superseded.",
+    "resource_benchmark": "An exclusive post-evaluation benchmark replaced the contended draft for final resource summary. It remains a Python-transport diagnostic, not a production p95 certification.",
+    "evidence_index_and_commit": "Generated; final commit/push recorded in DELIVERY.json."
+  },
+  "not_claimed": [
+    "old no-probe v6 gate PASS",
+    "embedded Preview training-manifest identity resolved",
+    "independent blind holdout",
+    "bit-exact Native/WASM post-update canonical SHA",
+    "calibration metrics",
+    "production default improvement"
+  ]
+}

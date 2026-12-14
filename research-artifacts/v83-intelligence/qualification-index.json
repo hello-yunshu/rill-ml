@@ -1,0 +1,367 @@
+{
+  "freeze": "/Users/yunshu/Documents/GitHub/.rillml-v83/registry/final-freeze.json",
+  "protocol": "/Users/yunshu/Documents/GitHub/.rillml-v83/protocol.json",
+  "specs": "/Users/yunshu/Documents/GitHub/.rillml-v83/specs.json",
+  "tracks": {
+    "neural": {
+      "comparisons": [
+        [
+          "context_ewma",
+          "strong_simple"
+        ],
+        [
+          "history_pooling",
+          "strong_simple"
+        ],
+        [
+          "linear_scalar",
+          "strong_simple"
+        ],
+        [
+          "mlp_scalar",
+          "linear_scalar"
+        ],
+        [
+          "mlp_scalar",
+          "strong_simple"
+        ],
+        [
+          "shared",
+          "strong_simple"
+        ],
+        [
+          "temporal_t1",
+          "history_pooling"
+        ],
+        [
+          "temporal_t1",
+          "strong_simple"
+        ],
+        [
+          "temporal_t2",
+          "history_pooling"
+        ],
+        [
+          "temporal_t2",
+          "strong_simple"
+        ],
+        [
+          "temporal_t2",
+          "temporal_t1"
+        ]
+      ],
+      "manifest": "/Users/yunshu/Documents/GitHub/.rillml-v83/private/neural-holdout/manifest.json",
+      "manifest_sha256": "e70c8a32b407890490666d772cd412391dffd694b9384e5e5f0b1afe12be1d10",
+      "reports": [
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/neural/context_ewma-agent.json",
+          "sha256": "7f4eafe627849fdac79110c29176cf93a8c4825f08174c1da30e324c16c2d769"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/neural/context_ewma-fast.json",
+          "sha256": "18538eae4b801c280c1b6beb742f8c3e2f8aef00f62e6b57a9858bb3fcdb8447"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/neural/context_ewma-long.json",
+          "sha256": "b92c065bbae74893e15eec0b2f17b474c1f4e30199d8f3b1ba4eb6a0efaea507"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/neural/history_pooling-agent.json",
+          "sha256": "641a1ea711bc69be950e0399f53df8fe9e9f1b4b4e48a8cab147881acc6e8e22"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/neural/history_pooling-fast.json",
+          "sha256": "32753d75737fed4bb90afbd1ff0fbe9feb930088f86624e33528e1ecf255325f"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/neural/history_pooling-long.json",
+          "sha256": "5a055c5a35b9c5d7ea75a6067fdeb7d31e2983b87d6aff7c4498617d8c932f15"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/neural/linear_scalar-agent.json",
+          "sha256": "79a521a43ac8315a64a2d7d67a9098c09e7dd92ac1ca6367b70da0dbe89bd4f8"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/neural/linear_scalar-fast.json",
+          "sha256": "a5af992879a612ffc343b73c80aeb5f5c186b35dd7ed30e11f1634720ea094f8"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/neural/linear_scalar-long.json",
+          "sha256": "88607d2201b3858b2e3a0c0edc6cf958b9b2a241e4cc5889c0fcd49ccd4d739f"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/neural/mlp_scalar-agent.json",
+          "sha256": "b4cf5c12bdcf05e60efdb4a201ac0e91221cd3d8505bbb9e6459b57f9379fe08"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/neural/mlp_scalar-fast.json",
+          "sha256": "6ee79e2a22d736f50cbab09879b4d9c5f59b32be7026c774d7bd932e84f47175"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/neural/mlp_scalar-long.json",
+          "sha256": "6d4e4fd5af2f5333fd57ec2ea37fbacb45ed7777bdd9715f76c93f95a97bd1c6"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/neural/shared-agent.json",
+          "sha256": "6c1bd8fa764cb9e5a98d84fc0a3993fd5f093444f641afc063855dadbc4b7d31"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/neural/shared-fast.json",
+          "sha256": "1f762e0928866d12ff39fc61b1d4ce31f54a77766df1b7db1c52eeec7d143117"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/neural/shared-long.json",
+          "sha256": "a5de494febe3ae22d32c8bcc63a4023280be55ae4bad94a5448723f1d28a1f80"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/neural/strong_simple-agent.json",
+          "sha256": "865f35e7a92387876fafbe57e18d5f3fe6516bbc71799c2b0a846f7176a7b664"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/neural/strong_simple-fast.json",
+          "sha256": "4c61766ddbc215458cdf8becc3979d81c3c3b0d0af715d7fdcbf083ac076a8d5"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/neural/strong_simple-long.json",
+          "sha256": "b67771e632a011765b4b060dfc98b696289c6f8d63ca098bd54fe505d8c91db5"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/neural/temporal_t1-agent.json",
+          "sha256": "ffdc37e101928df6604932043fdf6bb65e71e4af4b3f4517cdaa6621b7c76962"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/neural/temporal_t1-fast.json",
+          "sha256": "4b2704d82447987ae1a35887bdc2134b85f5e3a3eef33e46166167bedcdf0690"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/neural/temporal_t1-long.json",
+          "sha256": "e5a25b4e3d3f10cb50e9453fcf9b918e589e241928a127136e0b4849b6171527"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/neural/temporal_t2-agent.json",
+          "sha256": "aa0509994c688987e40101c31bd3c59ef9eea9b9b20e302c4ab413023eaede35"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/neural/temporal_t2-fast.json",
+          "sha256": "9657bb2215bda3c680f9b95f9bd559bc907dae8a6b28906a4d3efa6c0f1573f2"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/neural/temporal_t2-long.json",
+          "sha256": "692d8fb5e89d54b51e814dd75231d7208b82108c4ca1a1d5eb90480ab5607dc5"
+        }
+      ]
+    },
+    "v8": {
+      "comparisons": [
+        [
+          "context_ewma",
+          "strong_simple"
+        ],
+        [
+          "history_pooling",
+          "strong_simple"
+        ],
+        [
+          "linear_scalar",
+          "strong_simple"
+        ],
+        [
+          "mlp_scalar",
+          "linear_scalar"
+        ],
+        [
+          "mlp_scalar",
+          "strong_simple"
+        ],
+        [
+          "shared",
+          "strong_simple"
+        ],
+        [
+          "temporal_t1",
+          "history_pooling"
+        ],
+        [
+          "temporal_t1",
+          "strong_simple"
+        ],
+        [
+          "temporal_t2",
+          "history_pooling"
+        ],
+        [
+          "temporal_t2",
+          "strong_simple"
+        ],
+        [
+          "temporal_t2",
+          "temporal_t1"
+        ]
+      ],
+      "manifest": "/Users/yunshu/Documents/GitHub/.rillml-v83/private/v8-holdout/manifest.json",
+      "manifest_sha256": "cf29e17ef55938cf4da649aa2be5040da1844a09ce7a7045164eeca0ec02acfb",
+      "reports": [
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/v8/context_ewma-agent-time.json",
+          "sha256": "513bb5419cf78f26763e8cb1418e3e947178e07dbbb8361e017b47f9329d08ef"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/v8/context_ewma-fast-compound.json",
+          "sha256": "a24b634b11a2688c4085c34215e52c4e9fccb8898fb09695947450d4666dde20"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/v8/context_ewma-fast-recover.json",
+          "sha256": "cd6a7bca3bbad7d961dcb66993b88c12a74b4d954bad61e79582aef25a4bae7c"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/v8/context_ewma-fast-time.json",
+          "sha256": "1d0c92b982ef2c77021d25501485550e27d19fc4f595a2ae0d293a04dddbcc5a"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/v8/context_ewma-long-time.json",
+          "sha256": "d54ce69a12b1deeb895ca8abcf690bbeb86208f8724b5271eaad59174067e3b4"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/v8/history_pooling-agent-time.json",
+          "sha256": "eacdd5aa6aace4904efc3f7ecc3625edce80ee4aad3b4c564ed788a94b36066e"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/v8/history_pooling-fast-compound.json",
+          "sha256": "d90da8caf1672f8307ef9d03e44971ae8bf19a067d36b5ec01cf178c393e97b8"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/v8/history_pooling-fast-recover.json",
+          "sha256": "d8d0785e735743ef30339f214236c9b23e23ab1428227c2db5f0051f9e76ecd5"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/v8/history_pooling-fast-time.json",
+          "sha256": "79c78b7783b61780ad1e44671740229d2db259bb9ae8f766531ea24fbc06854f"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/v8/history_pooling-long-time.json",
+          "sha256": "472c7d8482d185a60dabf00323c0a55f47aae3d2779b3dbc1c0ed006a67d956a"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/v8/linear_scalar-agent-time.json",
+          "sha256": "3301380eab57f21d4755dfdbb12483465360e340aaab9328629dddd90ecf00b2"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/v8/linear_scalar-fast-compound.json",
+          "sha256": "2031371e9b67dd020fa06ae6fe9d290f51fb0df2d07358037cf053e0086c48db"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/v8/linear_scalar-fast-recover.json",
+          "sha256": "ccbd78e3b04f7f8a77db31e64f36d026b3870c196d6ffb48ba5de30ac84508db"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/v8/linear_scalar-fast-time.json",
+          "sha256": "df85b9fb7e08b6b28791101d050fda0c2fcceef781681543c5de5c5542ffca24"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/v8/linear_scalar-long-time.json",
+          "sha256": "562c7fb8028563054bffee5458948761d8a2367892bd83a8d4a4162e9d36ada4"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/v8/mlp_scalar-agent-time.json",
+          "sha256": "13c7f463e3140e6030c045efcacc4fb742ce4c4fdf55786981996d3ae48ff499"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/v8/mlp_scalar-fast-compound.json",
+          "sha256": "e37e0bd1dd113330b72bf5245363936a45eda314264ba4c918b2942c593c0fce"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/v8/mlp_scalar-fast-recover.json",
+          "sha256": "34561148f1f91b256a731d53391ce78321842c5b655e5085de8477a14a6ae25d"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/v8/mlp_scalar-fast-time.json",
+          "sha256": "5f12af9b091e2a66ebc6e407c592aebc036699371bf322ccf394e1e69c41a9b2"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/v8/mlp_scalar-long-time.json",
+          "sha256": "32b59817f69a2a7ddfecbd2b9377985523f293fcef15ff728d356e18557a6e1d"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/v8/shared-agent-time.json",
+          "sha256": "4194a1b1a40cea6102eb5aab0b40f06f4dc478c167085d65a895d9146c52fc4e"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/v8/shared-fast-compound.json",
+          "sha256": "a4d016b1164d8f961ceebb6e03ec952b86247b60c822069b8c8e02740de7d92f"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/v8/shared-fast-recover.json",
+          "sha256": "12596eb215a3423e37c5766be79066b86199124ec493e3c843bf18481c331ed5"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/v8/shared-fast-time.json",
+          "sha256": "27de65bba448e0acc6e2fb0df428eeba9c7a7e765b5c564d965e7577891aa18a"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/v8/shared-long-time.json",
+          "sha256": "5e2d6746d0a728ada26daaf90a0304a18ca4e4519261948f4fe8331761c87d02"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/v8/strong_simple-agent-time.json",
+          "sha256": "92e64ed2064147326eca60bb62ccf7f45937545e29eab0407d0b983b492c0f52"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/v8/strong_simple-fast-compound.json",
+          "sha256": "acafa18f01ac406116a02dc7a5dcfb7aba7e6490af471b9cdde99e407f642e65"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/v8/strong_simple-fast-recover.json",
+          "sha256": "bd22601d927d4963990d08c69371e82af0a1cb8641b59b618db8d0a8740bfef3"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/v8/strong_simple-fast-time.json",
+          "sha256": "bd11bde1e3fc434d2fcd97e56e0c63a1a99f11e567aa3b9a798446193650e77d"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/v8/strong_simple-long-time.json",
+          "sha256": "b9f99d4749bd077a32b58dc66cbec372d4f47f6f16b39e4b4cd8ad7bab182c39"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/v8/temporal_t1-agent-time.json",
+          "sha256": "a91dbd277b9cd670fe4658f6e04d837deab56ea8eea1433f4a31392c4415aa0e"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/v8/temporal_t1-fast-compound.json",
+          "sha256": "f3bb5191f001013b7b9713de4b587a0588c49f116d08fce72088176afc6de117"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/v8/temporal_t1-fast-recover.json",
+          "sha256": "b0d3cefbd3cb8f99f1a543d424149a82945b0c928f45bf4fe5eb610cc52619c8"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/v8/temporal_t1-fast-time.json",
+          "sha256": "45c551bc155a47df29d3c70bf9df46b0fdb09cc85d44103767229d8cc67b57fd"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/v8/temporal_t1-long-time.json",
+          "sha256": "c065ffb6bd23f321af0308768f0c2d531b33043ccbe032ad140d824f010c6ec0"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/v8/temporal_t2-agent-time.json",
+          "sha256": "dd736bc533105ba3a00d15d51704608b73c4330f2076f7bb21fe9c0700050f3d"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/v8/temporal_t2-fast-compound.json",
+          "sha256": "9b1260a7b6d57ac02ae4ced852aebdd974b93b9c93f3bba4e91403104b98f567"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/v8/temporal_t2-fast-recover.json",
+          "sha256": "c44c07c15b47a1918cfa02571b4a12c2b4ee1c25b726996ed2ad9d86d4d90e92"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/v8/temporal_t2-fast-time.json",
+          "sha256": "945250b119e6b54399bc929d7539244fc56aed087f995ca6293605cc97784be4"
+        },
+        {
+          "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/reports/holdout/v8/temporal_t2-long-time.json",
+          "sha256": "990d350a34ab16eccf822de1e458e289e5775ad40e02467756b2b011831ebdad"
+        }
+      ]
+    }
+  }
+}

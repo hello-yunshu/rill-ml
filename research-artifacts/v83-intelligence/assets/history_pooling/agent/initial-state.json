@@ -1,0 +1,7 @@
+{
+  "decision_epoch": 1,
+  "durable_sha256": "f6fe1460c61496af553599a91ddf118b85bfcf71965afcc32cb38f55c95fda8f",
+  "learning_updates": 1725,
+  "model_identity": "rillml.dev.routing:1.9.0-rc.1",
+  "state_revision": 0
+}

@@ -39,6 +39,7 @@ ed25519-dalek.workspace = true
 fs2.workspace = true
 hex.workspace = true
 rill-handler-api = { workspace = true }
+rill-intelligence = { version = "0.1.0", path = "../rill-intelligence" }
 rill-ml = { workspace = true, features = ["serde"] }
 rill-runtime-protocol = { workspace = true }
 semver.workspace = true

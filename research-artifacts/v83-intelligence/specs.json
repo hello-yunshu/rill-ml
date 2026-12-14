@@ -1,0 +1,438 @@
+{
+  "context_ewma": {
+    "agent": {
+      "argv": [
+        "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round1/context_ewma-agent.py",
+        "--profile",
+        "agent"
+      ],
+      "files": {
+        "adapter": "/Users/yunshu/Documents/GitHub/rill-ml/tools/rillml-eval-adapter.py",
+        "binary": "/Users/yunshu/Documents/GitHub/rill-ml/target/release/rill-adaptive",
+        "configuration": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/context_ewma/agent/configuration.json",
+        "initial_state": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/context_ewma/agent/initial-state.json",
+        "launcher": "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round1/context_ewma-agent.py",
+        "model": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/context_ewma/agent/model.previewpack",
+        "protocol": "/Users/yunshu/Documents/GitHub/.rillml-v83/protocol.json",
+        "training_manifest": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/context_ewma/agent/training-manifest.json"
+      }
+    },
+    "fast": {
+      "argv": [
+        "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round1/context_ewma-fast.py",
+        "--profile",
+        "fast"
+      ],
+      "files": {
+        "adapter": "/Users/yunshu/Documents/GitHub/rill-ml/tools/rillml-eval-adapter.py",
+        "binary": "/Users/yunshu/Documents/GitHub/rill-ml/target/release/rill-adaptive",
+        "configuration": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/context_ewma/fast/configuration.json",
+        "initial_state": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/context_ewma/fast/initial-state.json",
+        "launcher": "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round1/context_ewma-fast.py",
+        "model": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/context_ewma/fast/model.previewpack",
+        "protocol": "/Users/yunshu/Documents/GitHub/.rillml-v83/protocol.json",
+        "training_manifest": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/context_ewma/fast/training-manifest.json"
+      }
+    },
+    "long": {
+      "argv": [
+        "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round1/context_ewma-long.py",
+        "--profile",
+        "long"
+      ],
+      "files": {
+        "adapter": "/Users/yunshu/Documents/GitHub/rill-ml/tools/rillml-eval-adapter.py",
+        "binary": "/Users/yunshu/Documents/GitHub/rill-ml/target/release/rill-adaptive",
+        "configuration": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/context_ewma/long/configuration.json",
+        "initial_state": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/context_ewma/long/initial-state.json",
+        "launcher": "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round1/context_ewma-long.py",
+        "model": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/context_ewma/long/model.previewpack",
+        "protocol": "/Users/yunshu/Documents/GitHub/.rillml-v83/protocol.json",
+        "training_manifest": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/context_ewma/long/training-manifest.json"
+      }
+    }
+  },
+  "history_pooling": {
+    "agent": {
+      "argv": [
+        "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round2/history_pooling-agent.py",
+        "--profile",
+        "agent"
+      ],
+      "files": {
+        "adapter": "/Users/yunshu/Documents/GitHub/rill-ml/tools/rillml-eval-adapter.py",
+        "binary": "/Users/yunshu/Documents/GitHub/rill-ml/target/release/rill-adaptive",
+        "configuration": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round2/history_pooling/agent/configuration.json",
+        "initial_state": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round2/history_pooling/agent/initial-state.json",
+        "launcher": "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round2/history_pooling-agent.py",
+        "model": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round2/history_pooling/agent/model.previewpack",
+        "neural_initial": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round2/history_pooling/agent/neural-initial.json",
+        "protocol": "/Users/yunshu/Documents/GitHub/.rillml-v83/protocol.json",
+        "training_manifest": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round2/history_pooling/agent/training-manifest.json"
+      }
+    },
+    "fast": {
+      "argv": [
+        "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round2/history_pooling-fast.py",
+        "--profile",
+        "fast"
+      ],
+      "files": {
+        "adapter": "/Users/yunshu/Documents/GitHub/rill-ml/tools/rillml-eval-adapter.py",
+        "binary": "/Users/yunshu/Documents/GitHub/rill-ml/target/release/rill-adaptive",
+        "configuration": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round2/history_pooling/fast/configuration.json",
+        "initial_state": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round2/history_pooling/fast/initial-state.json",
+        "launcher": "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round2/history_pooling-fast.py",
+        "model": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round2/history_pooling/fast/model.previewpack",
+        "neural_initial": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round2/history_pooling/fast/neural-initial.json",
+        "protocol": "/Users/yunshu/Documents/GitHub/.rillml-v83/protocol.json",
+        "training_manifest": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round2/history_pooling/fast/training-manifest.json"
+      }
+    },
+    "long": {
+      "argv": [
+        "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round2/history_pooling-long.py",
+        "--profile",
+        "long"
+      ],
+      "files": {
+        "adapter": "/Users/yunshu/Documents/GitHub/rill-ml/tools/rillml-eval-adapter.py",
+        "binary": "/Users/yunshu/Documents/GitHub/rill-ml/target/release/rill-adaptive",
+        "configuration": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round2/history_pooling/long/configuration.json",
+        "initial_state": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round2/history_pooling/long/initial-state.json",
+        "launcher": "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round2/history_pooling-long.py",
+        "model": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round2/history_pooling/long/model.previewpack",
+        "neural_initial": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round2/history_pooling/long/neural-initial.json",
+        "protocol": "/Users/yunshu/Documents/GitHub/.rillml-v83/protocol.json",
+        "training_manifest": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round2/history_pooling/long/training-manifest.json"
+      }
+    }
+  },
+  "linear_scalar": {
+    "agent": {
+      "argv": [
+        "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round1/linear_scalar-agent.py",
+        "--profile",
+        "agent"
+      ],
+      "files": {
+        "adapter": "/Users/yunshu/Documents/GitHub/rill-ml/tools/rillml-eval-adapter.py",
+        "binary": "/Users/yunshu/Documents/GitHub/rill-ml/target/release/rill-adaptive",
+        "configuration": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/linear_scalar/agent/configuration.json",
+        "initial_state": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/linear_scalar/agent/initial-state.json",
+        "launcher": "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round1/linear_scalar-agent.py",
+        "model": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/linear_scalar/agent/model.previewpack",
+        "protocol": "/Users/yunshu/Documents/GitHub/.rillml-v83/protocol.json",
+        "training_manifest": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/linear_scalar/agent/training-manifest.json"
+      }
+    },
+    "fast": {
+      "argv": [
+        "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round1/linear_scalar-fast.py",
+        "--profile",
+        "fast"
+      ],
+      "files": {
+        "adapter": "/Users/yunshu/Documents/GitHub/rill-ml/tools/rillml-eval-adapter.py",
+        "binary": "/Users/yunshu/Documents/GitHub/rill-ml/target/release/rill-adaptive",
+        "configuration": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/linear_scalar/fast/configuration.json",
+        "initial_state": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/linear_scalar/fast/initial-state.json",
+        "launcher": "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round1/linear_scalar-fast.py",
+        "model": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/linear_scalar/fast/model.previewpack",
+        "protocol": "/Users/yunshu/Documents/GitHub/.rillml-v83/protocol.json",
+        "training_manifest": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/linear_scalar/fast/training-manifest.json"
+      }
+    },
+    "long": {
+      "argv": [
+        "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round1/linear_scalar-long.py",
+        "--profile",
+        "long"
+      ],
+      "files": {
+        "adapter": "/Users/yunshu/Documents/GitHub/rill-ml/tools/rillml-eval-adapter.py",
+        "binary": "/Users/yunshu/Documents/GitHub/rill-ml/target/release/rill-adaptive",
+        "configuration": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/linear_scalar/long/configuration.json",
+        "initial_state": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/linear_scalar/long/initial-state.json",
+        "launcher": "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round1/linear_scalar-long.py",
+        "model": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/linear_scalar/long/model.previewpack",
+        "protocol": "/Users/yunshu/Documents/GitHub/.rillml-v83/protocol.json",
+        "training_manifest": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/linear_scalar/long/training-manifest.json"
+      }
+    }
+  },
+  "mlp_scalar": {
+    "agent": {
+      "argv": [
+        "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round1/mlp_scalar-agent.py",
+        "--profile",
+        "agent"
+      ],
+      "files": {
+        "adapter": "/Users/yunshu/Documents/GitHub/rill-ml/tools/rillml-eval-adapter.py",
+        "binary": "/Users/yunshu/Documents/GitHub/rill-ml/target/release/rill-adaptive",
+        "configuration": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/mlp_scalar/agent/configuration.json",
+        "initial_state": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/mlp_scalar/agent/initial-state.json",
+        "launcher": "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round1/mlp_scalar-agent.py",
+        "model": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/mlp_scalar/agent/model.previewpack",
+        "neural_initial": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/mlp_scalar/agent/neural-initial.json",
+        "protocol": "/Users/yunshu/Documents/GitHub/.rillml-v83/protocol.json",
+        "training_manifest": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/mlp_scalar/agent/training-manifest.json"
+      }
+    },
+    "fast": {
+      "argv": [
+        "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round1/mlp_scalar-fast.py",
+        "--profile",
+        "fast"
+      ],
+      "files": {
+        "adapter": "/Users/yunshu/Documents/GitHub/rill-ml/tools/rillml-eval-adapter.py",
+        "binary": "/Users/yunshu/Documents/GitHub/rill-ml/target/release/rill-adaptive",
+        "configuration": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/mlp_scalar/fast/configuration.json",
+        "initial_state": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/mlp_scalar/fast/initial-state.json",
+        "launcher": "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round1/mlp_scalar-fast.py",
+        "model": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/mlp_scalar/fast/model.previewpack",
+        "neural_initial": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/mlp_scalar/fast/neural-initial.json",
+        "protocol": "/Users/yunshu/Documents/GitHub/.rillml-v83/protocol.json",
+        "training_manifest": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/mlp_scalar/fast/training-manifest.json"
+      }
+    },
+    "long": {
+      "argv": [
+        "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round1/mlp_scalar-long.py",
+        "--profile",
+        "long"
+      ],
+      "files": {
+        "adapter": "/Users/yunshu/Documents/GitHub/rill-ml/tools/rillml-eval-adapter.py",
+        "binary": "/Users/yunshu/Documents/GitHub/rill-ml/target/release/rill-adaptive",
+        "configuration": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/mlp_scalar/long/configuration.json",
+        "initial_state": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/mlp_scalar/long/initial-state.json",
+        "launcher": "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round1/mlp_scalar-long.py",
+        "model": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/mlp_scalar/long/model.previewpack",
+        "neural_initial": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/mlp_scalar/long/neural-initial.json",
+        "protocol": "/Users/yunshu/Documents/GitHub/.rillml-v83/protocol.json",
+        "training_manifest": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/mlp_scalar/long/training-manifest.json"
+      }
+    }
+  },
+  "shared": {
+    "agent": {
+      "argv": [
+        "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round1/shared-agent.py",
+        "--profile",
+        "agent"
+      ],
+      "files": {
+        "adapter": "/Users/yunshu/Documents/GitHub/rill-ml/tools/rillml-eval-adapter.py",
+        "binary": "/Users/yunshu/Documents/GitHub/rill-ml/target/release/rill-adaptive",
+        "configuration": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/shared/agent/configuration.json",
+        "initial_state": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/shared/agent/initial-state.json",
+        "launcher": "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round1/shared-agent.py",
+        "model": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/shared/agent/model.previewpack",
+        "protocol": "/Users/yunshu/Documents/GitHub/.rillml-v83/protocol.json",
+        "training_manifest": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/shared/agent/training-manifest.json"
+      }
+    },
+    "fast": {
+      "argv": [
+        "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round1/shared-fast.py",
+        "--profile",
+        "fast"
+      ],
+      "files": {
+        "adapter": "/Users/yunshu/Documents/GitHub/rill-ml/tools/rillml-eval-adapter.py",
+        "binary": "/Users/yunshu/Documents/GitHub/rill-ml/target/release/rill-adaptive",
+        "configuration": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/shared/fast/configuration.json",
+        "initial_state": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/shared/fast/initial-state.json",
+        "launcher": "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round1/shared-fast.py",
+        "model": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/shared/fast/model.previewpack",
+        "protocol": "/Users/yunshu/Documents/GitHub/.rillml-v83/protocol.json",
+        "training_manifest": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/shared/fast/training-manifest.json"
+      }
+    },
+    "long": {
+      "argv": [
+        "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round1/shared-long.py",
+        "--profile",
+        "long"
+      ],
+      "files": {
+        "adapter": "/Users/yunshu/Documents/GitHub/rill-ml/tools/rillml-eval-adapter.py",
+        "binary": "/Users/yunshu/Documents/GitHub/rill-ml/target/release/rill-adaptive",
+        "configuration": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/shared/long/configuration.json",
+        "initial_state": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/shared/long/initial-state.json",
+        "launcher": "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round1/shared-long.py",
+        "model": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/shared/long/model.previewpack",
+        "protocol": "/Users/yunshu/Documents/GitHub/.rillml-v83/protocol.json",
+        "training_manifest": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/shared/long/training-manifest.json"
+      }
+    }
+  },
+  "strong_simple": {
+    "agent": {
+      "argv": [
+        "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round1/strong_simple-agent.py",
+        "--profile",
+        "agent"
+      ],
+      "files": {
+        "adapter": "/Users/yunshu/Documents/GitHub/rill-ml/tools/rillml-eval-adapter.py",
+        "binary": "/Users/yunshu/Documents/GitHub/rill-ml/target/release/rill-adaptive",
+        "configuration": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/strong_simple/agent/configuration.json",
+        "initial_state": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/strong_simple/agent/initial-state.json",
+        "launcher": "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round1/strong_simple-agent.py",
+        "model": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/strong_simple/agent/model.previewpack",
+        "protocol": "/Users/yunshu/Documents/GitHub/.rillml-v83/protocol.json",
+        "training_manifest": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/strong_simple/agent/training-manifest.json"
+      }
+    },
+    "fast": {
+      "argv": [
+        "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round1/strong_simple-fast.py",
+        "--profile",
+        "fast"
+      ],
+      "files": {
+        "adapter": "/Users/yunshu/Documents/GitHub/rill-ml/tools/rillml-eval-adapter.py",
+        "binary": "/Users/yunshu/Documents/GitHub/rill-ml/target/release/rill-adaptive",
+        "configuration": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/strong_simple/fast/configuration.json",
+        "initial_state": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/strong_simple/fast/initial-state.json",
+        "launcher": "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round1/strong_simple-fast.py",
+        "model": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/strong_simple/fast/model.previewpack",
+        "protocol": "/Users/yunshu/Documents/GitHub/.rillml-v83/protocol.json",
+        "training_manifest": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/strong_simple/fast/training-manifest.json"
+      }
+    },
+    "long": {
+      "argv": [
+        "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round1/strong_simple-long.py",
+        "--profile",
+        "long"
+      ],
+      "files": {
+        "adapter": "/Users/yunshu/Documents/GitHub/rill-ml/tools/rillml-eval-adapter.py",
+        "binary": "/Users/yunshu/Documents/GitHub/rill-ml/target/release/rill-adaptive",
+        "configuration": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/strong_simple/long/configuration.json",
+        "initial_state": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/strong_simple/long/initial-state.json",
+        "launcher": "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round1/strong_simple-long.py",
+        "model": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/strong_simple/long/model.previewpack",
+        "protocol": "/Users/yunshu/Documents/GitHub/.rillml-v83/protocol.json",
+        "training_manifest": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round1/strong_simple/long/training-manifest.json"
+      }
+    }
+  },
+  "temporal_t1": {
+    "agent": {
+      "argv": [
+        "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round2/temporal_t1-agent.py",
+        "--profile",
+        "agent"
+      ],
+      "files": {
+        "adapter": "/Users/yunshu/Documents/GitHub/rill-ml/tools/rillml-eval-adapter.py",
+        "binary": "/Users/yunshu/Documents/GitHub/rill-ml/target/release/rill-adaptive",
+        "configuration": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round2/temporal_t1/agent/configuration.json",
+        "initial_state": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round2/temporal_t1/agent/initial-state.json",
+        "launcher": "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round2/temporal_t1-agent.py",
+        "model": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round2/temporal_t1/agent/model.previewpack",
+        "neural_initial": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round2/temporal_t1/agent/neural-initial.json",
+        "protocol": "/Users/yunshu/Documents/GitHub/.rillml-v83/protocol.json",
+        "training_manifest": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round2/temporal_t1/agent/training-manifest.json"
+      }
+    },
+    "fast": {
+      "argv": [
+        "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round2/temporal_t1-fast.py",
+        "--profile",
+        "fast"
+      ],
+      "files": {
+        "adapter": "/Users/yunshu/Documents/GitHub/rill-ml/tools/rillml-eval-adapter.py",
+        "binary": "/Users/yunshu/Documents/GitHub/rill-ml/target/release/rill-adaptive",
+        "configuration": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round2/temporal_t1/fast/configuration.json",
+        "initial_state": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round2/temporal_t1/fast/initial-state.json",
+        "launcher": "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round2/temporal_t1-fast.py",
+        "model": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round2/temporal_t1/fast/model.previewpack",
+        "neural_initial": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round2/temporal_t1/fast/neural-initial.json",
+        "protocol": "/Users/yunshu/Documents/GitHub/.rillml-v83/protocol.json",
+        "training_manifest": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round2/temporal_t1/fast/training-manifest.json"
+      }
+    },
+    "long": {
+      "argv": [
+        "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round2/temporal_t1-long.py",
+        "--profile",
+        "long"
+      ],
+      "files": {
+        "adapter": "/Users/yunshu/Documents/GitHub/rill-ml/tools/rillml-eval-adapter.py",
+        "binary": "/Users/yunshu/Documents/GitHub/rill-ml/target/release/rill-adaptive",
+        "configuration": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round2/temporal_t1/long/configuration.json",
+        "initial_state": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round2/temporal_t1/long/initial-state.json",
+        "launcher": "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round2/temporal_t1-long.py",
+        "model": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round2/temporal_t1/long/model.previewpack",
+        "neural_initial": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round2/temporal_t1/long/neural-initial.json",
+        "protocol": "/Users/yunshu/Documents/GitHub/.rillml-v83/protocol.json",
+        "training_manifest": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round2/temporal_t1/long/training-manifest.json"
+      }
+    }
+  },
+  "temporal_t2": {
+    "agent": {
+      "argv": [
+        "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round2/temporal_t2-agent.py",
+        "--profile",
+        "agent"
+      ],
+      "files": {
+        "adapter": "/Users/yunshu/Documents/GitHub/rill-ml/tools/rillml-eval-adapter.py",
+        "binary": "/Users/yunshu/Documents/GitHub/rill-ml/target/release/rill-adaptive",
+        "configuration": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round2/temporal_t2/agent/configuration.json",
+        "initial_state": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round2/temporal_t2/agent/initial-state.json",
+        "launcher": "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round2/temporal_t2-agent.py",
+        "model": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round2/temporal_t2/agent/model.previewpack",
+        "neural_initial": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round2/temporal_t2/agent/neural-initial.json",
+        "protocol": "/Users/yunshu/Documents/GitHub/.rillml-v83/protocol.json",
+        "training_manifest": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round2/temporal_t2/agent/training-manifest.json"
+      }
+    },
+    "fast": {
+      "argv": [
+        "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round2/temporal_t2-fast.py",
+        "--profile",
+        "fast"
+      ],
+      "files": {
+        "adapter": "/Users/yunshu/Documents/GitHub/rill-ml/tools/rillml-eval-adapter.py",
+        "binary": "/Users/yunshu/Documents/GitHub/rill-ml/target/release/rill-adaptive",
+        "configuration": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round2/temporal_t2/fast/configuration.json",
+        "initial_state": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round2/temporal_t2/fast/initial-state.json",
+        "launcher": "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round2/temporal_t2-fast.py",
+        "model": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round2/temporal_t2/fast/model.previewpack",
+        "neural_initial": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round2/temporal_t2/fast/neural-initial.json",
+        "protocol": "/Users/yunshu/Documents/GitHub/.rillml-v83/protocol.json",
+        "training_manifest": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round2/temporal_t2/fast/training-manifest.json"
+      }
+    },
+    "long": {
+      "argv": [
+        "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round2/temporal_t2-long.py",
+        "--profile",
+        "long"
+      ],
+      "files": {
+        "adapter": "/Users/yunshu/Documents/GitHub/rill-ml/tools/rillml-eval-adapter.py",
+        "binary": "/Users/yunshu/Documents/GitHub/rill-ml/target/release/rill-adaptive",
+        "configuration": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round2/temporal_t2/long/configuration.json",
+        "initial_state": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round2/temporal_t2/long/initial-state.json",
+        "launcher": "/Users/yunshu/Documents/GitHub/.rillml-v83/launchers/round2/temporal_t2-long.py",
+        "model": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round2/temporal_t2/long/model.previewpack",
+        "neural_initial": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round2/temporal_t2/long/neural-initial.json",
+        "protocol": "/Users/yunshu/Documents/GitHub/.rillml-v83/protocol.json",
+        "training_manifest": "/Users/yunshu/Documents/GitHub/.rillml-v83/assets/round2/temporal_t2/long/training-manifest.json"
+      }
+    }
+  }
+}

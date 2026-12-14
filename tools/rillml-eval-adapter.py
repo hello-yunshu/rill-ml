@@ -222,6 +222,18 @@ class AdaptiveAdapter:
     def inspect(self):
         return self._observe_evidence(self._evidence(self.call('inspect')))
 
+    def inspect_neural(self):
+        """Read independent v8.3 counters; never alter legacy receipt fields."""
+        result = self.call('inspect_neural')
+        fields = {
+            'mlpUpdates', 'encoderUpdates', 'headUpdates', 'historyRevision',
+            'mlpSha256', 'encoderSha256', 'headSha256', 'optimizerSha256',
+            'historySha256', 'durableSha256',
+        }
+        if not isinstance(result, dict) or set(result) != fields:
+            raise ValueError(f'invalid inspect_neural fields: {result}')
+        return result
+
     @staticmethod
     def _wire_view(view):
         return {
@@ -358,6 +370,8 @@ def main():
                 result = adapter.restart()
             elif method == 'inspect':
                 result = adapter.inspect()
+            elif method == 'inspect_neural':
+                result = adapter.inspect_neural()
             elif method == 'decide':
                 result = adapter.decide(**fields)
             elif method == 'feedback':

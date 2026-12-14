@@ -1,0 +1,65 @@
+{
+  "metric_gate": "FAIL",
+  "candidate_macro": 0.19515267665972222,
+  "baseline_macro": 0.18374299889409723,
+  "seed_wins": 0,
+  "near_zero_noninferior_seeds": 0,
+  "regression_seeds": 5,
+  "per_kind": {
+    "compound_catalog": {
+      "regret_delta": 0.002471040007812498,
+      "coverage_delta": 0.0,
+      "full_recovery_seeds": null,
+      "pass": true
+    },
+    "compound_context": {
+      "regret_delta": -0.019915375218750007,
+      "coverage_delta": 0.0,
+      "full_recovery_seeds": null,
+      "pass": true
+    },
+    "compound_preference": {
+      "regret_delta": -0.0016294715781249997,
+      "coverage_delta": -0.03515625,
+      "full_recovery_seeds": null,
+      "pass": true
+    },
+    "recover_latency": {
+      "regret_delta": -0.0005000851093750203,
+      "coverage_delta": -0.017968749999999978,
+      "full_recovery_seeds": 0,
+      "pass": false
+    },
+    "recover_quality": {
+      "regret_delta": 0.030061407398437545,
+      "coverage_delta": 0.0,
+      "full_recovery_seeds": 0,
+      "pass": false
+    },
+    "recover_staggered": {
+      "regret_delta": 0.012486010359374994,
+      "coverage_delta": 0.005468750000000022,
+      "full_recovery_seeds": 0,
+      "pass": false
+    },
+    "time_agent": {
+      "regret_delta": 0.01927975612499999,
+      "coverage_delta": 0.0,
+      "full_recovery_seeds": 0,
+      "pass": false
+    },
+    "time_fast": {
+      "regret_delta": 0.041653500164062496,
+      "coverage_delta": 0.032031249999999956,
+      "full_recovery_seeds": 0,
+      "pass": false
+    },
+    "time_long": {
+      "regret_delta": 0.01878031774218747,
+      "coverage_delta": 0.01171875,
+      "full_recovery_seeds": 0,
+      "pass": false
+    }
+  },
+  "near_zero_rule": "baseline<0.01: absolute noninferiority +0.002, not an improvement claim"
+}

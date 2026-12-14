@@ -1,0 +1,12 @@
+{
+  "durableSha256": "4ec5e5fddd1da6ea6de2c1bdb15bbb77379f41961bac717751c794c2bf7dbf98",
+  "encoderSha256": "6417f7362eb2b5012aa44a8288dc4c2e44984b19d33210c8eb2f6dbdd8589f77",
+  "encoderUpdates": 0,
+  "headSha256": "b35b23c5d04048dc442c80fe9b446cbd59e0fd8aca633d36c09274576d6145dd",
+  "headUpdates": 100102,
+  "historyRevision": 0,
+  "historySha256": "a6aeecc987381d84c2f34e089dbf76d8de689065861105679122529c72f7329e",
+  "mlpSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "mlpUpdates": 0,
+  "optimizerSha256": "014013fc05b972700c86533763fa777dd1897aa4d0abcc73b4c2083349624c8a"
+}

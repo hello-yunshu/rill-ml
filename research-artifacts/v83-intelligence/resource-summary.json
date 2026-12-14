@@ -1,0 +1,103 @@
+{
+  "baseline": "context_ewma",
+  "baseline_p95_ms": 1.0342079913243651,
+  "candidates": {
+    "context_ewma": {
+      "durable_sha256": "18a2f8553c62f8e1444fc1308160d9e4f77d50bd97c4e74e7ea21ae377a2e12b",
+      "mean_ms": 0.5474822746085314,
+      "n": 120,
+      "p50_ms": 0.4692704969784245,
+      "p95_ms": 1.0342079913243651,
+      "p95_relative": 1.0,
+      "p95_target": "PASS",
+      "restored_episode_state": true,
+      "rust_peak_rss_kib": 7312,
+      "state_bytes": 159378
+    },
+    "history_pooling": {
+      "durable_sha256": "c40559e0b4db8a87d3aa1c3b7734f2d30da29537eb9fc78b77459281e4f8e155",
+      "mean_ms": 0.5495579927810468,
+      "n": 120,
+      "p50_ms": 0.41272900125477463,
+      "p95_ms": 1.0485000093467534,
+      "p95_relative": 1.0138192879404135,
+      "p95_target": "PASS",
+      "restored_episode_state": true,
+      "rust_peak_rss_kib": 10768,
+      "state_bytes": 343880
+    },
+    "linear_scalar": {
+      "durable_sha256": "e07d47026b97ec1ec12c328eb563b778196afcba168ecd31364c934ea246da9d",
+      "mean_ms": 0.9220423400014018,
+      "n": 120,
+      "p50_ms": 0.5858749937033281,
+      "p95_ms": 1.631291990634054,
+      "p95_relative": 1.5773345442294322,
+      "p95_target": "FAIL",
+      "restored_episode_state": true,
+      "rust_peak_rss_kib": 8928,
+      "state_bytes": 308775
+    },
+    "mlp_scalar": {
+      "durable_sha256": "2fdf99bc7b3ee0c5f7c791ce2a232772d2ff77a88426083cbe3a98a8dee31d94",
+      "mean_ms": 0.37009656613615033,
+      "n": 120,
+      "p50_ms": 0.2824374969350174,
+      "p95_ms": 0.642166007310152,
+      "p95_relative": 0.6209253967258753,
+      "p95_target": "PASS",
+      "restored_episode_state": true,
+      "rust_peak_rss_kib": 8576,
+      "state_bytes": 217740
+    },
+    "shared": {
+      "durable_sha256": "47802dd6f3857fb836f5a2714818f627c7981eb842dbf4d7632db9925a387737",
+      "mean_ms": 0.7395878245006315,
+      "n": 120,
+      "p50_ms": 0.5582914891419932,
+      "p95_ms": 1.0596670035738498,
+      "p95_relative": 1.0246169169674302,
+      "p95_target": "PASS",
+      "restored_episode_state": true,
+      "rust_peak_rss_kib": 9072,
+      "state_bytes": 268994
+    },
+    "strong_simple": {
+      "durable_sha256": "1e70c156102b7c1fadccb9c83c8acea85b23fe9d8572b7ef4e8031f14801979a",
+      "mean_ms": 0.4657924075824364,
+      "n": 120,
+      "p50_ms": 0.3948755038436502,
+      "p95_ms": 0.7318749849218875,
+      "p95_relative": 0.7076671144115584,
+      "p95_target": "PASS",
+      "restored_episode_state": false,
+      "rust_peak_rss_kib": 5424,
+      "state_bytes": 2805
+    },
+    "temporal_t1": {
+      "durable_sha256": "98eb61e3e966cb2381885cad6b83927e31cc151a9fafd27f57bf45bc30df65c1",
+      "mean_ms": 0.47866908377424505,
+      "n": 120,
+      "p50_ms": 0.4181039985269308,
+      "p95_ms": 0.6885830080136657,
+      "p95_relative": 0.6658070850254154,
+      "p95_target": "PASS",
+      "restored_episode_state": true,
+      "rust_peak_rss_kib": 11216,
+      "state_bytes": 381487
+    },
+    "temporal_t2": {
+      "durable_sha256": "50f3f999d773fc8eaae423596f51a29344a36ea3314ebd96f0bc9ef529de64e5",
+      "mean_ms": 0.7799402323144022,
+      "n": 120,
+      "p50_ms": 0.8060624968493357,
+      "p95_ms": 1.1598330165725201,
+      "p95_relative": 1.1214697878008897,
+      "p95_target": "PASS",
+      "restored_episode_state": true,
+      "rust_peak_rss_kib": 11520,
+      "state_bytes": 399215
+    }
+  },
+  "target": "p95 <= 1.3x contextEwma; diagnostic includes Python adapter and 120 readonly predictions after restored episode state"
+}

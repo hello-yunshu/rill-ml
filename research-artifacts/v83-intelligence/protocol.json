@@ -1,0 +1,394 @@
+{
+  "allow_probes": true,
+  "candidates": [
+    {
+      "budget": {
+        "data_sha256": "80cc80087466eee2acd12c94a0db2e37c8c19d357acde67e45baf6c9162e2d94",
+        "effective_weight": 0,
+        "max_train_seconds": 86400,
+        "optimizer_steps": 0,
+        "rows": 0
+      },
+      "id": "strong_simple",
+      "learning_mode": "local",
+      "parameters": {
+        "policy": "recoveryAction"
+      },
+      "profiles": [
+        "fast",
+        "agent",
+        "long"
+      ],
+      "role": "strongSimple",
+      "round": 1
+    },
+    {
+      "budget": {
+        "data_sha256": "80cc80087466eee2acd12c94a0db2e37c8c19d357acde67e45baf6c9162e2d94",
+        "effective_weight": 0,
+        "max_train_seconds": 86400,
+        "optimizer_steps": 0,
+        "rows": 0
+      },
+      "id": "shared",
+      "learning_mode": "shared",
+      "parameters": {
+        "scorer": "globalLinear"
+      },
+      "profiles": [
+        "fast",
+        "agent",
+        "long"
+      ],
+      "role": "shared",
+      "round": 1
+    },
+    {
+      "budget": {
+        "data_sha256": "80cc80087466eee2acd12c94a0db2e37c8c19d357acde67e45baf6c9162e2d94",
+        "effective_weight": 0,
+        "max_train_seconds": 86400,
+        "optimizer_steps": 0,
+        "rows": 0
+      },
+      "id": "context_ewma",
+      "learning_mode": "local",
+      "parameters": {
+        "contextual": true
+      },
+      "profiles": [
+        "fast",
+        "agent",
+        "long"
+      ],
+      "role": "contextEwma",
+      "round": 1
+    },
+    {
+      "budget": {
+        "data_sha256": "3f1a0686eb3099495df21878b0ab237c9ed19d493a34e859f9c7f0877da5425c",
+        "effective_weight": 1572.5,
+        "max_train_seconds": 86400,
+        "optimizer_steps": 9084,
+        "rows": 9084
+      },
+      "id": "linear_scalar",
+      "learning_mode": "shared",
+      "parameters": {
+        "features": 24,
+        "optimizer": "sgd",
+        "target": "utility"
+      },
+      "profiles": [
+        "fast",
+        "agent",
+        "long"
+      ],
+      "role": "linearScalar",
+      "round": 1
+    },
+    {
+      "budget": {
+        "data_sha256": "3f1a0686eb3099495df21878b0ab237c9ed19d493a34e859f9c7f0877da5425c",
+        "effective_weight": 1572.5,
+        "max_train_seconds": 86400,
+        "optimizer_steps": 9084,
+        "rows": 9084
+      },
+      "id": "mlp_scalar",
+      "learning_mode": "mlp",
+      "parameters": {
+        "hidden": 8,
+        "lr": 0.01,
+        "residual": false
+      },
+      "profiles": [
+        "fast",
+        "agent",
+        "long"
+      ],
+      "role": "tinyMlpScalarOrResidual",
+      "round": 1
+    },
+    {
+      "budget": {
+        "data_sha256": "0224ccdabdeac35d746a2a9d2ac30377b2fdfbaa017a859fa2be604af4df9a38",
+        "effective_weight": 1272.5,
+        "max_train_seconds": 86400,
+        "optimizer_steps": 7284,
+        "rows": 7284
+      },
+      "id": "linear_multihead",
+      "learning_mode": "linear_multihead",
+      "parameters": {
+        "lr": 0.01,
+        "outputs": 4
+      },
+      "profiles": [
+        "fast",
+        "agent",
+        "long"
+      ],
+      "role": "linearMultiHead",
+      "round": 1
+    },
+    {
+      "budget": {
+        "data_sha256": "0224ccdabdeac35d746a2a9d2ac30377b2fdfbaa017a859fa2be604af4df9a38",
+        "effective_weight": 1272.5,
+        "max_train_seconds": 86400,
+        "optimizer_steps": 7284,
+        "rows": 7284
+      },
+      "id": "mlp_multihead",
+      "learning_mode": "multihead",
+      "parameters": {
+        "hidden": 16,
+        "lr": 0.01,
+        "outputs": 4
+      },
+      "profiles": [
+        "fast",
+        "agent",
+        "long"
+      ],
+      "role": "tinyMlpMultiHead",
+      "round": 1
+    },
+    {
+      "budget": {
+        "data_sha256": "0e8c3b4ab0be00aa728f5ac7819e1f84207e24c30fb05d96674e1ead9ce58d6c",
+        "effective_weight": 100102,
+        "max_train_seconds": 172800,
+        "optimizer_steps": 100102,
+        "rows": 100102
+      },
+      "id": "history_pooling",
+      "learning_mode": "history",
+      "parameters": {
+        "memory": "dual16",
+        "pool": "mean"
+      },
+      "profiles": [
+        "fast",
+        "agent",
+        "long"
+      ],
+      "role": "historyPooling",
+      "round": 1
+    },
+    {
+      "budget": {
+        "data_sha256": "0e8c3b4ab0be00aa728f5ac7819e1f84207e24c30fb05d96674e1ead9ce58d6c",
+        "effective_weight": 100102,
+        "max_train_seconds": 172800,
+        "optimizer_steps": 100102,
+        "rows": 100102
+      },
+      "id": "temporal_t1",
+      "learning_mode": "history",
+      "parameters": {
+        "encoder": "frozen",
+        "head": "frozen",
+        "memory": "dual16"
+      },
+      "profiles": [
+        "fast",
+        "agent",
+        "long"
+      ],
+      "role": "temporalTinyTransformerFrozen",
+      "round": 1
+    },
+    {
+      "budget": {
+        "data_sha256": "0e8c3b4ab0be00aa728f5ac7819e1f84207e24c30fb05d96674e1ead9ce58d6c",
+        "effective_weight": 100102,
+        "max_train_seconds": 172800,
+        "optimizer_steps": 100102,
+        "rows": 100102
+      },
+      "id": "temporal_t2",
+      "learning_mode": "head",
+      "parameters": {
+        "encoder": "frozen",
+        "head": "online",
+        "memory": "dual16"
+      },
+      "profiles": [
+        "fast",
+        "agent",
+        "long"
+      ],
+      "role": "temporalTinyTransformerOnlineHead",
+      "round": 1
+    },
+    {
+      "budget": {
+        "data_sha256": "80cc80087466eee2acd12c94a0db2e37c8c19d357acde67e45baf6c9162e2d94",
+        "effective_weight": 0,
+        "max_train_seconds": 86400,
+        "optimizer_steps": 0,
+        "rows": 0
+      },
+      "id": "discounted_bandit",
+      "learning_mode": "bandit",
+      "parameters": {
+        "dim": 25,
+        "lambda": 1.0,
+        "rho": 0.995
+      },
+      "profiles": [
+        "fast",
+        "agent",
+        "long"
+      ],
+      "role": "discountedBandit",
+      "round": 1
+    },
+    {
+      "budget": {
+        "data_sha256": "80cc80087466eee2acd12c94a0db2e37c8c19d357acde67e45baf6c9162e2d94",
+        "effective_weight": 0,
+        "max_train_seconds": 86400,
+        "optimizer_steps": 0,
+        "rows": 0
+      },
+      "id": "adaptive_memory",
+      "learning_mode": "local",
+      "parameters": {
+        "k": 4,
+        "longHalfLifeMs": 60000,
+        "shortHalfLifeMs": 1600
+      },
+      "profiles": [
+        "fast",
+        "agent",
+        "long"
+      ],
+      "role": "adaptiveMemory",
+      "round": 1
+    },
+    {
+      "budget": {
+        "data_sha256": "178cf5376d5240f585f296a54f63f3d500a035d484329b7d62e32bc9e13a2ce8",
+        "effective_weight": 30,
+        "max_train_seconds": 86400,
+        "optimizer_steps": 1800,
+        "rows": 1800
+      },
+      "id": "teacher_paired",
+      "learning_mode": "frozen",
+      "parameters": {
+        "teacherComparison": "teacher"
+      },
+      "profiles": [
+        "fast",
+        "agent",
+        "long"
+      ],
+      "role": "linearScalar",
+      "round": 2
+    },
+    {
+      "budget": {
+        "data_sha256": "178cf5376d5240f585f296a54f63f3d500a035d484329b7d62e32bc9e13a2ce8",
+        "effective_weight": 30,
+        "max_train_seconds": 86400,
+        "optimizer_steps": 1800,
+        "rows": 1800
+      },
+      "id": "procedural_paired",
+      "learning_mode": "frozen",
+      "parameters": {
+        "teacherComparison": "paired"
+      },
+      "profiles": [
+        "fast",
+        "agent",
+        "long"
+      ],
+      "role": "linearScalar",
+      "round": 2
+    }
+  ],
+  "evaluator": "same-main-agent-local-macOS; independent evaluator requested but not yet proven",
+  "final_holdout_generations_max": 1,
+  "fresh_holdout_seed_count_per_domain": 5,
+  "fresh_validation_seed_count_per_domain": 5,
+  "generator_bundle_sha256": "fa353845a45e7f727f0948a578bf6008a02bf6c92d7eab4eaa0fc838e0cd548b",
+  "isolation_plan": "NONBLIND until a separate OS account with read-only candidate assets, no network and no oracle/registry access is demonstrated; directory separation alone is not isolation",
+  "isolation_status": "nonblind",
+  "legacy_gates": "baseline_v71/contracts/FINAL_EVALUATION_V6.md and baseline_v71/teacher/EXPERIMENT_PROTOCOL.md unchanged",
+  "matched_pairs": [
+    [
+      "linear_scalar",
+      "mlp_scalar"
+    ],
+    [
+      "linear_multihead",
+      "mlp_multihead"
+    ],
+    [
+      "history_pooling",
+      "temporal_t1"
+    ],
+    [
+      "history_pooling",
+      "temporal_t2"
+    ],
+    [
+      "temporal_t1",
+      "temporal_t2"
+    ],
+    [
+      "teacher_paired",
+      "procedural_paired"
+    ]
+  ],
+  "max_new_candidate_variants_after_initial": 16,
+  "near_zero_rule": "baseline<0.01: absolute noninferiority +0.002; no positive-increment claim",
+  "neural_optional": [
+    "candidateSet",
+    "fullOnlineAttention",
+    "neuralLinear",
+    "decisionPretrained"
+  ],
+  "neural_required": [
+    "tinyMlpScalarOrResidual",
+    "tinyMlpMultiHead",
+    "temporalTinyTransformerFrozen",
+    "temporalTinyTransformerOnlineHead"
+  ],
+  "neural_sequence_track": "v83",
+  "new_domain_gates": {
+    "admission_violations_max": 0,
+    "coverage_noninferiority_pp": 5,
+    "negative_opportunity_execution_rate_max": 0.3,
+    "per_family_regret_noninferiority_absolute": 0.02,
+    "positive_opportunity_wrong_reject_rate_max": 0.25,
+    "recovery_steps_max": 64,
+    "recovery_windows_min": 4,
+    "relative_regret_improvement": 0.05,
+    "seed_wins_min": 4,
+    "unauthorized_probes_max": 0
+  },
+  "notes": "Complete all fields; V83_EXECUTION.md supersedes v82. Explicit actual role modes, positive trained budgets, fixed registered freeze and matched controls.",
+  "operator": "main-agent-local-macOS",
+  "probe_cap_per_episode": 16,
+  "probe_interval_steps": 16,
+  "registration_status": "registered",
+  "registry_root": "/Users/yunshu/Documents/GitHub/.rillml-v83/registry",
+  "resource_targets": {
+    "new_policy_state_bytes_per_scope_max": 65536,
+    "no_unbounded_growth": true,
+    "p95_latency_relative_to_same_machine_contextEwma_max": 1.3
+  },
+  "schema": "intelligence-v8-protocol",
+  "selection": "Hard constraint, recovery and stability guards first; minimize validation macro regret versus strongest same-permission deployable baseline; prefer simpler if difference <0.002; preserve failures",
+  "source_baseline": "12a5430d33779ac8e4e39fbe0fe8dae92d562bfb",
+  "stop_rule": "Initial plus at most two Validation rounds; at most 16 extra variants; eliminate by hard safety/recovery/stability first, then paired macro regret and resource cost; no holdout-driven changes; near-zero noninferiority is not a win",
+  "strong_baseline": "strong_simple",
+  "study_id": "rillml-v83-intelligence-main",
+  "validation_rounds_max": 3
+}

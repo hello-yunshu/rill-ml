@@ -8,6 +8,16 @@
 
 use std::collections::BTreeMap;
 
+use rill_intelligence::{
+    MultiHeadMlp, TinyMlp,
+    bandit::{BanditConfig, DiscountedLinUcb},
+    memory::{MemoryConfig, MemoryObservation, MemoryUpdateStatus, MultiScaleMemory},
+    neural::history::TimeEncoding,
+    neural::{
+        DecisionLatent, HistoryOutcome, HistorySelection, OnlineHead, OptimizerConfig,
+        PendingLatentCache, PoolMode, TemporalConfig, TemporalTinyTransformer, UpdateOutcome,
+    },
+};
 use rill_ml::ValidateState;
 use rill_ml::adaptive::SharedLearnerV1;
 use rill_ml::drift::{DriftDetector, DriftLevel, PageHinkley, PageHinkleyConfig};
@@ -37,6 +47,7 @@ const MAX_REQUEST_ID: usize = 128;
 /// records are pruned.
 const MAX_POLICY_ENTRIES: usize = 256;
 const MAX_ADMIN_RECORDS: usize = 8;
+const MAX_NEURAL_PENDING_LATENTS: usize = 32;
 const PROBE_INTERVAL_DECISIONS: u64 = 16;
 const PROBE_WINDOW_DECISIONS: u64 = 256;
 const MAX_PROBES_PER_WINDOW: u32 = 16;
@@ -123,6 +134,8 @@ pub struct AdaptiveOutcomeV1 {
 #[derive(Debug, Clone)]
 pub enum AdaptiveMethodV1 {
     Inspect,
+    /// Read-only independent neural/history counters and canonical digests.
+    InspectNeural,
     Handshake,
     Health,
     Diagnostics,
@@ -157,6 +170,21 @@ pub enum AdaptiveMethodV1 {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NeuralEvidenceV1 {
+    pub mlp_updates: u64,
+    pub encoder_updates: u64,
+    pub head_updates: u64,
+    pub history_revision: u64,
+    pub mlp_sha256: String,
+    pub encoder_sha256: String,
+    pub head_sha256: String,
+    pub optimizer_sha256: String,
+    pub history_sha256: String,
+    pub durable_sha256: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct EvidenceStateV1 {
     pub model_identity: String,
     pub decision_epoch: u64,
@@ -175,6 +203,531 @@ pub struct EvidenceStateV1 {
     pub active_provenance_status: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_rollback_policy_restored: Option<bool>,
+}
+
+/// Signed initialization for a research value mode. This is model initialization
+/// data only: evaluator identities, oracle labels, families and evaluation seeds
+/// are intentionally not accepted. The exact containing configuration bytes are
+/// bound by the existing signed model manifest.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IntelligenceConfigV1 {
+    /// Deterministic model-initialization seed, never an episode/evaluation seed.
+    #[serde(default = "default_intelligence_seed")]
+    pub seed: u64,
+    #[serde(default)]
+    pub hidden: Option<usize>,
+    #[serde(default)]
+    pub residual: bool,
+    /// StrongRecovery only: use the same two visible context bits as the
+    /// Python contextual comparator. Defaults to action-only keys.
+    #[serde(default)]
+    pub recovery_context: bool,
+    /// OptimizerConfig JSON in either snake_case or camelCase field spelling.
+    #[serde(default)]
+    pub optimizer: Option<serde_json::Value>,
+    /// TemporalConfig JSON in either snake_case or camelCase field spelling.
+    #[serde(default)]
+    pub temporal: Option<serde_json::Value>,
+    #[serde(default)]
+    pub bandit: Option<serde_json::Value>,
+    #[serde(default)]
+    pub memory: Option<serde_json::Value>,
+    /// Complete signed initial model state for the selected mode.
+    #[serde(default, alias = "model", alias = "initialModel")]
+    pub initial_state: Option<serde_json::Value>,
+    /// Complete initial temporal encoder state for T1/T2/pooling.
+    #[serde(default)]
+    pub encoder_state: Option<serde_json::Value>,
+    /// Complete initial online-head state for T2.
+    #[serde(default)]
+    pub head_state: Option<serde_json::Value>,
+    #[serde(default, alias = "weights")]
+    pub parameters: Option<Vec<f64>>,
+    #[serde(default)]
+    pub encoder_parameters: Option<Vec<f64>>,
+    #[serde(default)]
+    pub head_parameters: Option<Vec<f64>>,
+    #[serde(default)]
+    pub pool_mode: Option<String>,
+    /// HistoryPooling may opt into its online scalar head. T1 always disables
+    /// head updates and T2 always enables them.
+    #[serde(default)]
+    pub online_head: Option<bool>,
+    #[serde(default)]
+    pub time_encoding: Option<String>,
+    #[serde(default)]
+    pub pending_capacity: Option<usize>,
+}
+
+impl Default for IntelligenceConfigV1 {
+    fn default() -> Self {
+        Self {
+            seed: default_intelligence_seed(),
+            hidden: None,
+            residual: false,
+            recovery_context: false,
+            optimizer: None,
+            temporal: None,
+            bandit: None,
+            memory: None,
+            initial_state: None,
+            encoder_state: None,
+            head_state: None,
+            parameters: None,
+            encoder_parameters: None,
+            head_parameters: None,
+            pool_mode: None,
+            online_head: None,
+            time_encoding: None,
+            pending_capacity: None,
+        }
+    }
+}
+
+fn default_intelligence_seed() -> u64 {
+    0x8300_0001
+}
+
+fn intelligence_error(message: impl Into<String>) -> AdaptiveError {
+    AdaptiveError::new("invalid_intelligence_config", message.into(), false)
+}
+
+fn parse_intelligence_config(
+    value: Option<&serde_json::Value>,
+) -> Result<IntelligenceConfigV1, AdaptiveError> {
+    if let Some(value) = value {
+        reject_evaluation_only_intelligence_fields(value)?;
+        serde_json::from_value(value.clone())
+            .map_err(|e| intelligence_error(format!("intelligence: {e}")))
+    } else {
+        Ok(IntelligenceConfigV1::default())
+    }
+}
+
+fn reject_evaluation_only_intelligence_fields(
+    value: &serde_json::Value,
+) -> Result<(), AdaptiveError> {
+    const FORBIDDEN: &[&str] = &[
+        "oracle",
+        "oracleLabel",
+        "family",
+        "domain",
+        "phase",
+        "evaluationSeed",
+        "episodeSeed",
+        "scenarioSeed",
+        "holdout",
+        "private",
+    ];
+    match value {
+        serde_json::Value::Object(object) => {
+            for (key, child) in object {
+                if FORBIDDEN.iter().any(|forbidden| {
+                    key.eq_ignore_ascii_case(forbidden)
+                        || key == "seed"
+                            && matches!(
+                                object.get("purpose").and_then(serde_json::Value::as_str),
+                                Some("evaluation" | "episode" | "data")
+                            )
+                }) {
+                    return Err(intelligence_error(format!(
+                        "evaluation-only field {key} is not model initialization"
+                    )));
+                }
+                reject_evaluation_only_intelligence_fields(child)?;
+            }
+        }
+        serde_json::Value::Array(values) => {
+            for child in values {
+                reject_evaluation_only_intelligence_fields(child)?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+fn parse_optimizer(value: Option<&serde_json::Value>) -> Result<OptimizerConfig, AdaptiveError> {
+    match value {
+        None => Ok(OptimizerConfig::default()),
+        Some(value) => {
+            let mut value = value.clone();
+            if let Some(object) = value.as_object_mut() {
+                for (from, to) in [
+                    ("learningRate", "learning_rate"),
+                    ("globalClipNorm", "global_clip_norm"),
+                    ("huberDelta", "huber_delta"),
+                ] {
+                    if let Some(entry) = object.remove(from) {
+                        object.insert(to.into(), entry);
+                    }
+                }
+            }
+            serde_json::from_value(value)
+                .map_err(|e| intelligence_error(format!("optimizer config: {e}")))
+        }
+    }
+}
+
+fn parse_temporal(value: Option<&serde_json::Value>) -> Result<TemporalConfig, AdaptiveError> {
+    let mut normalized = value.cloned().unwrap_or_else(|| serde_json::json!({}));
+    if let Some(object) = normalized.as_object_mut() {
+        for (from, to) in [
+            ("layerNormEpsilon", "layer_norm_epsilon"),
+            ("useFixedPositions", "use_fixed_positions"),
+            ("outputLimit", "output_limit"),
+        ] {
+            if let Some(entry) = object.remove(from) {
+                object.insert(to.into(), entry);
+            }
+        }
+        if let Some(optimizer) = object.remove("optimizer") {
+            let optimizer = parse_optimizer(Some(&optimizer))?;
+            object.insert(
+                "optimizer".into(),
+                serde_json::to_value(optimizer).map_err(|e| intelligence_error(e.to_string()))?,
+            );
+        }
+    }
+    if value.is_none() {
+        Ok(TemporalConfig::default())
+    } else {
+        serde_json::from_value(normalized)
+            .map_err(|e| intelligence_error(format!("temporal config: {e}")))
+    }
+}
+
+fn validate_intelligence_config(config: &AdaptiveRuntimeConfigV1) -> Result<(), AdaptiveError> {
+    let Some(kind) = IntelligenceKind::parse(&config.value_mode) else {
+        return if config.intelligence.is_some() {
+            Err(intelligence_error(
+                "intelligence is only valid with a v8.3 valueMode",
+            ))
+        } else {
+            Ok(())
+        };
+    };
+    if config.feature_count != 24 {
+        return Err(intelligence_error("research modes require 24 features"));
+    }
+    if config.frozen_policy || !config.learning_enabled {
+        return Err(intelligence_error(
+            "research modes require learningMode=adaptive or weights",
+        ));
+    }
+    let intelligence = parse_intelligence_config(config.intelligence.as_ref())?;
+    parse_optimizer(intelligence.optimizer.as_ref())?;
+    if let Some(capacity) = intelligence.pending_capacity {
+        if capacity == 0 || capacity > config.max_pending.min(MAX_NEURAL_PENDING_LATENTS) {
+            return Err(intelligence_error(
+                "pendingCapacity must be in 1..=min(maxPending,32)",
+            ));
+        }
+    }
+    if let Some(encoding) = intelligence.time_encoding.as_deref()
+        && !matches!(encoding, "linear" | "log65")
+    {
+        return Err(intelligence_error("timeEncoding must be linear|log65"));
+    }
+    match kind {
+        IntelligenceKind::TinyMlp => {
+            if let Some(hidden) = intelligence.hidden
+                && hidden != 8
+                && hidden != 16
+            {
+                return Err(intelligence_error("tinyMlp hidden must be 8 or 16"));
+            }
+        }
+        IntelligenceKind::HistoryPooling
+        | IntelligenceKind::TemporalT1
+        | IntelligenceKind::TemporalT2 => {
+            parse_temporal(intelligence.temporal.as_ref())?;
+            if let Some(mode) = intelligence.pool_mode.as_deref()
+                && !matches!(mode, "query" | "mean" | "lastHistory")
+            {
+                return Err(intelligence_error(
+                    "poolMode must be query|mean|lastHistory",
+                ));
+            }
+        }
+        IntelligenceKind::DiscountedBandit => {
+            if let Some(value) = &intelligence.bandit {
+                serde_json::from_value::<BanditConfig>(normalize_camel(value.clone()))
+                    .map_err(|e| intelligence_error(format!("bandit config: {e}")))?
+                    .validate()
+                    .map_err(intelligence_error)?;
+            }
+        }
+        IntelligenceKind::AdaptiveMemory => {
+            if let Some(value) = &intelligence.memory {
+                serde_json::from_value::<MemoryConfig>(normalize_camel(value.clone()))
+                    .map_err(|e| intelligence_error(format!("memory config: {e}")))?
+                    .validate()
+                    .map_err(intelligence_error)?;
+            }
+        }
+        IntelligenceKind::StrongRecovery => {}
+        _ => {}
+    }
+    // Materialize once during engine construction so malformed initial model
+    // parameters fail before any scope or state file is created.
+    new_intelligence_state(config)?;
+    if kind.uses_temporal_encoder() {
+        load_temporal_encoder(config)?;
+    }
+    Ok(())
+}
+
+fn normalize_camel(mut value: serde_json::Value) -> serde_json::Value {
+    if let Some(object) = value.as_object_mut() {
+        for (from, to) in [
+            ("short_half_life_ms", "shortHalfLifeMs"),
+            ("long_half_life_ms", "longHalfLifeMs"),
+            ("prior_strength_k", "priorStrengthK"),
+            ("max_buckets", "maxBuckets"),
+            ("time_unit_ms", "timeUnitMs"),
+            ("prior_weights", "priorWeights"),
+        ] {
+            if let Some(entry) = object.remove(from) {
+                object.insert(to.into(), entry);
+            }
+        }
+    }
+    value
+}
+
+fn new_history(intelligence: &IntelligenceConfigV1) -> HistorySelection {
+    HistorySelection::new().with_time_encoding(match intelligence.time_encoding.as_deref() {
+        Some("log65") => TimeEncoding::Log65,
+        _ => TimeEncoding::Linear,
+    })
+}
+
+fn load_temporal_encoder(
+    config: &AdaptiveRuntimeConfigV1,
+) -> Result<TemporalTinyTransformer, AdaptiveError> {
+    let intelligence = parse_intelligence_config(config.intelligence.as_ref())?;
+    let temporal = parse_temporal(intelligence.temporal.as_ref())?;
+    let mut model = match intelligence.encoder_state.as_ref() {
+        Some(value) => serde_json::from_value(value.clone())
+            .map_err(|e| intelligence_error(format!("encoderState: {e}")))?,
+        None => TemporalTinyTransformer::with_config(intelligence.seed, temporal)
+            .map_err(|e| intelligence_error(e))?,
+    };
+    if let Some(parameters) = intelligence.encoder_parameters.as_deref() {
+        if parameters.len() == 2816 {
+            let mut all = model.parameters().to_vec();
+            all[..2816].copy_from_slice(parameters);
+            model.load_parameters(&all)
+        } else {
+            model.load_parameters(parameters)
+        }
+        .map_err(|e| intelligence_error(e))?;
+    }
+    model.validate().map_err(|e| intelligence_error(e))?;
+    Ok(model)
+}
+
+fn load_mlp(config: &AdaptiveRuntimeConfigV1) -> Result<TinyMlp, AdaptiveError> {
+    let intelligence = parse_intelligence_config(config.intelligence.as_ref())?;
+    let optimizer = parse_optimizer(intelligence.optimizer.as_ref())?;
+    let hidden = intelligence.hidden.unwrap_or(8);
+    let mut model = match intelligence.initial_state.as_ref() {
+        Some(value) => serde_json::from_value(value.clone())
+            .map_err(|e| intelligence_error(format!("initialState: {e}")))?,
+        None => TinyMlp::with_config(hidden, intelligence.seed, optimizer)
+            .map_err(|e| intelligence_error(e))?,
+    };
+    if let Some(parameters) = intelligence.parameters.as_deref() {
+        model
+            .load_vec(parameters)
+            .map_err(|e| intelligence_error(e))?;
+    }
+    model.validate().map_err(|e| intelligence_error(e))?;
+    Ok(model)
+}
+
+fn load_multihead(config: &AdaptiveRuntimeConfigV1) -> Result<MultiHeadMlp, AdaptiveError> {
+    let intelligence = parse_intelligence_config(config.intelligence.as_ref())?;
+    let optimizer = parse_optimizer(intelligence.optimizer.as_ref())?;
+    let mut model = match intelligence.initial_state.as_ref() {
+        Some(value) => serde_json::from_value(value.clone())
+            .map_err(|e| intelligence_error(format!("initialState: {e}")))?,
+        None => MultiHeadMlp::with_config(intelligence.seed, optimizer)
+            .map_err(|e| intelligence_error(e))?,
+    };
+    if let Some(parameters) = intelligence.parameters.as_deref() {
+        model
+            .load_vec(parameters)
+            .map_err(|e| intelligence_error(e))?;
+    }
+    model.validate().map_err(|e| intelligence_error(e))?;
+    Ok(model)
+}
+
+fn load_head(config: &AdaptiveRuntimeConfigV1) -> Result<OnlineHead, AdaptiveError> {
+    let intelligence = parse_intelligence_config(config.intelligence.as_ref())?;
+    let optimizer = parse_optimizer(intelligence.optimizer.as_ref())?;
+    let mut head = match intelligence.head_state.as_ref() {
+        Some(value) => serde_json::from_value(value.clone())
+            .map_err(|e| intelligence_error(format!("headState: {e}")))?,
+        None => OnlineHead::new(intelligence.seed ^ 0x8383, optimizer)
+            .map_err(|e| intelligence_error(e))?,
+    };
+    if let Some(parameters) = intelligence.head_parameters.as_deref() {
+        let mut temporal = load_temporal_encoder(config)?;
+        temporal
+            .load_parameters(&{
+                let mut all = temporal.parameters().to_vec();
+                if parameters.len() != 17 {
+                    return Err(intelligence_error("headParameters requires 17 values"));
+                }
+                all[2816..2833].copy_from_slice(parameters);
+                all
+            })
+            .map_err(|e| intelligence_error(e))?;
+        head = temporal.online_head().map_err(|e| intelligence_error(e))?;
+    }
+    Ok(head)
+}
+
+fn new_intelligence_state(
+    config: &AdaptiveRuntimeConfigV1,
+) -> Result<Option<IntelligenceStateV1>, AdaptiveError> {
+    let Some(kind) = IntelligenceKind::parse(&config.value_mode) else {
+        return Ok(None);
+    };
+    let intelligence = parse_intelligence_config(config.intelligence.as_ref())?;
+    let mut state = IntelligenceStateV1 {
+        mlp: None,
+        multihead: None,
+        linear_multihead: None,
+        bandit: None,
+        memory: None,
+        history: None,
+        head: None,
+        pending_latents: None,
+    };
+    match kind {
+        IntelligenceKind::TinyMlp => state.mlp = Some(load_mlp(config)?),
+        IntelligenceKind::TinyMlpMultiHead => state.multihead = Some(load_multihead(config)?),
+        IntelligenceKind::LinearMultiHead => {
+            let mut model = match intelligence.initial_state.as_ref() {
+                Some(value) => serde_json::from_value(value.clone())
+                    .map_err(|e| intelligence_error(format!("initialState: {e}")))?,
+                None => LinearMultiHeadV1::new(parse_optimizer(intelligence.optimizer.as_ref())?)?,
+            };
+            if let Some(parameters) = intelligence.parameters.as_deref() {
+                if parameters.len() != LinearMultiHeadV1::LEN {
+                    return Err(intelligence_error(
+                        "linear multihead requires 100 parameters",
+                    ));
+                }
+                model.weights = parameters.to_vec();
+            }
+            model.validate().map_err(intelligence_error)?;
+            state.linear_multihead = Some(model);
+        }
+        IntelligenceKind::DiscountedBandit => {
+            state.bandit = Some(match intelligence.initial_state.as_ref() {
+                Some(value) => serde_json::from_value(value.clone())
+                    .map_err(|e| intelligence_error(format!("initialState: {e}")))?,
+                None => {
+                    let bandit_config = match intelligence.bandit.as_ref() {
+                        Some(value) => serde_json::from_value(normalize_camel(value.clone()))
+                            .map_err(|e| intelligence_error(e.to_string()))?,
+                        None => BanditConfig::default(),
+                    };
+                    DiscountedLinUcb::new(bandit_config).map_err(intelligence_error)?
+                }
+            });
+        }
+        IntelligenceKind::AdaptiveMemory | IntelligenceKind::StrongRecovery => {
+            if kind == IntelligenceKind::AdaptiveMemory {
+                state.memory = Some(match intelligence.initial_state.as_ref() {
+                    Some(value) => serde_json::from_value(value.clone())
+                        .map_err(|e| intelligence_error(format!("initialState: {e}")))?,
+                    None => {
+                        let memory_config = match intelligence.memory.as_ref() {
+                            Some(value) => serde_json::from_value(normalize_camel(value.clone()))
+                                .map_err(|e| intelligence_error(e.to_string()))?,
+                            None => MemoryConfig::default(),
+                        };
+                        MultiScaleMemory::new(memory_config).map_err(intelligence_error)?
+                    }
+                });
+            }
+        }
+        IntelligenceKind::HistoryPooling | IntelligenceKind::TemporalT1 => {
+            state.history = Some(new_history(&intelligence));
+            if intelligence.online_head.unwrap_or(false) {
+                state.head = Some(load_head(config)?);
+                state.pending_latents = Some(
+                    PendingLatentCache::new(
+                        intelligence
+                            .pending_capacity
+                            .unwrap_or(config.max_pending.min(32).max(1)),
+                    )
+                    .map_err(intelligence_error)?,
+                );
+            }
+        }
+        IntelligenceKind::TemporalT2 => {
+            state.history = Some(new_history(&intelligence));
+            state.head = Some(load_head(config)?);
+            state.pending_latents = Some(
+                PendingLatentCache::new(
+                    intelligence
+                        .pending_capacity
+                        .unwrap_or(config.max_pending.min(32).max(1)),
+                )
+                .map_err(intelligence_error)?,
+            );
+        }
+    }
+    Ok(Some(state))
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum IntelligenceKind {
+    StrongRecovery,
+    AdaptiveMemory,
+    DiscountedBandit,
+    TinyMlp,
+    LinearMultiHead,
+    TinyMlpMultiHead,
+    HistoryPooling,
+    TemporalT1,
+    TemporalT2,
+}
+
+impl IntelligenceKind {
+    fn parse(mode: &str) -> Option<Self> {
+        Some(match mode {
+            "strongRecovery" => Self::StrongRecovery,
+            "adaptiveMemory" => Self::AdaptiveMemory,
+            "discountedBandit" => Self::DiscountedBandit,
+            "tinyMlp" => Self::TinyMlp,
+            "linearMultiHead" => Self::LinearMultiHead,
+            "tinyMlpMultiHead" => Self::TinyMlpMultiHead,
+            "historyPooling" => Self::HistoryPooling,
+            "temporalT1" => Self::TemporalT1,
+            "temporalT2" => Self::TemporalT2,
+            _ => return None,
+        })
+    }
+
+    fn uses_history(self) -> bool {
+        matches!(
+            self,
+            Self::HistoryPooling | Self::TemporalT1 | Self::TemporalT2
+        )
+    }
+
+    fn uses_temporal_encoder(self) -> bool {
+        self.uses_history()
+    }
 }
 
 /// Verified source metadata for the learner currently active in one scope.
@@ -247,6 +800,10 @@ struct PolicyCheckpointV1 {
     #[serde(default)]
     action_values: BTreeMap<String, ActionValueStatV1>,
     action_support: BTreeMap<String, u64>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    recovery_last_seen: BTreeMap<String, u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    intelligence: Option<IntelligenceStateV1>,
     risk_observation_updates: u64,
     recovery_until_decision: u64,
     probe_window: u64,
@@ -348,11 +905,15 @@ pub struct QueryObservationV1 {
     pub risk_update: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub local_value_update: bool,
+    /// Research-model outcome: accepted|zero_weight|no_update. Absent in legacy modes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub intelligence_update: Option<String>,
 }
 
 #[derive(Debug, Clone)]
 pub enum AdaptiveReplyV1 {
     Evidence(EvidenceStateV1),
+    NeuralEvidence(NeuralEvidenceV1),
     Decision(DecisionReceiptV1),
     Feedback(FeedbackReceiptV1),
     Cancel(CancelReceiptV1),
@@ -413,6 +974,17 @@ struct DecisionRecordV1 {
     risk_update: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     local_value_update: bool,
+    /// Fixed decision-time residual prior for neural/bandit/memory training.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    intelligence_prior: Option<f64>,
+    /// Opaque association for the immutable T2 decision latent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    neural_receipt: Option<String>,
+    /// Selected decision was a probe, retained for history event semantics.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    probe: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    intelligence_update: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -504,6 +1076,11 @@ struct PartitionStateV1 {
     /// buckets and pruned ledger records. Used only for fair probe ordering.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     action_support: BTreeMap<String, u64>,
+    /// StrongRecovery's last selection clock by its Python-compatible action
+    /// or action/context key. Unlike risk/value observation time this advances
+    /// on selection, including selections whose feedback is later missing.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    recovery_last_seen: BTreeMap<String, u64>,
     #[serde(default, skip_serializing_if = "u64_is_zero")]
     risk_observation_updates: u64,
     /// Decision-order high-water mark for drift/recovery policy updates.
@@ -528,7 +1105,144 @@ struct PartitionStateV1 {
     admin_records: Vec<AdminRecordV1>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     last_rollback_policy_restored: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    intelligence: Option<IntelligenceStateV1>,
     durable_sha256: String,
+}
+
+/// One bounded per-scope research-model state. Only the component selected by
+/// the signed valueMode is initialized. Encoder parameters/config are shared
+/// immutable configuration; the T2 online head and decision latents are mutable.
+/// Fixed-budget four-target linear control. Layout is four row-major 25-input
+/// heads (24 features + intercept), each with its own bias at index 24.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct LinearMultiHeadV1 {
+    weights: Vec<f64>,
+    config: OptimizerConfig,
+    optimizer: rill_intelligence::neural::AdaGrad,
+}
+
+impl LinearMultiHeadV1 {
+    const LEN: usize = 4 * 25;
+
+    fn new(config: OptimizerConfig) -> Result<Self, AdaptiveError> {
+        config
+            .validate()
+            .map_err(|e| internal(&format!("optimizer config: {e}")))?;
+        Ok(Self {
+            weights: vec![0.0; Self::LEN],
+            config,
+            optimizer: rill_intelligence::neural::AdaGrad::new(Self::LEN),
+        })
+    }
+
+    fn validate(&self) -> Result<(), String> {
+        self.config.validate()?;
+        if self.weights.len() != Self::LEN || self.weights.iter().any(|v| !v.is_finite()) {
+            return Err("invalid linear multi-head weights".into());
+        }
+        self.optimizer.validate_len(Self::LEN)
+    }
+
+    fn predict(&self, features: &[f64]) -> Result<(f64, f64, f64, f64), String> {
+        self.validate()?;
+        if features.len() != 24 || features.iter().any(|v| !v.is_finite()) {
+            return Err("expected finite 24 features".into());
+        }
+        let mut output = [0.0; 4];
+        for head in 0..4 {
+            let mut logit = self.weights[head * 25 + 24];
+            for i in 0..24 {
+                logit += self.weights[head * 25 + i] * features[i];
+            }
+            output[head] = rill_intelligence::neural::common::sigmoid(logit);
+        }
+        Ok((output[0], output[1], 1.5 * output[2], output[3]))
+    }
+
+    fn train(
+        &mut self,
+        features: &[f64],
+        targets: &AdaptiveOutcomeV1,
+        weight: f64,
+    ) -> Result<UpdateOutcome, String> {
+        self.validate()?;
+        if !weight.is_finite() || weight < 0.0 {
+            return Err("invalid sample weight".into());
+        }
+        if features.len() != 24 {
+            return Err("expected 24 features".into());
+        }
+        if weight == 0.0 {
+            return Ok(UpdateOutcome::ZeroWeight);
+        }
+        let observed = [
+            targets.quality,
+            targets.actual_cost,
+            targets.actual_latency / 1.5,
+            f64::from(targets.sla_timeout),
+        ];
+        let prediction = self.predict(features)?;
+        let probabilities = [prediction.0, prediction.1, prediction.2 / 1.5, prediction.3];
+        let mut gradient = vec![0.0; Self::LEN];
+        for head in 0..4 {
+            // Huber for quality/cost/latency and BCE for timeout.
+            let derivative = if head < 3 {
+                rill_intelligence::neural::common::huber_derivative(
+                    probabilities[head] - observed[head],
+                    self.config.huber_delta,
+                ) * probabilities[head]
+                    * (1.0 - probabilities[head])
+            } else {
+                probabilities[head] - observed[head]
+            } * weight;
+            for i in 0..24 {
+                gradient[head * 25 + i] = derivative * features[i];
+            }
+            gradient[head * 25 + 24] = derivative;
+        }
+        let mut next = self.weights.clone();
+        let step = self.optimizer.step(&mut next, &gradient, &self.config)?;
+        self.weights = next;
+        self.validate()?;
+        Ok(UpdateOutcome::Accepted {
+            step,
+            effective_weight: weight,
+        })
+    }
+
+    fn accepted_steps(&self) -> u64 {
+        self.optimizer.accepted_steps
+    }
+
+    fn digest(&self) -> Result<String, String> {
+        self.validate()?;
+        Ok(rill_intelligence::neural::canonical::sha256_hex(
+            &rill_intelligence::neural::canonical::canonical_json(&self.weights)?,
+        ))
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct IntelligenceStateV1 {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    mlp: Option<TinyMlp>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    multihead: Option<MultiHeadMlp>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    linear_multihead: Option<LinearMultiHeadV1>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    bandit: Option<DiscountedLinUcb>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    memory: Option<MultiScaleMemory>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    history: Option<HistorySelection>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    head: Option<OnlineHead>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pending_latents: Option<PendingLatentCache>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -622,8 +1336,15 @@ pub struct AdaptiveRuntimeConfigV1 {
     pub frozen_policy: bool,
     /// `shared` preserves the original global linear scorer. `actionEwma`
     /// and `contextEwma` use only selected-feedback local reward estimates on
-    /// top of the fixed heuristic for unobserved action/context keys.
+    /// top of the fixed heuristic for unobserved action/context keys. The
+    /// v8.3 research modes are explicitly opt-in through signed configuration.
     pub value_mode: String,
+    pub intelligence: Option<serde_json::Value>,
+    /// Immutable temporal encoder for pooling/T1/T2, bound to configuration.
+    pub temporal_encoder: Option<TemporalTinyTransformer>,
+    /// Fixed signed scalar readout for T1/default pooling; never online-updated.
+    pub temporal_fixed_head: Option<OnlineHead>,
+    pub pool_mode: PoolMode,
     /// During the bounded post-negative recovery window, prefer a fresh
     /// positive exploit over an authorized least-support probe.
     pub recovery_exploit_first: bool,
@@ -675,6 +1396,10 @@ impl AdaptiveRuntimeConfigV1 {
             learning_enabled: true,
             frozen_policy: false,
             value_mode: "shared".into(),
+            intelligence: None,
+            temporal_encoder: None,
+            temporal_fixed_head: None,
+            pool_mode: PoolMode::Query,
             recovery_exploit_first: false,
             recovery_opportunistic_probe: false,
             temporal_profile: "evaluationV6".into(),
@@ -717,7 +1442,12 @@ impl AdaptiveRuntimeConfigV1 {
             || !matches!(
                 self.value_mode.as_str(),
                 "shared" | "actionEwma" | "contextEwma" | "blendedEwma"
+                    | "strongRecovery" | "adaptiveMemory" | "discountedBandit"
+                    | "tinyMlp" | "linearMultiHead" | "tinyMlpMultiHead"
+                    | "historyPooling" | "temporalT1" | "temporalT2"
             )
+            || (self.intelligence.is_some()
+                && IntelligenceKind::parse(&self.value_mode).is_none())
             || (self.frozen_policy && self.value_mode != "shared")
             || !matches!(
                 self.temporal_profile.as_str(),
@@ -767,7 +1497,7 @@ impl AdaptiveRuntimeConfigV1 {
                 false,
             ));
         }
-        Ok(())
+        validate_intelligence_config(self)
     }
 }
 
@@ -831,6 +1561,31 @@ impl AdaptiveRuntimeEngineV1 {
         initial_learner: SharedLearnerV1,
     ) -> Result<Self, AdaptiveError> {
         config.validate()?;
+        let mut config = config;
+        if matches!(
+            IntelligenceKind::parse(&config.value_mode),
+            Some(
+                IntelligenceKind::HistoryPooling
+                    | IntelligenceKind::TemporalT1
+                    | IntelligenceKind::TemporalT2
+            )
+        ) {
+            let encoder = load_temporal_encoder(&config)?;
+            let intelligence_config = parse_intelligence_config(config.intelligence.as_ref())?;
+            config.temporal_fixed_head = if intelligence_config.head_state.is_some()
+                || intelligence_config.head_parameters.is_some()
+            {
+                Some(load_head(&config)?)
+            } else {
+                Some(encoder.online_head().map_err(|e| intelligence_error(e))?)
+            };
+            config.temporal_encoder = Some(encoder);
+            config.pool_mode = match intelligence_config.pool_mode.as_deref().unwrap_or("query") {
+                "mean" => PoolMode::Mean,
+                "lastHistory" => PoolMode::LastHistory,
+                _ => PoolMode::Query,
+            };
+        }
         if config.feature_count != initial_learner.feature_count() {
             return Err(AdaptiveError::new(
                 "feature_mismatch",
@@ -950,6 +1705,7 @@ impl AdaptiveRuntimeEngineV1 {
             risk_stats: BTreeMap::new(),
             action_values: BTreeMap::new(),
             action_support: BTreeMap::new(),
+            recovery_last_seen: BTreeMap::new(),
             risk_observation_updates: 0,
             last_temporal_decision_epoch: 0,
             last_temporal_decision_sequence: 0,
@@ -978,6 +1734,7 @@ impl AdaptiveRuntimeEngineV1 {
             }),
             admin_records: Vec::new(),
             last_rollback_policy_restored: None,
+            intelligence: new_intelligence_state(&self.config)?,
             durable_sha256: String::new(),
         };
         partition.durable_sha256 = partition_digest(&partition)?;
@@ -992,6 +1749,41 @@ impl AdaptiveRuntimeEngineV1 {
         scope.validate()?;
         let partition = self.initial_partition()?;
         Ok(self.evidence(&partition))
+    }
+
+    /// Initial independent neural evidence without creating a scope. Its
+    /// durable digest is exactly the one produced by actual scope initialization.
+    pub fn initial_neural_evidence(
+        &self,
+        scope: &AdaptiveScopeV1,
+    ) -> Result<NeuralEvidenceV1, AdaptiveError> {
+        scope.validate()?;
+        let partition = self.initial_partition()?;
+        self.neural_evidence(&partition)
+    }
+
+    pub fn inspect_neural(
+        &self,
+        scope: &AdaptiveScopeV1,
+    ) -> Result<NeuralEvidenceV1, AdaptiveError> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| internal("state lock poisoned"))?;
+        self.ensure_commit_known_locked()?;
+        let partition = state
+            .partitions
+            .iter()
+            .find(|(existing, _)| existing == scope)
+            .map(|(_, p)| p)
+            .ok_or_else(|| {
+                AdaptiveError::new(
+                    "unknown_scope",
+                    "scope has no initialized durable state",
+                    false,
+                )
+            })?;
+        self.neural_evidence(partition)
     }
 
     pub fn initialize_scope<F>(
@@ -1249,6 +2041,7 @@ impl AdaptiveRuntimeEngineV1 {
         let read_only = matches!(
             method,
             AdaptiveMethodV1::Inspect
+                | AdaptiveMethodV1::InspectNeural
                 | AdaptiveMethodV1::Handshake
                 | AdaptiveMethodV1::Health
                 | AdaptiveMethodV1::Predict { .. }
@@ -1422,6 +2215,9 @@ impl AdaptiveRuntimeEngineV1 {
     ) -> Result<AdaptiveReplyV1, AdaptiveError> {
         match method {
             AdaptiveMethodV1::Inspect => Ok(AdaptiveReplyV1::Evidence(self.evidence(partition))),
+            AdaptiveMethodV1::InspectNeural => Ok(AdaptiveReplyV1::NeuralEvidence(
+                self.neural_evidence(partition)?,
+            )),
             AdaptiveMethodV1::Handshake => Ok(AdaptiveReplyV1::Diagnostics(serde_json::json!({
                 "protocol": "rill-adaptive-v1", "capability": ADAPTIVE_CAPABILITY,
                 "modelIdentity": self.config.model_identity,
@@ -1590,6 +2386,7 @@ impl AdaptiveRuntimeEngineV1 {
                                     learning_update: r.learning_update,
                                     risk_update: r.risk_update,
                                     local_value_update: r.local_value_update,
+                                    intelligence_update: r.intelligence_update.clone(),
                                 })
                             }
                             _ => None,
@@ -1662,6 +2459,7 @@ impl AdaptiveRuntimeEngineV1 {
                     let sequence = existing.sequence;
                     if let Some(record) = p.records.get_mut(&sequence) {
                         if record.status == "pending" && now_ms >= record.expires_at_ms {
+                            discard_decision_latent(&mut p.intelligence, record);
                             record.status = "expired".into();
                         }
                         if record.status != "pending" {
@@ -1732,7 +2530,9 @@ impl AdaptiveRuntimeEngineV1 {
                 let scheduled_probe =
                     (p.decisions_seen - 1).is_multiple_of(PROBE_INTERVAL_DECISIONS);
                 let probe_permit = probe_allowed
-                    && (scheduled_probe || self.config.recovery_opportunistic_probe)
+                    && (self.config.value_mode == "strongRecovery"
+                        || scheduled_probe
+                        || self.config.recovery_opportunistic_probe)
                     && p.probes_in_window < MAX_PROBES_PER_WINDOW;
                 let recovering = p.decisions_seen <= p.recovery_until_decision;
                 let selection = choose_action(
@@ -1746,6 +2546,28 @@ impl AdaptiveRuntimeEngineV1 {
                 )?;
                 let selected = selection.selected;
                 let mode = selection.mode;
+                let intelligence_plan = selection.intelligence;
+                if self.config.value_mode == "strongRecovery"
+                    && let Some(selected) = selected.as_ref()
+                {
+                    let context = risk_context(&selected.features);
+                    let contextual = parse_intelligence_config(self.config.intelligence.as_ref())?
+                        .recovery_context;
+                    let key = risk_key(&selected.id, if contextual { context } else { 0 });
+                    p.recovery_last_seen.insert(key, now_ms);
+                    if p.recovery_last_seen.len() > MAX_POLICY_ENTRIES {
+                        let oldest = p
+                            .recovery_last_seen
+                            .iter()
+                            .min_by(|(a_key, a_at), (b_key, b_at)| {
+                                a_at.cmp(b_at).then_with(|| a_key.cmp(b_key))
+                            })
+                            .map(|(key, _)| key.clone());
+                        if let Some(oldest) = oldest {
+                            p.recovery_last_seen.remove(&oldest);
+                        }
+                    }
+                }
                 let mut policy_diagnostics = selection.diagnostics;
                 if mode == "probe" {
                     p.probes_in_window = p
@@ -1766,7 +2588,8 @@ impl AdaptiveRuntimeEngineV1 {
                     // pending identity or reserves feedback/learning capacity.
                     String::new()
                 };
-                let record = DecisionRecordV1 {
+                let mut neural_receipt = None;
+                let mut record = DecisionRecordV1 {
                     decision_id: decision_id.clone(),
                     sequence,
                     state_revision: p.revision + 1,
@@ -1786,7 +2609,69 @@ impl AdaptiveRuntimeEngineV1 {
                     learning_update: false,
                     risk_update: false,
                     local_value_update: false,
+                    intelligence_prior: intelligence_plan.as_ref().map(|plan| plan.prior),
+                    neural_receipt: neural_receipt.clone(),
+                    probe: mode == "probe",
+                    intelligence_update: None,
                 };
+                if let (Some(selected), Some(plan), true) =
+                    (selected.as_ref(), intelligence_plan, selected.is_some())
+                    && IntelligenceKind::parse(&self.config.value_mode)
+                        .is_some_and(|kind| kind.uses_history())
+                {
+                    let intelligence = p.intelligence.as_mut().ok_or_else(|| {
+                        AdaptiveError::new("invalid_state", "missing intelligence state", false)
+                    })?;
+                    let history = intelligence.history.as_mut().ok_or_else(|| {
+                        AdaptiveError::new("invalid_state", "missing history", false)
+                    })?;
+                    history
+                        .record_decision(
+                            now_ms,
+                            Some(&history_candidate_id(&selected.id)),
+                            &selected.features,
+                            mode == "probe",
+                        )
+                        .map_err(|e| AdaptiveError::new("history_rejected", e, false))?;
+                    if self.config.value_mode == "temporalT2"
+                        || (self.config.value_mode == "historyPooling"
+                            && self
+                                .config
+                                .intelligence
+                                .as_ref()
+                                .and_then(|v| v.get("onlineHead"))
+                                .and_then(serde_json::Value::as_bool)
+                                .unwrap_or(false))
+                    {
+                        let receipt = decision_id.clone();
+                        let pending = intelligence.pending_latents.as_mut().ok_or_else(|| {
+                            AdaptiveError::new("invalid_state", "missing latent cache", false)
+                        })?;
+                        if pending.len() >= pending.capacity() {
+                            // Do not evict an older immutable latent. The real
+                            // ledger decision remains valid; feedback will be
+                            // committed with explicit no neural update.
+                        } else if let Some(latent) = plan.latent {
+                            pending
+                                .insert(
+                                    &receipt,
+                                    latent,
+                                    &self
+                                        .config
+                                        .temporal_encoder
+                                        .as_ref()
+                                        .ok_or_else(|| internal("missing encoder"))?
+                                        .encoder_digest()
+                                        .map_err(|e| internal(&e))?,
+                                )
+                                .map_err(|e| {
+                                    AdaptiveError::new("pending_latent_rejected", e, false)
+                                })?;
+                            neural_receipt = Some(receipt);
+                        }
+                    }
+                }
+                record.neural_receipt = neural_receipt;
                 if selected.is_some() {
                     p.records.insert(sequence, record);
                 }
@@ -1994,6 +2879,7 @@ impl AdaptiveRuntimeEngineV1 {
                             false,
                         ));
                     }
+                    discard_decision_latent(&mut p.intelligence, record);
                     record.status = "expired".into();
                     unpin_decision_requests(p, sequence);
                     self.prune_requests(p);
@@ -2008,6 +2894,10 @@ impl AdaptiveRuntimeEngineV1 {
                     .as_ref()
                     .ok_or_else(|| internal("pending record has no action"))?
                     .clone();
+                let decision_created_at_ms = record.created_at_ms;
+                let intelligence_prior = record.intelligence_prior;
+                let neural_receipt = record.neural_receipt.clone();
+                let decision_probe = record.probe;
                 if selected.id != action_id {
                     return Err(AdaptiveError::new(
                         "wrong_action",
@@ -2048,7 +2938,23 @@ impl AdaptiveRuntimeEngineV1 {
                     } else {
                         0.0
                     };
-                let shared_learning_requested = self.config.learning_enabled && policy_adapts;
+                let kind = IntelligenceKind::parse(&self.config.value_mode);
+                let shared_learning_requested = self.config.learning_enabled
+                    && policy_adapts
+                    && !matches!(
+                        kind,
+                        Some(
+                            IntelligenceKind::StrongRecovery
+                                | IntelligenceKind::AdaptiveMemory
+                                | IntelligenceKind::DiscountedBandit
+                                | IntelligenceKind::TinyMlp
+                                | IntelligenceKind::LinearMultiHead
+                                | IntelligenceKind::TinyMlpMultiHead
+                                | IntelligenceKind::HistoryPooling
+                                | IntelligenceKind::TemporalT1
+                                | IntelligenceKind::TemporalT2
+                        )
+                    );
                 // Compute every fallible policy transition before publishing
                 // any of them. The outer transaction still persists reward,
                 // observation, risk and request correlation together.
@@ -2088,11 +2994,30 @@ impl AdaptiveRuntimeEngineV1 {
                         self.config.risk_half_life_ms,
                     )?;
                 let mut local_value_updated = false;
-                if policy_adapts && self.config.value_mode != "shared" {
-                    let contextual = matches!(
+                if policy_adapts
+                    && self.config.value_mode != "shared"
+                    && !matches!(
+                        kind,
+                        Some(
+                            IntelligenceKind::AdaptiveMemory
+                                | IntelligenceKind::DiscountedBandit
+                                | IntelligenceKind::TinyMlp
+                                | IntelligenceKind::LinearMultiHead
+                                | IntelligenceKind::TinyMlpMultiHead
+                                | IntelligenceKind::HistoryPooling
+                                | IntelligenceKind::TemporalT1
+                                | IntelligenceKind::TemporalT2
+                        )
+                    )
+                {
+                    let strong_recovery = kind == Some(IntelligenceKind::StrongRecovery);
+                    let contextual = (matches!(
                         self.config.value_mode.as_str(),
                         "contextEwma" | "blendedEwma"
-                    );
+                    ) && kind.is_none())
+                        || (strong_recovery
+                            && parse_intelligence_config(self.config.intelligence.as_ref())?
+                                .recovery_context);
                     let previous_observations = selected_action_value_observations(
                         &next_action_values,
                         &selected,
@@ -2111,6 +3036,7 @@ impl AdaptiveRuntimeEngineV1 {
                             && (prior_negative_streak >= 4
                                 || p.decisions_seen <= p.recovery_until_decision)
                             && reward > 0.10,
+                        strong_recovery,
                     )?;
                     local_value_updated = selected_action_value_observations(
                         &next_action_values,
@@ -2121,6 +3047,227 @@ impl AdaptiveRuntimeEngineV1 {
                         prune_action_values_map(&mut next_action_values);
                     }
                 }
+                let mut neural_learned = false;
+                let mut history_committed = false;
+                let mut intelligence_update = if kind.is_some() {
+                    Some("no_update".to_owned())
+                } else {
+                    None
+                };
+                if weight == 0.0 && kind.is_some() {
+                    intelligence_update = Some("zero_weight".to_owned());
+                }
+                if let Some(kind) = kind {
+                    let prior = intelligence_prior
+                        .or_else(|| {
+                            (self.config.residual_heuristic
+                                || self
+                                    .config
+                                    .intelligence
+                                    .as_ref()
+                                    .and_then(|v| v.get("residual"))
+                                    .and_then(serde_json::Value::as_bool)
+                                    .unwrap_or(false))
+                            .then(|| routing_heuristic_v4(&selected.features))
+                        })
+                        .unwrap_or(0.0);
+                    let intelligence = p.intelligence.as_mut().ok_or_else(|| {
+                        AdaptiveError::new("invalid_state", "missing intelligence state", false)
+                    })?;
+                    match kind {
+                        IntelligenceKind::StrongRecovery => {}
+                        IntelligenceKind::AdaptiveMemory => {
+                            let report = intelligence
+                                .memory
+                                .as_mut()
+                                .ok_or_else(|| internal("missing memory"))?
+                                .observe(
+                                    &selected.id,
+                                    risk_context(&selected.features),
+                                    MemoryObservation {
+                                        reward,
+                                        event_time_ms: outcome_time_ms,
+                                        epoch: p.epoch,
+                                        sequence,
+                                        weight,
+                                    },
+                                )
+                                .map_err(|e| AdaptiveError::new("memory_rejected", e, false))?;
+                            local_value_updated =
+                                report.accepted && report.status == MemoryUpdateStatus::Applied;
+                        }
+                        IntelligenceKind::DiscountedBandit => {
+                            if weight != 0.0 {
+                                let report = intelligence
+                                    .bandit
+                                    .as_mut()
+                                    .ok_or_else(|| internal("missing bandit"))?
+                                    .update_with_prior(
+                                        &selected.features,
+                                        reward,
+                                        prior,
+                                        outcome_time_ms,
+                                        now_ms,
+                                    )
+                                    .map_err(|e| AdaptiveError::new("bandit_rejected", e, false))?;
+                                local_value_updated = report.accepted;
+                            }
+                        }
+                        IntelligenceKind::TinyMlp => {
+                            let target = if self
+                                .config
+                                .intelligence
+                                .as_ref()
+                                .and_then(|v| v.get("residual"))
+                                .and_then(serde_json::Value::as_bool)
+                                .unwrap_or(false)
+                                || self.config.residual_heuristic
+                            {
+                                reward - prior
+                            } else {
+                                reward
+                            };
+                            let outcome = intelligence
+                                .mlp
+                                .as_mut()
+                                .ok_or_else(|| internal("missing mlp"))?
+                                .train_one(&selected.features, target, weight)
+                                .map_err(|e| AdaptiveError::new("mlp_rejected", e, false))?;
+                            neural_learned = matches!(outcome, UpdateOutcome::Accepted { .. });
+                        }
+                        IntelligenceKind::TinyMlpMultiHead => {
+                            let targets = rill_intelligence::neural::MultiHeadTargets::new(
+                                Some(outcome.quality),
+                                Some(outcome.actual_cost),
+                                Some(outcome.actual_latency),
+                                Some(outcome.sla_timeout),
+                            );
+                            let update = intelligence
+                                .multihead
+                                .as_mut()
+                                .ok_or_else(|| internal("missing multihead"))?
+                                .train_one(&selected.features, &targets, weight)
+                                .map_err(|e| AdaptiveError::new("multihead_rejected", e, false))?;
+                            neural_learned = matches!(update, UpdateOutcome::Accepted { .. });
+                        }
+                        IntelligenceKind::LinearMultiHead => {
+                            let update = intelligence
+                                .linear_multihead
+                                .as_mut()
+                                .ok_or_else(|| internal("missing linear multihead"))?
+                                .train(&selected.features, &outcome, weight)
+                                .map_err(|e| {
+                                    AdaptiveError::new("linear multihead rejected", e, false)
+                                })?;
+                            neural_learned = matches!(update, UpdateOutcome::Accepted { .. });
+                        }
+                        IntelligenceKind::HistoryPooling
+                        | IntelligenceKind::TemporalT1
+                        | IntelligenceKind::TemporalT2 => {
+                            if kind == IntelligenceKind::TemporalT2 && weight != 0.0 {
+                                if let (Some(receipt), Some(pending), Some(head)) = (
+                                    neural_receipt.as_ref(),
+                                    intelligence.pending_latents.as_mut(),
+                                    intelligence.head.as_mut(),
+                                ) {
+                                    let encoder_digest = self
+                                        .config
+                                        .temporal_encoder
+                                        .as_ref()
+                                        .ok_or_else(|| internal("missing encoder"))?
+                                        .encoder_digest()
+                                        .map_err(|e| internal(&e))?;
+                                    if pending.contains(receipt) {
+                                        let update = pending
+                                            .complete_reward(
+                                                receipt,
+                                                reward,
+                                                weight,
+                                                &encoder_digest,
+                                                head,
+                                            )
+                                            .map_err(|e| {
+                                                AdaptiveError::new("head_rejected", e, false)
+                                            })?;
+                                        neural_learned |=
+                                            matches!(update, UpdateOutcome::Accepted { .. });
+                                    }
+                                    // A full-at-decision or already consumed
+                                    // receipt is an explicit no-update case.
+                                }
+                            } else if kind == IntelligenceKind::TemporalT2 && weight == 0.0 {
+                                if let Some(receipt) = neural_receipt.as_ref()
+                                    && let Some(pending) = intelligence.pending_latents.as_mut()
+                                    && pending.contains(receipt)
+                                {
+                                    let _ = pending.remove(receipt);
+                                }
+                            } else if let (Some(head), Some(receipt), Some(pending)) = (
+                                intelligence.head.as_mut(),
+                                neural_receipt.as_ref(),
+                                intelligence.pending_latents.as_mut(),
+                            ) {
+                                // Optional online head for historyPooling uses
+                                // the same immutable latent cache when enabled.
+                                if pending.contains(receipt) {
+                                    let encoder_digest = self
+                                        .config
+                                        .temporal_encoder
+                                        .as_ref()
+                                        .ok_or_else(|| internal("missing encoder"))?
+                                        .encoder_digest()
+                                        .map_err(|e| internal(&e))?;
+                                    let update = pending
+                                        .complete_reward(
+                                            receipt,
+                                            reward,
+                                            weight,
+                                            &encoder_digest,
+                                            head,
+                                        )
+                                        .map_err(|e| {
+                                            AdaptiveError::new("head_rejected", e, false)
+                                        })?;
+                                    neural_learned |=
+                                        matches!(update, UpdateOutcome::Accepted { .. });
+                                }
+                            }
+                            if weight != 0.0 {
+                                let history = intelligence
+                                    .history
+                                    .as_mut()
+                                    .ok_or_else(|| internal("missing history"))?;
+                                let before = history.history_revision();
+                                history
+                                    .record_feedback(
+                                        decision_created_at_ms,
+                                        outcome_time_ms,
+                                        Some(&history_candidate_id(&selected.id)),
+                                        &selected.features,
+                                        decision_probe,
+                                        HistoryOutcome {
+                                            quality: outcome.quality,
+                                            cost: outcome.actual_cost,
+                                            latency: outcome.actual_latency,
+                                            sla_timeout: outcome.sla_timeout,
+                                            utility: reward,
+                                        },
+                                    )
+                                    .map_err(|e| {
+                                        AdaptiveError::new("history_rejected", e, false)
+                                    })?;
+                                history_committed = history.history_revision() > before;
+                            }
+                        }
+                    }
+                }
+                if neural_learned || history_committed || local_value_updated {
+                    intelligence_update = Some("accepted".to_owned());
+                }
+                // The five-field Evidence/feedback contract defines `learned`
+                // as a shared-learner update. Neural steps have independent
+                // counters in inspect_neural and must not inflate this field.
+                let _ = (neural_learned, history_committed);
                 if let Some(learner) = next_learner {
                     p.learner = learner;
                 }
@@ -2146,6 +3293,7 @@ impl AdaptiveRuntimeEngineV1 {
                 record.learning_update = learned;
                 record.risk_update = risk_updated;
                 record.local_value_update = local_value_updated;
+                record.intelligence_update = intelligence_update;
                 unpin_decision_requests(p, sequence);
                 self.insert_request(
                     p,
@@ -2275,6 +3423,7 @@ impl AdaptiveRuntimeEngineV1 {
                         false,
                     ));
                 }
+                discard_decision_latent(&mut p.intelligence, record);
                 record.status = "cancelled".into();
                 unpin_decision_requests(p, sequence);
                 self.insert_request(
@@ -2302,6 +3451,7 @@ impl AdaptiveRuntimeEngineV1 {
             }
             AdaptiveMethodV1::Query { .. }
             | AdaptiveMethodV1::Inspect
+            | AdaptiveMethodV1::InspectNeural
             | AdaptiveMethodV1::Handshake
             | AdaptiveMethodV1::Health
             | AdaptiveMethodV1::Predict { .. }
@@ -2329,6 +3479,100 @@ impl AdaptiveRuntimeEngineV1 {
         }
     }
 
+    fn neural_evidence(&self, p: &PartitionStateV1) -> Result<NeuralEvidenceV1, AdaptiveError> {
+        const EMPTY_SHA: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+        let state = p.intelligence.as_ref();
+        let mlp_updates = state
+            .and_then(|s| s.mlp.as_ref().map(TinyMlp::accepted_steps))
+            .or_else(|| state.and_then(|s| s.multihead.as_ref().map(MultiHeadMlp::accepted_steps)))
+            .or_else(|| {
+                state.and_then(|s| {
+                    s.linear_multihead
+                        .as_ref()
+                        .map(LinearMultiHeadV1::accepted_steps)
+                })
+            })
+            .unwrap_or(0);
+        let head_updates = state
+            .and_then(|s| s.head.as_ref().map(OnlineHead::accepted_steps))
+            .unwrap_or(0);
+        let history_revision = state
+            .and_then(|s| s.history.as_ref().map(HistorySelection::history_revision))
+            .unwrap_or(0);
+        let mlp_sha256 = if let Some(mlp) = state.and_then(|s| s.mlp.as_ref()) {
+            mlp.parameters_digest()
+        } else if let Some(mlp) = state.and_then(|s| s.multihead.as_ref()) {
+            mlp.parameters_digest()
+        } else if let Some(mlp) = state.and_then(|s| s.linear_multihead.as_ref()) {
+            mlp.digest()
+        } else {
+            Ok(EMPTY_SHA.to_owned())
+        }
+        .map_err(|e| AdaptiveError::new("invalid_state", e, false))?;
+        let head_sha256 = state
+            .and_then(|s| s.head.as_ref())
+            .map(|h| h.parameters_json())
+            .transpose()
+            .map_err(|e| AdaptiveError::new("invalid_state", e, false))?
+            .map(|json| rill_intelligence::neural::canonical::sha256_hex(json.as_bytes()))
+            .unwrap_or_else(|| EMPTY_SHA.to_owned());
+        let history_sha256 = state
+            .and_then(|s| s.history.as_ref())
+            .map(|h| h.digest())
+            .transpose()
+            .map_err(|e| AdaptiveError::new("invalid_state", e, false))?
+            .unwrap_or_else(|| EMPTY_SHA.to_owned());
+        let encoder_sha256 = if self.config.temporal_encoder.is_some() {
+            self.config
+                .temporal_encoder
+                .as_ref()
+                .expect("checked above")
+                .encoder_digest()
+                .map_err(|e| AdaptiveError::new("invalid_state", e, false))?
+        } else {
+            EMPTY_SHA.to_owned()
+        };
+        let has_optimizer = state.is_some_and(|s| {
+            s.mlp.is_some()
+                || s.multihead.is_some()
+                || s.linear_multihead.is_some()
+                || s.head.is_some()
+        });
+        let optimizer_sha256 = if has_optimizer {
+            let optimizer = serde_json::json!({
+                "mlpAcceptedSteps": mlp_updates,
+                "encoderAcceptedSteps": 0,
+                "headAcceptedSteps": head_updates,
+                "mlpConfig": state.and_then(|s| s.mlp.as_ref().map(optimizer_config_from_state)),
+                "multiheadConfig": state.and_then(|s| s.multihead.as_ref().map(optimizer_config_from_state)),
+                "linearMultiheadConfig": state.and_then(|s| s.linear_multihead.as_ref().map(optimizer_config_from_state)),
+                "headConfig": state.and_then(|s| s.head.as_ref().map(optimizer_config_from_state)),
+                "mlp": state.and_then(|s| s.mlp.as_ref().map(|m| m.optimizer())),
+                "multihead": state.and_then(|s| s.multihead.as_ref().map(|m| m.optimizer())),
+                "linearMultihead": state.and_then(|s| s.linear_multihead.as_ref().map(|m| &m.optimizer)),
+                "head": state.and_then(|s| s.head.as_ref().map(|h| h.optimizer())),
+            });
+            rill_intelligence::neural::canonical::sha256_hex(
+                &rill_intelligence::neural::canonical::canonical_json(&optimizer)
+                    .map_err(|e| AdaptiveError::new("invalid_state", e, false))?,
+            )
+        } else {
+            EMPTY_SHA.to_owned()
+        };
+        Ok(NeuralEvidenceV1 {
+            mlp_updates,
+            encoder_updates: 0,
+            head_updates,
+            history_revision,
+            mlp_sha256,
+            encoder_sha256,
+            head_sha256,
+            optimizer_sha256,
+            history_sha256,
+            durable_sha256: p.durable_sha256.clone(),
+        })
+    }
+
     fn find_record<'a>(
         &self,
         scope: &AdaptiveScopeV1,
@@ -2345,6 +3589,7 @@ impl AdaptiveRuntimeEngineV1 {
         let mut expired = Vec::new();
         for record in p.records.values_mut() {
             if record.status == "pending" && now >= record.expires_at_ms {
+                discard_decision_latent(&mut p.intelligence, record);
                 record.status = "expired".into();
                 expired.push(record.sequence);
             }
@@ -2557,6 +3802,7 @@ impl AdaptiveRuntimeEngineV1 {
             if p.risk_stats.len() > MAX_POLICY_ENTRIES
                 || p.action_values.len() > MAX_POLICY_ENTRIES
                 || p.action_support.len() > MAX_POLICY_ENTRIES
+                || p.recovery_last_seen.len() > MAX_POLICY_ENTRIES
             {
                 return Err(AdaptiveError::new(
                     "invalid_state",
@@ -2564,6 +3810,23 @@ impl AdaptiveRuntimeEngineV1 {
                     false,
                 ));
             }
+            for (key, last_seen) in &p.recovery_last_seen {
+                let (action, context) = key.rsplit_once("\\u").ok_or_else(|| {
+                    AdaptiveError::new("invalid_state", "invalid recovery last-seen key", false)
+                })?;
+                let context = context.parse::<u8>().map_err(|_| {
+                    AdaptiveError::new("invalid_state", "invalid recovery last-seen context", false)
+                })?;
+                if action.is_empty() || action.len() > MAX_ACTION_ID || context > 3 {
+                    return Err(AdaptiveError::new(
+                        "invalid_state",
+                        "invalid recovery last-seen key or context",
+                        false,
+                    ));
+                }
+                let _ = last_seen;
+            }
+            validate_partition_intelligence(self, p)?;
             for stat in p.action_values.values() {
                 if stat.observations == 0
                     || !stat.mean_reward.is_finite()
@@ -2971,6 +4234,8 @@ impl AdaptiveRuntimeEngineV1 {
             risk_stats: p.risk_stats.clone(),
             action_values: p.action_values.clone(),
             action_support: p.action_support.clone(),
+            recovery_last_seen: p.recovery_last_seen.clone(),
+            intelligence: p.intelligence.clone(),
             risk_observation_updates: p.risk_observation_updates,
             recovery_until_decision: p.recovery_until_decision,
             probe_window: p.probe_window,
@@ -3186,6 +4451,14 @@ impl AdaptiveRuntimeEngineV1 {
             p.risk_stats = policy.risk_stats;
             p.action_values = policy.action_values;
             p.action_support = policy.action_support;
+            p.recovery_last_seen = policy.recovery_last_seen;
+            if let Some(mut intelligence) = policy.intelligence {
+                if let Some(pending) = &mut intelligence.pending_latents {
+                    *pending =
+                        PendingLatentCache::new(pending.capacity()).map_err(|e| internal(&e))?;
+                }
+                p.intelligence = Some(intelligence);
+            }
             p.risk_observation_updates = policy.risk_observation_updates;
             p.recovery_until_decision = policy.recovery_until_decision;
             // Never restore probe_window/probes_in_window from a checkpoint:
@@ -3306,6 +4579,14 @@ impl AdaptiveRuntimeEngineV1 {
         p.risk_stats.clear();
         p.action_values.clear();
         p.action_support.clear();
+        p.recovery_last_seen.clear();
+        if let Some(intelligence) = &mut p.intelligence
+            && let Some(pending) = &mut intelligence.pending_latents
+        {
+            // Epoch fencing invalidates every old decision association. Keep
+            // learned model/history knowledge, but drop unredeemed latents.
+            *pending = PendingLatentCache::new(pending.capacity()).map_err(|e| internal(&e))?;
+        }
         p.risk_observation_updates = 0;
         p.recovery_until_decision = 0;
         // Probe authorization already consumed by the host is an external
@@ -3393,6 +4674,24 @@ impl AdaptiveRuntimeEngineV1 {
     }
 }
 
+fn discard_decision_latent(
+    intelligence_state: &mut Option<IntelligenceStateV1>,
+    record: &DecisionRecordV1,
+) {
+    let Some(receipt) = record.neural_receipt.as_ref() else {
+        return;
+    };
+    if let Some(pending) = intelligence_state
+        .as_mut()
+        .and_then(|state| state.pending_latents.as_mut())
+        && pending.contains(receipt)
+    {
+        // Removal cannot fail after contains; terminal ledger transitions are
+        // not blocked by an optional research-cache bookkeeping error.
+        let _ = pending.remove(receipt);
+    }
+}
+
 fn unpin_decision_requests(p: &mut PartitionStateV1, sequence: u64) {
     for entry in p.requests.values_mut() {
         if entry.kind == "decide" && entry.sequence == sequence {
@@ -3412,6 +4711,7 @@ fn set_reply_evidence(reply: &mut AdaptiveReplyV1, evidence: EvidenceStateV1) {
         AdaptiveReplyV1::Cancel(receipt) => receipt.state = evidence,
         AdaptiveReplyV1::Query(receipt) => receipt.state = evidence,
         AdaptiveReplyV1::Evidence(current) => *current = evidence,
+        AdaptiveReplyV1::NeuralEvidence(_) => {}
         AdaptiveReplyV1::Diagnostics(_) => {}
     }
 }
@@ -3420,6 +4720,13 @@ struct ActionSelectionV1 {
     selected: Option<SelectedActionV1>,
     mode: String,
     diagnostics: DecisionPolicyDiagnosticsV1,
+    intelligence: Option<DecisionLearningPlanV1>,
+}
+
+#[derive(Debug, Clone)]
+struct DecisionLearningPlanV1 {
+    prior: f64,
+    latent: Option<DecisionLatent>,
 }
 
 #[derive(Debug, Clone)]
@@ -3435,6 +4742,7 @@ struct ScoredActionV1<'a> {
     stale: bool,
     reason: String,
     support: u64,
+    value_key: String,
     feature_tie_key: String,
 }
 
@@ -3458,6 +4766,8 @@ fn choose_action(
         defer_reason: None,
         scores: Vec::new(),
     };
+    let strong_recovery = IntelligenceKind::parse(&engine.config.value_mode)
+        == Some(IntelligenceKind::StrongRecovery);
     let allowed = view
         .candidates
         .iter()
@@ -3469,24 +4779,170 @@ fn choose_action(
             selected: None,
             mode: "defer".into(),
             diagnostics,
+            intelligence: None,
         });
     }
 
     let mut scored = Vec::with_capacity(allowed.len());
     for candidate in allowed {
-        let residual = engine.predict(&p.learner, &candidate.features)?;
-        let raw_score = residual
-            + if residual_heuristic {
-                routing_heuristic_v4(&candidate.features)
-            } else {
-                0.0
+        let kind = IntelligenceKind::parse(&engine.config.value_mode);
+        let shared_score = if kind.is_some() {
+            0.0
+        } else {
+            engine.predict(&p.learner, &candidate.features)?
+        };
+        let heuristic = routing_heuristic_v4(&candidate.features);
+        let legacy_prior = if residual_heuristic || kind == Some(IntelligenceKind::StrongRecovery) {
+            heuristic
+        } else {
+            0.0
+        };
+        let mut raw_score = shared_score + legacy_prior;
+        let model_prior = if residual_heuristic
+            || engine
+                .config
+                .intelligence
+                .as_ref()
+                .and_then(|v| v.get("residual"))
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false)
+        {
+            heuristic
+        } else {
+            0.0
+        };
+        if let Some(kind) = kind {
+            let intelligence = p.intelligence.as_ref().ok_or_else(|| {
+                AdaptiveError::new("invalid_state", "missing intelligence state", false)
+            })?;
+            raw_score = match kind {
+                IntelligenceKind::StrongRecovery => raw_score,
+                IntelligenceKind::AdaptiveMemory => {
+                    let memory = intelligence
+                        .memory
+                        .as_ref()
+                        .ok_or_else(|| internal("missing memory"))?;
+                    let context = risk_context(&candidate.features);
+                    let memory_now = now_ms.max(
+                        memory
+                            .get(&candidate.id, context)
+                            .map(|bucket| bucket.last_event_time_ms)
+                            .unwrap_or(0),
+                    );
+                    memory
+                        .fused_mean(&candidate.id, context, model_prior, memory_now)
+                        .map_err(|e| AdaptiveError::new("prediction_failed", e, false))?
+                }
+                IntelligenceKind::DiscountedBandit => {
+                    intelligence
+                        .bandit
+                        .as_ref()
+                        .ok_or_else(|| internal("missing bandit"))?
+                        .predict_with_prior_at(
+                            &candidate.features,
+                            model_prior,
+                            now_ms.max(
+                                intelligence
+                                    .bandit
+                                    .as_ref()
+                                    .and_then(|bandit| bandit.clock_ms())
+                                    .unwrap_or(0),
+                            ),
+                        )
+                        .map_err(|e| AdaptiveError::new("prediction_failed", e, false))?
+                        .mean
+                }
+                IntelligenceKind::TinyMlp => {
+                    model_prior
+                        + intelligence
+                            .mlp
+                            .as_ref()
+                            .ok_or_else(|| internal("missing mlp"))?
+                            .predict(&candidate.features)
+                            .map_err(|e| AdaptiveError::new("prediction_failed", e, false))?
+                }
+                IntelligenceKind::TinyMlpMultiHead => {
+                    let prediction = intelligence
+                        .multihead
+                        .as_ref()
+                        .ok_or_else(|| internal("missing multihead"))?
+                        .predict(&candidate.features)
+                        .map_err(|e| AdaptiveError::new("prediction_failed", e, false))?;
+                    multihead_utility(
+                        &candidate.features,
+                        prediction.quality,
+                        prediction.cost,
+                        prediction.latency,
+                    )
+                }
+                IntelligenceKind::LinearMultiHead => {
+                    let (quality, cost, latency, _) = intelligence
+                        .linear_multihead
+                        .as_ref()
+                        .ok_or_else(|| internal("missing linear multihead"))?
+                        .predict(&candidate.features)
+                        .map_err(|e| AdaptiveError::new("prediction_failed", e, false))?;
+                    multihead_utility(&candidate.features, quality, cost, latency)
+                }
+                IntelligenceKind::HistoryPooling
+                | IntelligenceKind::TemporalT1
+                | IntelligenceKind::TemporalT2 => {
+                    let history = intelligence
+                        .history
+                        .as_ref()
+                        .ok_or_else(|| internal("missing history"))?;
+                    let tokens = history
+                        .tokens(
+                            now_ms,
+                            engine.config.ttl_ms,
+                            Some(&history_candidate_id(&candidate.id)),
+                            &candidate.features,
+                        )
+                        .map_err(|e| AdaptiveError::new("prediction_failed", e, false))?;
+                    let encoder = engine
+                        .config
+                        .temporal_encoder
+                        .as_ref()
+                        .ok_or_else(|| internal("missing temporal encoder"))?;
+                    let latent = encoder
+                        .pooled_latent(&tokens, engine.config.pool_mode)
+                        .map_err(|e| AdaptiveError::new("prediction_failed", e, false))?;
+                    if kind == IntelligenceKind::TemporalT2 {
+                        let decision = DecisionLatent::new(latent, model_prior)
+                            .map_err(|e| AdaptiveError::new("prediction_failed", e, false))?;
+                        intelligence
+                            .head
+                            .as_ref()
+                            .ok_or_else(|| internal("missing online head"))?
+                            .predict_reward(&decision)
+                            .map_err(|e| AdaptiveError::new("prediction_failed", e, false))?
+                    } else if let Some(head) = intelligence.head.as_ref() {
+                        let decision = DecisionLatent::new(latent, model_prior)
+                            .map_err(|e| AdaptiveError::new("prediction_failed", e, false))?;
+                        head.predict_reward(&decision)
+                            .map_err(|e| AdaptiveError::new("prediction_failed", e, false))?
+                    } else {
+                        let decision = DecisionLatent::new(latent, model_prior)
+                            .map_err(|e| AdaptiveError::new("prediction_failed", e, false))?;
+                        engine
+                            .config
+                            .temporal_fixed_head
+                            .as_ref()
+                            .ok_or_else(|| internal("missing fixed temporal head"))?
+                            .predict_reward(&decision)
+                            .map_err(|e| AdaptiveError::new("prediction_failed", e, false))?
+                    }
+                }
             };
+        }
         let context = risk_context(&candidate.features);
         let risk_key_string = risk_key(&candidate.id, context);
+        let recovery_contextual = strong_recovery
+            && parse_intelligence_config(engine.config.intelligence.as_ref())?.recovery_context;
         let contextual_values = matches!(
             engine.config.value_mode.as_str(),
             "contextEwma" | "blendedEwma"
-        );
+        ) || recovery_contextual;
         let value_key = risk_key(&candidate.id, if contextual_values { context } else { 0 });
         let local_stat = if engine.config.value_mode == "shared" {
             None
@@ -3546,6 +5002,17 @@ fn choose_action(
         };
         let stale = last_observed
             .is_none_or(|last| now_ms.saturating_sub(last) >= engine.config.stale_after_ms);
+        let recovery_last_seen = if strong_recovery {
+            p.recovery_last_seen.get(&value_key).copied()
+        } else {
+            None
+        };
+        let stale = if strong_recovery {
+            recovery_last_seen
+                .is_none_or(|last| now_ms.saturating_sub(last) >= engine.config.stale_after_ms)
+        } else {
+            stale
+        };
         let feature_tie_key = canonical_features(&candidate.features)?;
         // Frozen policy keeps the support captured at freeze activation; it
         // never increments it from later feedback.
@@ -3562,15 +5029,22 @@ fn choose_action(
             stale,
             reason,
             support,
+            value_key,
             feature_tie_key,
         });
     }
 
     scored.sort_by(|a, b| {
-        b.adjusted
-            .total_cmp(&a.adjusted)
-            .then_with(|| b.feature_tie_key.cmp(&a.feature_tie_key))
-            .then_with(|| b.candidate.id.cmp(&a.candidate.id))
+        let ordering = b.adjusted.total_cmp(&a.adjusted);
+        if strong_recovery {
+            // Python max(... key=(score, id)) and min(... key=(last, id))
+            // resolve exact ties by descending/ascending ID respectively.
+            ordering.then_with(|| b.candidate.id.cmp(&a.candidate.id))
+        } else {
+            ordering
+                .then_with(|| b.feature_tie_key.cmp(&a.feature_tie_key))
+                .then_with(|| b.candidate.id.cmp(&a.candidate.id))
+        }
     });
     diagnostics.exact_score_tie = scored
         .windows(2)
@@ -3587,22 +5061,40 @@ fn choose_action(
         .filter(|s| !s.blocked)
         .map(|s| s.support)
         .min();
-    let probe_pool = scored
-        .iter()
-        .filter(|s| !s.blocked && Some(s.support) == least_support)
-        .collect::<Vec<_>>();
-    // decisions_seen has already advanced for this decision. Probe ordinal is
-    // fixed by logical step, not by feedback or by the number of prior probes
-    // actually consumed; defers therefore cannot reset exploration cadence.
-    let probe_ordinal = p
-        .decisions_seen
-        .saturating_sub(1)
-        .saturating_div(PROBE_INTERVAL_DECISIONS);
-    let probe_candidate = if probe_pool.is_empty() {
-        None
+    let mut probe_pool = if strong_recovery {
+        scored.iter().filter(|s| !s.blocked).collect::<Vec<_>>()
     } else {
-        let index = (probe_ordinal as usize) % probe_pool.len();
-        Some(probe_pool[index])
+        scored
+            .iter()
+            .filter(|s| !s.blocked && Some(s.support) == least_support)
+            .collect::<Vec<_>>()
+    };
+    let probe_candidate = if strong_recovery {
+        // RecoveryBaseline probes the least recently selected permitted
+        // candidate. Unknown selection time sorts before every observed time,
+        // then ascending action ID breaks ties.
+        probe_pool.sort_by(|a, b| {
+            let a_last = p.recovery_last_seen.get(&a.value_key);
+            let b_last = p.recovery_last_seen.get(&b.value_key);
+            a_last
+                .cmp(&b_last)
+                .then_with(|| a.candidate.id.cmp(&b.candidate.id))
+        });
+        probe_pool.first().copied()
+    } else {
+        // decisions_seen has already advanced for this decision. Probe ordinal is
+        // fixed by logical step, not by feedback or by the number of prior probes
+        // actually consumed; defers therefore cannot reset exploration cadence.
+        let probe_ordinal = p
+            .decisions_seen
+            .saturating_sub(1)
+            .saturating_div(PROBE_INTERVAL_DECISIONS);
+        if probe_pool.is_empty() {
+            None
+        } else {
+            let index = (probe_ordinal as usize) % probe_pool.len();
+            Some(probe_pool[index])
+        }
     };
     let best_exploit = scored.iter().find(|s| !s.blocked && s.adjusted > 0.0);
     // Match online_v6.RecoveryBaseline: permission alone does not force an
@@ -3612,24 +5104,78 @@ fn choose_action(
     let should_probe = probe_permit
         && probe_candidate.is_some()
         && (best_exploit.is_none()
-            || (recovering && !engine.config.recovery_exploit_first)
+            || (!strong_recovery && recovering && !engine.config.recovery_exploit_first)
             || probe_pool.iter().any(|candidate| candidate.stale));
     let chosen = if should_probe {
         probe_candidate
     } else {
         best_exploit
     };
-    let (selected, mode, defer_reason) = match chosen {
+    let (selected, mode, defer_reason, intelligence_plan) = match chosen {
         Some(candidate) => {
             let mode = if should_probe { "probe" } else { "exploit" }.to_owned();
+            let prior = if residual_heuristic
+                || engine
+                    .config
+                    .intelligence
+                    .as_ref()
+                    .and_then(|v| v.get("residual"))
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(false)
+            {
+                routing_heuristic_v4(&candidate.candidate.features)
+            } else {
+                0.0
+            };
+            let latent = if engine.config.value_mode == "temporalT2"
+                || (engine.config.value_mode == "historyPooling"
+                    && engine
+                        .config
+                        .intelligence
+                        .as_ref()
+                        .and_then(|v| v.get("onlineHead"))
+                        .and_then(serde_json::Value::as_bool)
+                        .unwrap_or(false))
+            {
+                let history = p
+                    .intelligence
+                    .as_ref()
+                    .and_then(|v| v.history.as_ref())
+                    .ok_or_else(|| internal("missing T2 history"))?;
+                let tokens = history
+                    .tokens(
+                        now_ms,
+                        engine.config.ttl_ms,
+                        Some(&history_candidate_id(&candidate.candidate.id)),
+                        &candidate.candidate.features,
+                    )
+                    .map_err(|e| AdaptiveError::new("prediction_failed", e, false))?;
+                let encoder = engine
+                    .config
+                    .temporal_encoder
+                    .as_ref()
+                    .ok_or_else(|| internal("missing T2 encoder"))?;
+                Some(
+                    encoder
+                        .decision_latent(&tokens, prior)
+                        .map_err(|e| AdaptiveError::new("prediction_failed", e, false))?,
+                )
+            } else {
+                None
+            };
             let selected = SelectedActionV1 {
                 id: candidate.candidate.id.clone(),
                 features: candidate.candidate.features.clone(),
-                // Preserve the original learned/heuristic reward for feedback
-                // targeting; risk is a separate decision penalty.
+                // Preserve the selected model's pre-risk utility for residual
+                // diagnostics; risk remains a separate penalty.
                 predicted_reward: candidate.raw_score,
             };
-            (Some(selected), mode, None)
+            (
+                Some(selected),
+                mode.clone(),
+                None,
+                Some(DecisionLearningPlanV1 { prior, latent }),
+            )
         }
         None => {
             let reason = if scored.iter().all(|s| s.blocked) {
@@ -3639,7 +5185,7 @@ fn choose_action(
             } else {
                 "no_legal_candidate"
             };
-            (None, "defer".to_owned(), Some(reason.to_owned()))
+            (None, "defer".to_owned(), Some(reason.to_owned()), None)
         }
     };
     diagnostics.defer_reason = defer_reason;
@@ -3666,7 +5212,164 @@ fn choose_action(
         selected,
         mode,
         diagnostics,
+        intelligence: intelligence_plan,
     })
+}
+
+fn optimizer_config_from_state<T: Serialize>(model: &T) -> serde_json::Value {
+    serde_json::to_value(model)
+        .ok()
+        .and_then(|value| value.get("config").cloned())
+        .unwrap_or(serde_json::Value::Null)
+}
+
+fn validate_partition_intelligence(
+    engine: &AdaptiveRuntimeEngineV1,
+    p: &PartitionStateV1,
+) -> Result<(), AdaptiveError> {
+    let expected = new_intelligence_state(&engine.config)?;
+    match (&p.intelligence, &expected) {
+        (None, None) => return Ok(()),
+        (Some(_), None) | (None, Some(_)) => {
+            return Err(AdaptiveError::new(
+                "invalid_intelligence_state",
+                "intelligence state presence does not match valueMode",
+                false,
+            ));
+        }
+        _ => {}
+    }
+    let Some(state) = p.intelligence.as_ref() else {
+        return Ok(());
+    };
+    if let Some(model) = &state.mlp {
+        model
+            .validate()
+            .map_err(|e| AdaptiveError::new("invalid_intelligence_state", e, false))?;
+    }
+    if let Some(model) = &state.multihead {
+        model
+            .validate()
+            .map_err(|e| AdaptiveError::new("invalid_intelligence_state", e, false))?;
+    }
+    if let Some(model) = &state.linear_multihead {
+        model
+            .validate()
+            .map_err(|e| AdaptiveError::new("invalid_intelligence_state", e, false))?;
+    }
+    if let Some(model) = &state.bandit {
+        model
+            .validate()
+            .map_err(|e| AdaptiveError::new("invalid_intelligence_state", e, false))?;
+    }
+    if let Some(model) = &state.memory {
+        model
+            .validate()
+            .map_err(|e| AdaptiveError::new("invalid_intelligence_state", e, false))?;
+    }
+    if let Some(history) = &state.history {
+        history
+            .validate()
+            .map_err(|e| AdaptiveError::new("invalid_intelligence_state", e, false))?;
+    }
+    if let Some(pending) = &state.pending_latents {
+        pending
+            .validate()
+            .map_err(|e| AdaptiveError::new("invalid_intelligence_state", e, false))?;
+        if pending.capacity() > engine.config.max_pending {
+            return Err(AdaptiveError::new(
+                "invalid_intelligence_state",
+                "pending latent capacity exceeds runtime pending bound",
+                false,
+            ));
+        }
+        let encoder_digest = engine
+            .config
+            .temporal_encoder
+            .as_ref()
+            .ok_or_else(|| internal("pending latent without encoder"))?
+            .encoder_digest()
+            .map_err(|e| internal(&e))?;
+        for record in p.records.values().filter(|r| r.status == "pending") {
+            if let Some(receipt) = record.neural_receipt.as_ref() {
+                let decision = pending.get(receipt).ok_or_else(|| {
+                    AdaptiveError::new(
+                        "invalid_intelligence_state",
+                        "pending decision lacks its immutable latent",
+                        false,
+                    )
+                })?;
+                if decision.encoder_digest != encoder_digest {
+                    return Err(AdaptiveError::new(
+                        "invalid_intelligence_state",
+                        "pending latent encoder digest mismatch",
+                        false,
+                    ));
+                }
+            }
+        }
+        let encoded = serde_json::to_value(pending).map_err(|e| internal(&e.to_string()))?;
+        for entry in encoded
+            .get("entries")
+            .and_then(serde_json::Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let receipt = entry
+                .get("receiptId")
+                .or_else(|| entry.get("receipt_id"))
+                .and_then(serde_json::Value::as_str)
+                .ok_or_else(|| {
+                    AdaptiveError::new(
+                        "invalid_intelligence_state",
+                        "invalid latent receipt",
+                        false,
+                    )
+                })?;
+            let owned = p.records.values().any(|record| {
+                record.status == "pending" && record.neural_receipt.as_deref() == Some(receipt)
+            });
+            if !owned {
+                return Err(AdaptiveError::new(
+                    "invalid_intelligence_state",
+                    "orphan pending latent has no pending decision",
+                    false,
+                ));
+            }
+        }
+    }
+    // Every initialized optional component must match the selected mode.
+    let expected = expected.as_ref().expect("checked above");
+    let same_components = state.mlp.is_some() == expected.mlp.is_some()
+        && state.multihead.is_some() == expected.multihead.is_some()
+        && state.linear_multihead.is_some() == expected.linear_multihead.is_some()
+        && state.bandit.is_some() == expected.bandit.is_some()
+        && state.memory.is_some() == expected.memory.is_some()
+        && state.history.is_some() == expected.history.is_some()
+        && state.head.is_some() == expected.head.is_some()
+        && state.pending_latents.is_some() == expected.pending_latents.is_some();
+    if !same_components {
+        return Err(AdaptiveError::new(
+            "invalid_intelligence_state",
+            "intelligence component set does not match valueMode",
+            false,
+        ));
+    }
+    Ok(())
+}
+
+fn history_candidate_id(action_id: &str) -> String {
+    // History uses identity only for same-candidate matching. A stable digest
+    // respects its 80-byte bound even for the runtime's full 128-byte IDs and
+    // ensures raw IDs never become model/token features.
+    hex::encode(Sha256::digest(action_id.as_bytes()))
+}
+
+fn multihead_utility(features: &[f64], quality: f64, cost: f64, latency: f64) -> f64 {
+    quality * features[11]
+        - features[5] * cost
+        - features[6] * latency
+        - 0.7 * (features[1] - quality).max(0.0)
 }
 
 fn risk_context(features: &[f64]) -> u8 {
@@ -3713,6 +5416,7 @@ fn update_action_value_stat(
     observed_at_ms: u64,
     half_life_ms: u64,
     recovery_positive: bool,
+    recovery_baseline_order: bool,
 ) -> Result<(), AdaptiveError> {
     if selected.features.len() < 12 {
         return Err(internal("selected action lacks v4 features"));
@@ -3729,13 +5433,15 @@ fn update_action_value_stat(
                 previous.last_decision_epoch,
                 previous.last_decision_sequence,
             );
-            if (decision_epoch, decision_sequence) < previous_order {
-                // A late older decision cannot overwrite newer recovery evidence.
-                // Epoch is part of the order because fence_epoch restarts the
-                // sequence while restored local knowledge may be from epoch N-1.
+            if !recovery_baseline_order && (decision_epoch, decision_sequence) < previous_order {
+                // Legacy action/context modes protect newer recovery evidence
+                // from late older decisions. The Python RecoveryBaseline has no
+                // decision-order guard: strongRecovery follows delivery order.
                 return Ok(());
             }
-            let alpha = if recovery_positive || reward > 0.10 && previous.mean_reward <= 0.0 {
+            let alpha = if !recovery_baseline_order
+                && (recovery_positive || reward > 0.10 && previous.mean_reward <= 0.0)
+            {
                 0.65
             } else if observed_at_ms.saturating_sub(previous.last_observed_at_ms) > half_life_ms {
                 0.70
@@ -3747,18 +5453,34 @@ fn update_action_value_stat(
                     .observations
                     .checked_add(1)
                     .ok_or_else(|| internal("action-value overflow"))?,
-                mean_reward: previous.mean_reward + alpha * (reward - previous.mean_reward),
-                last_observed_at_ms: previous.last_observed_at_ms.max(observed_at_ms),
-                last_decision_sequence: if decision_epoch == previous.last_decision_epoch {
+                mean_reward: if recovery_baseline_order {
+                    (1.0 - alpha) * previous.mean_reward + alpha * reward
+                } else {
+                    previous.mean_reward + alpha * (reward - previous.mean_reward)
+                },
+                last_observed_at_ms: if recovery_baseline_order {
+                    observed_at_ms
+                } else {
+                    previous.last_observed_at_ms.max(observed_at_ms)
+                },
+                last_decision_sequence: if recovery_baseline_order {
+                    decision_sequence
+                } else if decision_epoch == previous.last_decision_epoch {
                     previous.last_decision_sequence.max(decision_sequence)
                 } else {
                     decision_sequence
                 },
-                last_decision_epoch: decision_epoch.max(previous.last_decision_epoch),
+                last_decision_epoch: if recovery_baseline_order {
+                    decision_epoch
+                } else {
+                    decision_epoch.max(previous.last_decision_epoch)
+                },
             }
         }
         None => ActionValueStatV1 {
             observations: 1,
+            // RecoveryBaseline initializes the old mean to the first reward,
+            // then applies alpha=.70 to that same value: still exactly reward.
             mean_reward: reward,
             last_observed_at_ms: observed_at_ms,
             last_decision_sequence: decision_sequence,
@@ -3957,6 +5679,8 @@ fn policy_digest(p: &PartitionStateV1) -> Result<String, AdaptiveError> {
         risk_stats: &'a BTreeMap<String, RiskStatV1>,
         action_values: &'a BTreeMap<String, ActionValueStatV1>,
         action_support: &'a BTreeMap<String, u64>,
+        #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+        recovery_last_seen: &'a BTreeMap<String, u64>,
         risk_observation_updates: u64,
         recovery_until_decision: u64,
     }
@@ -3966,6 +5690,7 @@ fn policy_digest(p: &PartitionStateV1) -> Result<String, AdaptiveError> {
         risk_stats: &p.risk_stats,
         action_values: &p.action_values,
         action_support: &p.action_support,
+        recovery_last_seen: &p.recovery_last_seen,
         risk_observation_updates: p.risk_observation_updates,
         recovery_until_decision: p.recovery_until_decision,
     })
@@ -4499,6 +6224,7 @@ fn validate_policy_checkpoint(policy: &PolicyCheckpointV1) -> Result<(), Adaptiv
     if policy.risk_stats.len() > MAX_POLICY_ENTRIES
         || policy.action_values.len() > MAX_POLICY_ENTRIES
         || policy.action_support.len() > MAX_POLICY_ENTRIES
+        || policy.recovery_last_seen.len() > MAX_POLICY_ENTRIES
         || policy.probes_in_window > MAX_PROBES_PER_WINDOW.saturating_mul(4)
     {
         return Err(AdaptiveError::new(

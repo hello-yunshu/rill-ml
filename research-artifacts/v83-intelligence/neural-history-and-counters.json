@@ -1,0 +1,118 @@
+{
+  "history_pair_diagnostic": {
+    "context_ewma": {
+      "note": "paired hidden sign, after step 64; 5 independent seeds, not 30",
+      "per_profile": {
+        "agent": 0.011960848177083334,
+        "fast": 0.016492394791666667,
+        "long": 0.011960848177083334
+      }
+    },
+    "history_pooling": {
+      "note": "paired hidden sign, after step 64; 5 independent seeds, not 30",
+      "per_profile": {
+        "agent": 0.09179272255208333,
+        "fast": 0.0397577834375,
+        "long": 0.09179272255208333
+      }
+    },
+    "linear_scalar": {
+      "note": "paired hidden sign, after step 64; 5 independent seeds, not 30",
+      "per_profile": {
+        "agent": 0.20723151828125,
+        "fast": 0.20723151828125,
+        "long": 0.20723151828125
+      }
+    },
+    "mlp_scalar": {
+      "note": "paired hidden sign, after step 64; 5 independent seeds, not 30",
+      "per_profile": {
+        "agent": 0.20723151828125,
+        "fast": 0.20723151828125,
+        "long": 0.20723151828125
+      }
+    },
+    "shared": {
+      "note": "paired hidden sign, after step 64; 5 independent seeds, not 30",
+      "per_profile": {
+        "agent": 0.20723151828125,
+        "fast": 0.20723151828125,
+        "long": 0.20723151828125
+      }
+    },
+    "strong_simple": {
+      "note": "paired hidden sign, after step 64; 5 independent seeds, not 30",
+      "per_profile": {
+        "agent": 0.0130232034375,
+        "fast": 0.02595997145833333,
+        "long": 0.0130232034375
+      }
+    },
+    "temporal_t1": {
+      "note": "paired hidden sign, after step 64; 5 independent seeds, not 30",
+      "per_profile": {
+        "agent": 0.09179272255208333,
+        "fast": 0.0397577834375,
+        "long": 0.09179272255208333
+      }
+    },
+    "temporal_t2": {
+      "note": "paired hidden sign, after step 64; 5 independent seeds, not 30",
+      "per_profile": {
+        "agent": 0.09094525859375,
+        "fast": 0.03911316020833333,
+        "long": 0.09094525859375
+      }
+    }
+  },
+  "neural_counter_diagnostic": {
+    "context_ewma": {
+      "encoderUpdates": 0,
+      "headUpdates": 0,
+      "historyRevision": 0,
+      "mlpUpdates": 0
+    },
+    "history_pooling": {
+      "encoderUpdates": 0,
+      "headUpdates": 0,
+      "historyRevision": 50764,
+      "mlpUpdates": 0
+    },
+    "linear_scalar": {
+      "encoderUpdates": 0,
+      "headUpdates": 0,
+      "historyRevision": 0,
+      "mlpUpdates": 0
+    },
+    "mlp_scalar": {
+      "encoderUpdates": 0,
+      "headUpdates": 0,
+      "historyRevision": 0,
+      "mlpUpdates": 20296
+    },
+    "shared": {
+      "encoderUpdates": 0,
+      "headUpdates": 0,
+      "historyRevision": 0,
+      "mlpUpdates": 0
+    },
+    "strong_simple": {
+      "encoderUpdates": 0,
+      "headUpdates": 0,
+      "historyRevision": 0,
+      "mlpUpdates": 0
+    },
+    "temporal_t1": {
+      "encoderUpdates": 0,
+      "headUpdates": 0,
+      "historyRevision": 50764,
+      "mlpUpdates": 0
+    },
+    "temporal_t2": {
+      "encoderUpdates": 0,
+      "headUpdates": 24401,
+      "historyRevision": 50554,
+      "mlpUpdates": 0
+    }
+  }
+}

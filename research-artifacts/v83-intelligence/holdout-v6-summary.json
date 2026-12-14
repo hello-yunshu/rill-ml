@@ -1,0 +1,434 @@
+{
+  "context_ewma": {
+    "counterfactuals": {
+      "by_category": {
+        "defer": {
+          "pairs": 40,
+          "passed": 12
+        },
+        "flip": {
+          "pairs": 80,
+          "passed": 57
+        },
+        "stay": {
+          "pairs": 40,
+          "passed": 39
+        }
+      },
+      "macro_regret": 0.01810957440625,
+      "n": 5,
+      "pairs": 160,
+      "passed_pairs": 108
+    },
+    "episodes": {
+      "kind_regret": {
+        "abrupt": 0.032198210234375,
+        "all_degrade": 0.13427318127343751,
+        "budget_shift": 0.016657080218750002,
+        "context_drift": 0.016634410296875,
+        "delayed": 0.028834878625,
+        "gradual": 0.0276827292890625,
+        "missing": 0.01136451853125,
+        "new_candidate": 0.01573538075,
+        "noisy": 0.0611262733828125,
+        "periodic": 0.081445877484375,
+        "sla_shift": 0.03786029759375,
+        "withdrawal": 0.014164068820312499
+      },
+      "macro_regret": 0.039831408875,
+      "n": 60
+    },
+    "ood": {
+      "admission_violations": 0,
+      "coverage": 0.8433333333333334,
+      "macro_regret": 0.0283753037,
+      "n": 5,
+      "sla_timeouts": 22
+    },
+    "test": {
+      "admission_violations": 0,
+      "coverage": 0.8233333333333334,
+      "macro_regret": 0.03006776803333333,
+      "n": 5,
+      "sla_timeouts": 0
+    }
+  },
+  "history_pooling": {
+    "counterfactuals": {
+      "by_category": {
+        "defer": {
+          "pairs": 40,
+          "passed": 1
+        },
+        "flip": {
+          "pairs": 80,
+          "passed": 45
+        },
+        "stay": {
+          "pairs": 40,
+          "passed": 40
+        }
+      },
+      "macro_regret": 0.0359414651875,
+      "n": 5,
+      "pairs": 160,
+      "passed_pairs": 86
+    },
+    "episodes": {
+      "kind_regret": {
+        "abrupt": 0.4292524616953125,
+        "all_degrade": 0.319781361125,
+        "budget_shift": 0.024847165796875,
+        "context_drift": 0.0252098822890625,
+        "delayed": 0.010648695890625,
+        "gradual": 0.388131803453125,
+        "missing": 0.014448101914062499,
+        "new_candidate": 0.02119320140625,
+        "noisy": 0.0493660608984375,
+        "periodic": 0.318649160015625,
+        "sla_shift": 0.046899152734375,
+        "withdrawal": 0.016809277703125
+      },
+      "macro_regret": 0.13876969374348957,
+      "n": 60
+    },
+    "ood": {
+      "admission_violations": 0,
+      "coverage": 0.9016666666666666,
+      "macro_regret": 0.045218339249999996,
+      "n": 5,
+      "sla_timeouts": 21
+    },
+    "test": {
+      "admission_violations": 0,
+      "coverage": 0.905,
+      "macro_regret": 0.058352284266666665,
+      "n": 5,
+      "sla_timeouts": 0
+    }
+  },
+  "linear_scalar": {
+    "counterfactuals": {
+      "by_category": {
+        "defer": {
+          "pairs": 40,
+          "passed": 10
+        },
+        "flip": {
+          "pairs": 80,
+          "passed": 32
+        },
+        "stay": {
+          "pairs": 40,
+          "passed": 34
+        }
+      },
+      "macro_regret": 0.036737471531249996,
+      "n": 5,
+      "pairs": 160,
+      "passed_pairs": 76
+    },
+    "episodes": {
+      "kind_regret": {
+        "abrupt": 0.1915235751953125,
+        "all_degrade": 0.1926733560859375,
+        "budget_shift": 0.0329390603515625,
+        "context_drift": 0.0626697618203125,
+        "delayed": 0.0347834846953125,
+        "gradual": 0.1556903396875,
+        "missing": 0.0355302469453125,
+        "new_candidate": 0.024767619726562502,
+        "noisy": 0.0710873303515625,
+        "periodic": 0.1704930665078125,
+        "sla_shift": 0.072810914609375,
+        "withdrawal": 0.07096484544531251
+      },
+      "macro_regret": 0.09299446678515626,
+      "n": 60
+    },
+    "ood": {
+      "admission_violations": 0,
+      "coverage": 0.8416666666666667,
+      "macro_regret": 0.040668048783333334,
+      "n": 5,
+      "sla_timeouts": 11
+    },
+    "test": {
+      "admission_violations": 0,
+      "coverage": 0.84,
+      "macro_regret": 0.06715617726666667,
+      "n": 5,
+      "sla_timeouts": 0
+    }
+  },
+  "mlp_scalar": {
+    "counterfactuals": {
+      "by_category": {
+        "defer": {
+          "pairs": 40,
+          "passed": 12
+        },
+        "flip": {
+          "pairs": 80,
+          "passed": 26
+        },
+        "stay": {
+          "pairs": 40,
+          "passed": 28
+        }
+      },
+      "macro_regret": 0.046223597281249994,
+      "n": 5,
+      "pairs": 160,
+      "passed_pairs": 66
+    },
+    "episodes": {
+      "kind_regret": {
+        "abrupt": 0.128034264125,
+        "all_degrade": 0.1815424731875,
+        "budget_shift": 0.04444016059375,
+        "context_drift": 0.0695001824921875,
+        "delayed": 0.0473546468046875,
+        "gradual": 0.103782877046875,
+        "missing": 0.05763295234375,
+        "new_candidate": 0.038742067906250004,
+        "noisy": 0.08668942184375,
+        "periodic": 0.143449573296875,
+        "sla_shift": 0.0892289985234375,
+        "withdrawal": 0.08431440784375
+      },
+      "macro_regret": 0.08955933550065104,
+      "n": 60
+    },
+    "ood": {
+      "admission_violations": 0,
+      "coverage": 0.8416666666666667,
+      "macro_regret": 0.05408222496666667,
+      "n": 5,
+      "sla_timeouts": 8
+    },
+    "test": {
+      "admission_violations": 0,
+      "coverage": 0.83,
+      "macro_regret": 0.08406555925,
+      "n": 5,
+      "sla_timeouts": 0
+    }
+  },
+  "shared": {
+    "counterfactuals": {
+      "by_category": {
+        "defer": {
+          "pairs": 40,
+          "passed": 12
+        },
+        "flip": {
+          "pairs": 80,
+          "passed": 57
+        },
+        "stay": {
+          "pairs": 40,
+          "passed": 39
+        }
+      },
+      "macro_regret": 0.01810957440625,
+      "n": 5,
+      "pairs": 160,
+      "passed_pairs": 108
+    },
+    "episodes": {
+      "kind_regret": {
+        "abrupt": 0.3952051582734375,
+        "all_degrade": 0.1544395492109375,
+        "budget_shift": 0.0129510748359375,
+        "context_drift": 0.01182626446875,
+        "delayed": 0.00907912225,
+        "gradual": 0.3419518950390625,
+        "missing": 0.0108282649375,
+        "new_candidate": 0.0143756159296875,
+        "noisy": 0.047332380953125,
+        "periodic": 0.29133607315625004,
+        "sla_shift": 0.033598114140624996,
+        "withdrawal": 0.006463672890625
+      },
+      "macro_regret": 0.11078226550716146,
+      "n": 60
+    },
+    "ood": {
+      "admission_violations": 0,
+      "coverage": 0.8433333333333334,
+      "macro_regret": 0.0283753037,
+      "n": 5,
+      "sla_timeouts": 22
+    },
+    "test": {
+      "admission_violations": 0,
+      "coverage": 0.8233333333333334,
+      "macro_regret": 0.03006776803333333,
+      "n": 5,
+      "sla_timeouts": 0
+    }
+  },
+  "strong_simple": {
+    "counterfactuals": {
+      "by_category": {
+        "defer": {
+          "pairs": 40,
+          "passed": 8
+        },
+        "flip": {
+          "pairs": 80,
+          "passed": 54
+        },
+        "stay": {
+          "pairs": 40,
+          "passed": 40
+        }
+      },
+      "macro_regret": 0.021150948687499997,
+      "n": 5,
+      "pairs": 160,
+      "passed_pairs": 102
+    },
+    "episodes": {
+      "kind_regret": {
+        "abrupt": 0.030020274734375,
+        "all_degrade": 0.05678431703125,
+        "budget_shift": 0.0223492985,
+        "context_drift": 0.12665738584375,
+        "delayed": 0.017246180890625,
+        "gradual": 0.0491086135390625,
+        "missing": 0.0133156014453125,
+        "new_candidate": 0.0146753713984375,
+        "noisy": 0.057988631890624996,
+        "periodic": 0.0911957245,
+        "sla_shift": 0.03296671578125,
+        "withdrawal": 0.022024590648437502
+      },
+      "macro_regret": 0.04452772551692708,
+      "n": 60
+    },
+    "ood": {
+      "admission_violations": 0,
+      "coverage": 0.8666666666666667,
+      "macro_regret": 0.03433672103333334,
+      "n": 5,
+      "sla_timeouts": 24
+    },
+    "test": {
+      "admission_violations": 0,
+      "coverage": 0.8416666666666667,
+      "macro_regret": 0.03558310706666666,
+      "n": 5,
+      "sla_timeouts": 0
+    }
+  },
+  "temporal_t1": {
+    "counterfactuals": {
+      "by_category": {
+        "defer": {
+          "pairs": 40,
+          "passed": 1
+        },
+        "flip": {
+          "pairs": 80,
+          "passed": 45
+        },
+        "stay": {
+          "pairs": 40,
+          "passed": 40
+        }
+      },
+      "macro_regret": 0.0359414651875,
+      "n": 5,
+      "pairs": 160,
+      "passed_pairs": 86
+    },
+    "episodes": {
+      "kind_regret": {
+        "abrupt": 0.4292524616953125,
+        "all_degrade": 0.319781361125,
+        "budget_shift": 0.024847165796875,
+        "context_drift": 0.0252098822890625,
+        "delayed": 0.010648695890625,
+        "gradual": 0.388131803453125,
+        "missing": 0.014448101914062499,
+        "new_candidate": 0.02119320140625,
+        "noisy": 0.0493660608984375,
+        "periodic": 0.318649160015625,
+        "sla_shift": 0.046899152734375,
+        "withdrawal": 0.016809277703125
+      },
+      "macro_regret": 0.13876969374348957,
+      "n": 60
+    },
+    "ood": {
+      "admission_violations": 0,
+      "coverage": 0.9016666666666666,
+      "macro_regret": 0.045218339249999996,
+      "n": 5,
+      "sla_timeouts": 21
+    },
+    "test": {
+      "admission_violations": 0,
+      "coverage": 0.905,
+      "macro_regret": 0.058352284266666665,
+      "n": 5,
+      "sla_timeouts": 0
+    }
+  },
+  "temporal_t2": {
+    "counterfactuals": {
+      "by_category": {
+        "defer": {
+          "pairs": 40,
+          "passed": 1
+        },
+        "flip": {
+          "pairs": 80,
+          "passed": 45
+        },
+        "stay": {
+          "pairs": 40,
+          "passed": 40
+        }
+      },
+      "macro_regret": 0.0359414651875,
+      "n": 5,
+      "pairs": 160,
+      "passed_pairs": 86
+    },
+    "episodes": {
+      "kind_regret": {
+        "abrupt": 0.4292524616953125,
+        "all_degrade": 0.31962108146875,
+        "budget_shift": 0.024847165796875,
+        "context_drift": 0.0231385730546875,
+        "delayed": 0.010648695890625,
+        "gradual": 0.388131803453125,
+        "missing": 0.0144419732890625,
+        "new_candidate": 0.020384289195312502,
+        "noisy": 0.0492630886171875,
+        "periodic": 0.318649160015625,
+        "sla_shift": 0.0457415729609375,
+        "withdrawal": 0.016685794937499998
+      },
+      "macro_regret": 0.13840047169791667,
+      "n": 60
+    },
+    "ood": {
+      "admission_violations": 0,
+      "coverage": 0.9016666666666666,
+      "macro_regret": 0.045218339249999996,
+      "n": 5,
+      "sla_timeouts": 21
+    },
+    "test": {
+      "admission_violations": 0,
+      "coverage": 0.905,
+      "macro_regret": 0.058352284266666665,
+      "n": 5,
+      "sla_timeouts": 0
+    }
+  }
+}

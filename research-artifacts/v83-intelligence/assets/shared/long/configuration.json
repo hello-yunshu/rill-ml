@@ -1,0 +1,18 @@
+{
+  "featureCount": 24,
+  "lateFeedbackBoost": 1.0,
+  "learningEnabled": true,
+  "learningMode": "weights",
+  "maxFutureSkewMs": 250,
+  "maxPending": 64,
+  "maxRecords": 512,
+  "maxRequests": 2048,
+  "maxSnapshotBytes": 4194304,
+  "requestRetention": 1024,
+  "residualHeuristic": true,
+  "riskHalfLifeMs": 900000,
+  "staleAfterMs": 3600000,
+  "temporalProfile": "customV1",
+  "ttlMs": 3600000,
+  "valueMode": "shared"
+}

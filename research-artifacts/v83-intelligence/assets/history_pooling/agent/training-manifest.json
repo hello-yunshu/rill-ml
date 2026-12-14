@@ -1,0 +1,166 @@
+{
+  "acceptedSteps": 100102,
+  "dataHashScope": "concatenated exact bytes of --input only; --weights is additional join metadata and is included in inputSha256",
+  "dataSha256": "adf8cf391c30329d459ce50c7883f5893bdc95232fe49866de830f0711970493",
+  "data_sha256": "adf8cf391c30329d459ce50c7883f5893bdc95232fe49866de830f0711970493",
+  "diagnosticMaxSamples": null,
+  "effectiveWeight": 100102.0,
+  "effectiveWeightRead": 100102.0,
+  "effective_weight": 100102.0,
+  "epochs": 1,
+  "formalTrainingEligibility": "caller must verify full intended input set, epochs and preregistered budget; absence of --max-samples alone does not establish a formal run",
+  "initialState": {
+    "file": "initialState.json",
+    "fileSha256": "27012859a3bc5aafda2023483c965894ba3a3e72d93cd071d18288e48da29254",
+    "semantics": "initial state for subsequent Runtime evaluation, containing post-offline-fit parameters and optimizer state; not the pre-training seed"
+  },
+  "inputHashAlgorithm": "sha256(concatenated exact compressed/file bytes in CLI order: all --input then all --weights); per-file sha256 values are in inputs[]",
+  "inputSha256": "adf8cf391c30329d459ce50c7883f5893bdc95232fe49866de830f0711970493",
+  "input_sha256": "adf8cf391c30329d459ce50c7883f5893bdc95232fe49866de830f0711970493",
+  "inputs": [
+    {
+      "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/pack/RillML_1.9_Intelligence_Expansion_Pack_v8.3/neural_data/behavior-train.jsonl.gz",
+      "role": "training",
+      "sha256": "8690a58c07a4eb741f448e87f8858a75b8f19de8401207ef09f2edcab485fe7d"
+    },
+    {
+      "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/pack/RillML_1.9_Intelligence_Expansion_Pack_v8.3/neural_data/diverse-train.jsonl.gz",
+      "role": "training",
+      "sha256": "7317615300a2622821046c4d62eb128adbae94ff321eb95ec0613f566589b6b5"
+    },
+    {
+      "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/pack/RillML_1.9_Intelligence_Expansion_Pack_v8.3/neural_data/memory-train.jsonl.gz",
+      "role": "training",
+      "sha256": "501101bf66f9045439ed7ec7e6c37b744b379c5d1f5067f69b16109053c1015c"
+    },
+    {
+      "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/pack/RillML_1.9_Intelligence_Expansion_Pack_v8.3/neural_data/recovery-train.jsonl.gz",
+      "role": "training",
+      "sha256": "dafba7f1857adc1626f3f0b29ffa5aed70c16d6a533f12642e4399bf75971db6"
+    },
+    {
+      "path": "/Users/yunshu/Documents/GitHub/.rillml-v83/pack/RillML_1.9_Intelligence_Expansion_Pack_v8.3/neural_data/transfer-train.jsonl.gz",
+      "role": "training",
+      "sha256": "721de724fd53856f398c38130ebf6db7a6c213ee3f998aad6fb06d357d8e1086"
+    }
+  ],
+  "kind": "temporal",
+  "label": "temporal-t0-v1",
+  "maxSamplesApplied": false,
+  "maxSamplesDiagnosticOnly": true,
+  "maxSamplesWarning": "no max_samples truncation; this still does not independently certify a formal/full study run",
+  "max_samples": null,
+  "modelDigest": "3f0c54689a68764154ae013b13a61e62447062df863c84e87740f5b94deb05ad",
+  "optimizer": {
+    "contract": "rill_intelligence temporal full-model per-sample AdaGrad; head slice preserved",
+    "coreAdaGrad": false,
+    "epsilon": 1e-8,
+    "globalClipNorm": 5.0,
+    "huberDelta": 1.0,
+    "l2": 0.0,
+    "learningRate": 0.003,
+    "stateFile": "optimizer.json",
+    "stateSha256": "991a4531f80b34123b36e38415384fa9c331b985dcaa3e317711ceeecdb85d6a"
+  },
+  "optimizerDigest": "991a4531f80b34123b36e38415384fa9c331b985dcaa3e317711ceeecdb85d6a",
+  "optimizerFileSha256": "e6544c9851403ebfcac680dd24a766da7ff4b1aa5185e938f5062347b64ac762",
+  "optimizerSha256": "991a4531f80b34123b36e38415384fa9c331b985dcaa3e317711ceeecdb85d6a",
+  "optimizerSteps": 100102,
+  "optimizerStepsPerEpochBudget": 100102,
+  "optimizer_sha256": "991a4531f80b34123b36e38415384fa9c331b985dcaa3e317711ceeecdb85d6a",
+  "optimizer_steps": 100102,
+  "parameters": {
+    "count": 2833,
+    "epochs": 1,
+    "file": "parameters.json",
+    "fileSha256": "60221f95695ee2f167ddf36c4658e08e71e766674070970af3870fc6052745ba",
+    "layout": "2833 TemporalTinyTransformer parameters; encoder [0,2816), head [2816,2833)",
+    "sha256": "891243839877c3686ffe30fc76046818426cf5ae60e690eeae742596c3dfa7dc"
+  },
+  "parametersFileSha256": "60221f95695ee2f167ddf36c4658e08e71e766674070970af3870fc6052745ba",
+  "parametersSha256": "891243839877c3686ffe30fc76046818426cf5ae60e690eeae742596c3dfa7dc",
+  "parameters_sha256": "891243839877c3686ffe30fc76046818426cf5ae60e690eeae742596c3dfa7dc",
+  "qualification": "real Rust offline optimization and Runtime typed injection check; not independent holdout evidence",
+  "reports": [
+    {
+      "epoch": 0,
+      "report": {
+        "accepted_samples": 100102,
+        "accepted_steps": 100102,
+        "mean_loss": 0.03080897736045762,
+        "no_target_samples": 0,
+        "rejected_samples": 0,
+        "samples": 100102,
+        "steps_this_epoch": 100102,
+        "zero_weight_samples": 0
+      }
+    }
+  ],
+  "residual": {
+    "definition": "ability=clamp(0.67+0.75*f7-0.67*f0+0.44*f4*(f8-0.5),0,1); ability*f11-f5*f9-f6*f10-0.7*max(0,f1-raw)",
+    "directAndResidualMixed": false,
+    "enabled": false,
+    "scalarTargetsTransformed": 0,
+    "source": "rill_runtime::routing_heuristic_v4",
+    "targetTransform": "target = observed utility; no heuristic subtraction"
+  },
+  "residualHeuristic": false,
+  "restore": {
+    "evidence": {
+      "durableSha256": "e8bd21ce1e577977c3afad92938a4cf8870d26689c463632016bdbff457830fd",
+      "encoderSha256": "6417f7362eb2b5012aa44a8288dc4c2e44984b19d33210c8eb2f6dbdd8589f77",
+      "encoderUpdates": 0,
+      "headSha256": "b35b23c5d04048dc442c80fe9b446cbd59e0fd8aca633d36c09274576d6145dd",
+      "headUpdates": 100102,
+      "historyRevision": 0,
+      "historySha256": "a6aeecc987381d84c2f34e089dbf76d8de689065861105679122529c72f7329e",
+      "mlpSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "mlpUpdates": 0,
+      "optimizerSha256": "014013fc05b972700c86533763fa777dd1897aa4d0abcc73b4c2083349624c8a"
+    },
+    "path": "AdaptiveRuntimeEngineV1::new + initial_neural_evidence",
+    "validated": true,
+    "valueMode": "temporalT2"
+  },
+  "rows": 1000,
+  "rowsRead": 1000,
+  "samples": 100102,
+  "samplesBeforeDiagnosticLimit": 100102,
+  "samplesHashScope": "canonical JSON of exactly the post-limit samples passed to the model, including transformed targets and weights",
+  "samplesSha256": "7b13382ec8b603887cc92b063a182136a55f292942e442a1cb0f135ebfe33e14",
+  "samplesUsed": 100102,
+  "samples_sha256": "7b13382ec8b603887cc92b063a182136a55f292942e442a1cb0f135ebfe33e14",
+  "schema": "rillml-intelligence-training-manifest-v83",
+  "seed": 83000001,
+  "sourceSha256": "3f0c7737d32f359ddee709c652dee45f5b93f39b1ad95abbd780fb0da4f3634d",
+  "sourceShaContract": "optional caller-declared source revision; not derived from the working tree",
+  "targetMapping": {
+    "scalar": "numeric target, or target.utility for a structured object",
+    "temporal": "only feedback for the current selected step's real outcome; target.utility"
+  },
+  "temporal": {
+    "eventOrder": "drain ordered feedback with step < current step and arrival_ms <= now before current decision; record current decision after example",
+    "historyImplementation": "rill_intelligence::neural::HistorySelection",
+    "interactionRounding": "Python round(x,8), ties-to-even",
+    "mode": "dual16",
+    "reference": "pack/tools/neural_v82.py examples(ep, mode='dual16')",
+    "selection": "last 8 recent events + up to 7 additional observed events; same candidate first, then newest serial; chronological output",
+    "targetSource": "feedback at the current step only; no unselected/oracle outcomes",
+    "tokens": "36 fields: 24 expanded features; quality,cost,latency/1.5,timeout,utility/2,age,lag,sameCandidate,observed,query,actionPresent,probe"
+  },
+  "trainingInputSha256": "adf8cf391c30329d459ce50c7883f5893bdc95232fe49866de830f0711970493",
+  "weightEntries": 0,
+  "weightInputFiles": 0,
+  "weightInputSha256": null,
+  "weightJoin": {
+    "conflictingDuplicatePolicy": "error for unequal duplicate weights",
+    "externalWeightSamples": 0,
+    "key": [
+      "scenario_id",
+      "action_id"
+    ],
+    "missingWeightPolicy": "error; absent row weight is never silently treated as 1",
+    "rowWeightSamples": 0
+  },
+  "weightRowsRead": 0
+}

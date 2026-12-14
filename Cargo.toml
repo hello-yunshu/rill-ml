@@ -18,6 +18,7 @@ members = [
     "crates/rill-handler-api",
     "crates/rill-runtime-protocol",
     "crates/rill-runtime",
+    "crates/rill-intelligence",
     "crates/rill-ml-tokio",
     "crates/rill-ml-arrow",
     "crates/rill-ml-polars",
@@ -51,7 +52,7 @@ ed25519-dalek = "3.0.0"
 hex = "0.4"
 semver = { version = "1.0", features = ["serde"] }
 serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
+serde_json = { version = "1.0", features = ["float_roundtrip"] }
 sha2 = "0.10"
 fs2 = "0.4"
 thiserror = "1.0"

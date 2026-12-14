@@ -1,0 +1,54 @@
+{
+  "schema": "rillml-v83-registration-deviations-v1",
+  "protocol_sha256": "3f0c7737d32f359ddee709c652dee45f5b93f39b1ad95abbd780fb0da4f3634d",
+  "final_freeze_sha256": "43b21d332ce9e4499abbc6d686ce89c5b7991899e8d98bd064ade385adf5a81e",
+  "deviations": [
+    {
+      "candidate": "linear_scalar",
+      "registered_parameters": {
+        "features": 24,
+        "optimizer": "sgd",
+        "target": "utility"
+      },
+      "actual": {
+        "optimizer": "Core SharedLearnerV1 AdaGrad (--adagrad, epsilon 1e-8, learning rate 0.01)",
+        "target": "utility - routing_heuristic_v4; residualHeuristic=true",
+        "training_manifest": "linearScalar-v1 optimizer.coreAdaGrad=true and residual.enabled=true"
+      },
+      "effect": "The evaluated model is a residual AdaGrad linear model, not the literally registered SGD direct-utility model."
+    },
+    {
+      "candidate": "mlp_scalar",
+      "registered_parameters": {
+        "hidden": 8,
+        "lr": 0.01,
+        "residual": false
+      },
+      "actual": {
+        "hidden": 8,
+        "lr": 0.01,
+        "residual": true,
+        "target": "utility - routing_heuristic_v4",
+        "training_manifest": "mlpScalar-v1 residual.enabled=true; runtime intelligence.residual=true and residualHeuristic=true"
+      },
+      "effect": "The evaluated MLP is a residual model, not the literally registered direct-utility model."
+    },
+    {
+      "candidate": "adaptive_memory",
+      "registered_parameters": {
+        "shortHalfLifeMs": 1600,
+        "longHalfLifeMs": 60000,
+        "k": 4
+      },
+      "actual": {
+        "fast": {"shortHalfLifeMs": 1600, "longHalfLifeMs": 1600, "priorStrengthK": 4},
+        "agent": {"shortHalfLifeMs": 60000, "longHalfLifeMs": 300000, "priorStrengthK": 4},
+        "long": {"shortHalfLifeMs": 900000, "longHalfLifeMs": 3600000, "priorStrengthK": 4}
+      },
+      "effect": "Memory time scales were profile-scaled, not the single registered 1600/60000 configuration. This eliminated candidate's negative result applies to the evaluated profile-scaled variant only."
+    }
+  ],
+  "not_changed_after_observation": true,
+  "remediation": "Protocol, Validation manifests and final freeze were not rewritten. The automatic qualify_intelligence tool verifies candidate identity, budgets, reports and freeze bytes but does not compare these descriptive parameter fields to training semantics. This deviation therefore limits the claim of exact preregistered-configuration compliance. Matched linear/MLP data, weight and step budgets remain equal, and no positive intelligence increment was found.",
+  "status": "DISCLOSED_SEMANTIC_REGISTRATION_DEVIATION"
+}

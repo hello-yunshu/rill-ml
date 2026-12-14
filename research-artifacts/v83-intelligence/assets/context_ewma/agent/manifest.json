@@ -1,0 +1,19 @@
+{
+  "capability": "rillml.preview.adaptive.decide.v1",
+  "configurationSha256": "111f60d56d7f6da1d47b62a6494d4ec920be1714ec77446b799434b94d729330",
+  "encoderId": "identity",
+  "encoderVersion": "1",
+  "featureCount": 24,
+  "featureSchemaHash": "dcf478173586d855e2cf1b467dc4742e4cbf1def5ce087cbc41cdca02535b2f4",
+  "formatVersion": 1,
+  "id": "rillml.dev.routing",
+  "kind": "rillml-preview-model",
+  "minRuntimeVersion": "1.5.6",
+  "modelStateSchema": 1,
+  "modelStateSha256": "4c387877912f1cf1686d15ece5c4d48473508782a518ae8c65f83e81b0dc48c1",
+  "projectionHash": "11a369158ea177ea8094689503aeb91eb9f1e094e17f56b351b2f8d200d50ffc",
+  "publisherKeyId": "dev-preview-test",
+  "rewardSpec": "routing-utility-v4",
+  "trainingManifestSha256": "ed23c518a405df6e5a3cfd3e6b8c930489f8f60dd0de9894eaddf34de6a0c1e8",
+  "version": "1.9.0-rc.1"
+}

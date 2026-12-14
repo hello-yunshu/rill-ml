@@ -1,0 +1,11 @@
+{
+  "activeAssetIdentity": "a7be51358aa5560f4bd05e83b06aa4828b806d94b2632a1c50cc28e181fe63a2",
+  "activeExecutionMode": "native",
+  "activeProvenanceStatus": "initialVerified",
+  "decisionEpoch": 1,
+  "durableSha256": "d477fe5380d167f1b455d6f5202e3bc31b01a88e0d3242a825a39a6e3cde50b4",
+  "learningUpdates": 1725,
+  "modelIdentity": "rillml.dev.routing:1.9.0-rc.1",
+  "nextDecideRequestSequence": 1,
+  "stateRevision": 0
+}

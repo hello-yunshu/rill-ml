@@ -98,6 +98,19 @@ enum Command {
         #[arg(long, default_value = "default")]
         partition: String,
     },
+    /// Print the complete inspect_neural initial state without creating scope state.
+    NeuralInitialEvidence {
+        #[arg(long)]
+        model: PathBuf,
+        #[arg(long = "model-trust-key")]
+        model_trust_keys: Vec<String>,
+        #[arg(long)]
+        configuration: PathBuf,
+        #[arg(long, default_value = "evaluator")]
+        client_name: String,
+        #[arg(long, default_value = "default")]
+        partition: String,
+    },
     SignModel {
         #[arg(long)]
         manifest: PathBuf,
@@ -229,6 +242,8 @@ struct FileConfig {
     #[serde(default = "default_value_mode")]
     value_mode: String,
     #[serde(default)]
+    intelligence: Option<Value>,
+    #[serde(default)]
     recovery_exploit_first: bool,
     #[serde(default)]
     recovery_opportunistic_probe: bool,
@@ -348,6 +363,31 @@ fn run(cli: Cli) -> Result<(), String> {
                 "{}",
                 serde_json::to_string(&engine.initial_evidence(&scope).map_err(|e| e.to_string())?)
                     .map_err(|e| e.to_string())?
+            );
+            Ok(())
+        }
+        Command::NeuralInitialEvidence {
+            model,
+            model_trust_keys,
+            configuration,
+            client_name,
+            partition,
+        } => {
+            let (engine, scope) = build_engine(
+                &model,
+                &model_trust_keys,
+                &configuration,
+                &client_name,
+                &partition,
+            )?;
+            println!(
+                "{}",
+                serde_json::to_string(
+                    &engine
+                        .initial_neural_evidence(&scope)
+                        .map_err(|e| e.to_string())?
+                )
+                .map_err(|e| e.to_string())?
             );
             Ok(())
         }
@@ -951,9 +991,29 @@ fn load_asset_config(
     // legacy field remains required only when learningMode is absent.
     if !matches!(
         file.value_mode.as_str(),
-        "shared" | "actionEwma" | "contextEwma" | "blendedEwma"
+        "shared"
+            | "actionEwma"
+            | "contextEwma"
+            | "blendedEwma"
+            | "strongRecovery"
+            | "adaptiveMemory"
+            | "discountedBandit"
+            | "tinyMlp"
+            | "linearMultiHead"
+            | "tinyMlpMultiHead"
+            | "historyPooling"
+            | "temporalT1"
+            | "temporalT2"
     ) {
-        return Err("valueMode must be shared, actionEwma, contextEwma or blendedEwma".into());
+        return Err("unsupported valueMode; expected a legacy mode or a v8.3 research mode".into());
+    }
+    if file.intelligence.is_some()
+        && matches!(
+            file.value_mode.as_str(),
+            "shared" | "actionEwma" | "contextEwma" | "blendedEwma"
+        )
+    {
+        return Err("intelligence requires a v8.3 valueMode".into());
     }
     let (learning_enabled, frozen_policy) = match file.learning_mode.as_deref() {
         None | Some("") => (
@@ -1043,6 +1103,10 @@ fn load_asset_config(
         learning_enabled,
         frozen_policy,
         value_mode: file.value_mode,
+        intelligence: file.intelligence,
+        temporal_encoder: None,
+        temporal_fixed_head: None,
+        pool_mode: rill_intelligence::neural::PoolMode::Query,
         recovery_exploit_first: file.recovery_exploit_first,
         recovery_opportunistic_probe: file.recovery_opportunistic_probe,
         temporal_profile,
@@ -1217,6 +1281,22 @@ impl Runtime {
                     persist,
                 )?;
                 reply_evidence(evidence)
+            }
+            "inspect_neural" => {
+                let reply = self.engine.handle(
+                    scope,
+                    request_id,
+                    AdaptiveMethodV1::InspectNeural,
+                    now,
+                    persist,
+                )?;
+                match reply {
+                    AdaptiveReplyV1::NeuralEvidence(evidence) => Ok(serde_json::to_value(evidence)
+                        .map_err(|e| {
+                            rill_runtime::AdaptiveError::new("internal", e.to_string(), true)
+                        })?),
+                    _ => unreachable!(),
+                }
             }
             "diagnostics" => {
                 let reply = self.engine.handle(
