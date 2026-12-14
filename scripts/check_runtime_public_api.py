@@ -58,6 +58,10 @@ OFFLINE_RETRY_MARKERS: Tuple[str, ...] = (
     "can't find crate",
     "no matching package",
     "failed to download",
+    # A warm-but-stale registry cache can make the resolver see only a yanked
+    # version of a dependency (the fresh index has a replacement).  That is a
+    # cache artefact, not a property of the crate under test, so retry online.
+    "is yanked",
 )
 
 
