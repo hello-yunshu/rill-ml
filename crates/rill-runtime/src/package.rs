@@ -83,7 +83,7 @@ pub fn load_model_pack<R: Read + Seek>(
             actual: runtime.to_string(),
         });
     }
-    verify_checksums_and_signature(
+    let _verified_digests = verify_checksums_and_signature(
         &files,
         &DEFAULT_PATHS,
         &[DEFAULT_PATHS.manifest, MODEL_PATH],

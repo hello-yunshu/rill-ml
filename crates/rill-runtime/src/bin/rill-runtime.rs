@@ -812,9 +812,9 @@ fn serve(engine: RuntimeEngine) -> Result<(), CliError> {
                 let api_version = request.api_version();
                 let engine_response = engine.handle(request);
                 if api_version >= RUNTIME_API_VERSION {
-                    EngineResponseJson::V2(engine_response.to_v2(api_version))
+                    EngineResponseJson::V2(engine_response.into_v2(api_version))
                 } else {
-                    EngineResponseJson::V1(engine_response.to_v1(api_version))
+                    EngineResponseJson::V1(engine_response.into_v1(api_version))
                 }
             }
             Err(_) => EngineResponseJson::V1(RuntimeResponse::Error {
