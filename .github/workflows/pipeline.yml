@@ -33,6 +33,10 @@ on:
         description: Exact PREPARED_ASSETS.json SHA-256 approved for PUBLISH (publish only)
         required: false
         type: string
+      preflight_sha256:
+        description: Frozen independent M01–M12 + same-SHA admission snapshot SHA-256
+        required: false
+        type: string
       verification_only:
         description: Run read-only CI verification and skip all release jobs
         required: false
@@ -694,11 +698,13 @@ jobs:
           PREPARE_RUN_ID: ${{ inputs.prepare_run_id }}
           SCOPE_SHA256: ${{ inputs.scope_sha256 }}
           PREPARED_SHA256: ${{ inputs.prepared_sha256 }}
+          PREFLIGHT_SHA256: ${{ inputs.preflight_sha256 }}
         run: |
           set -euo pipefail
           [[ "$PHASE" == prepare || "$PHASE" == publish ]]
           [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$SCOPE_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$PREFLIGHT_SHA256" =~ ^[0-9a-f]{64}$ ]]
           if [[ "$PHASE" == publish ]]; then
             [[ "$PREPARE_RUN_ID" =~ ^[0-9]+$ ]]
             [[ "$PREPARED_SHA256" =~ ^[0-9a-f]{64}$ ]]
@@ -1503,6 +1509,7 @@ jobs:
         env:
           SCOPE_SHA256: ${{ inputs.scope_sha256 }}
           WORKFLOW_SHA: ${{ github.sha }}
+          PREFLIGHT_SHA256: ${{ inputs.preflight_sha256 }}
         run: |
           set -euo pipefail
           test -n "$SCOPE_SHA256"
@@ -1516,6 +1523,7 @@ jobs:
             --source-sha "${{ inputs.source_sha }}" \
             --workflow-sha "$WORKFLOW_SHA" \
             --scope-sha256 "$SCOPE_SHA256" \
+            --preflight-sha256 "$PREFLIGHT_SHA256" \
             --files "${files[@]#dist/}"
           sha256sum dist/PREPARED_ASSETS.json | tee PREPARED_ASSETS.sha256
       - name: Upload controlled PREPARE artifact (no public release)
@@ -1559,6 +1567,7 @@ jobs:
           SCOPE_SHA256: ${{ inputs.scope_sha256 }}
           SOURCE_SHA: ${{ inputs.source_sha }}
           EXPECTED_PREPARED_SHA256: ${{ inputs.prepared_sha256 }}
+          PREFLIGHT_SHA256: ${{ inputs.preflight_sha256 }}
         run: |
           set -euo pipefail
           run_json="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/$PREPARE_RUN_ID")"
@@ -1572,7 +1581,8 @@ jobs:
           python3 scripts/release_prepared_assets.py \
             --root prepared/dist --manifest prepared/dist/PREPARED_ASSETS.json \
             --source-sha "$SOURCE_SHA" --workflow-sha "$workflow_sha" \
-            --version "${RELEASE_TAG#v}" --scope-sha256 "$SCOPE_SHA256"
+            --version "${RELEASE_TAG#v}" --scope-sha256 "$SCOPE_SHA256" \
+            --preflight-sha256 "$PREFLIGHT_SHA256"
           expected="$(awk '{print $1}' prepared/PREPARED_ASSETS.sha256)"
           actual="$(sha256sum prepared/dist/PREPARED_ASSETS.json | awk '{print $1}')"
           test "$expected" = "$actual"
@@ -1616,6 +1626,7 @@ jobs:
           SOURCE_SHA: ${{ inputs.source_sha }}
           EXPECTED_PREPARED_SHA256: ${{ needs.verify-prepared.outputs.prepared_sha256 }}
           EXPECTED_WORKFLOW_SHA: ${{ needs.verify-prepared.outputs.workflow_sha }}
+          PREFLIGHT_SHA256: ${{ inputs.preflight_sha256 }}
         run: |
           set -euo pipefail
           actual="$(sha256sum prepared/dist/PREPARED_ASSETS.json | awk '{print $1}')"
@@ -1624,7 +1635,8 @@ jobs:
           python3 scripts/release_prepared_assets.py \
             --root prepared/dist --manifest prepared/dist/PREPARED_ASSETS.json \
             --source-sha "$SOURCE_SHA" --workflow-sha "$EXPECTED_WORKFLOW_SHA" \
-            --version "${RELEASE_TAG#v}" --scope-sha256 "$SCOPE_SHA256"
+            --version "${RELEASE_TAG#v}" --scope-sha256 "$SCOPE_SHA256" \
+            --preflight-sha256 "$PREFLIGHT_SHA256"
       - name: Resolve release channel from the approved version
         id: version
         run: |

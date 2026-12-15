@@ -104,6 +104,19 @@ class ReleaseWorkflowControlTest(unittest.TestCase):
         self.assertIn("RILL_PACK_EXPECTED_SHA: ${{ inputs.source_sha }}", prepare)
         self.assertIn('RILL_PACK_ZIG_ACCEPTED_SHA" != "$SOURCE_SHA"', prepare)
 
+    def test_both_phases_bind_the_same_preflight_snapshot(self) -> None:
+        admission = job_block(PIPELINE, "release-admission")
+        prepare = job_block(PIPELINE, "prepare-assets")
+        verify = job_block(PIPELINE, "verify-prepared")
+        publish = job_block(PIPELINE, "publish-approved")
+        self.assertIn("preflight_sha256:", PIPELINE)
+        self.assertIn('[[ "$PREFLIGHT_SHA256" =~ ^[0-9a-f]{64}$ ]]', admission)
+        for block in (prepare, verify, publish):
+            self.assertIn("--preflight-sha256", block)
+            self.assertIn("PREFLIGHT_SHA256", block)
+        self.assertIn("vars.RILLML_PREFLIGHT_SHA256", AUTO)
+        self.assertIn("-f preflight_sha256=", AUTO)
+
 
 if __name__ == "__main__":
     unittest.main()

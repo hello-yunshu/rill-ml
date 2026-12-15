@@ -19,6 +19,7 @@ spec.loader.exec_module(assets)
 SOURCE = "a" * 40
 WORKFLOW = "b" * 40
 SCOPE = "c" * 64
+PREFLIGHT = "d" * 64
 
 
 class PreparedAssetsTest(unittest.TestCase):
@@ -35,6 +36,7 @@ class PreparedAssetsTest(unittest.TestCase):
         return assets.build(
             self.root, ["runtime", "model"], version="1.9.0",
             source_sha=SOURCE, workflow_sha=WORKFLOW, scope_sha256=SCOPE,
+            preflight_sha256=PREFLIGHT,
         )
 
     def test_build_binds_bytes_and_identity(self) -> None:
@@ -42,7 +44,7 @@ class PreparedAssetsTest(unittest.TestCase):
         self.assertEqual([a["path"] for a in manifest["assets"]], ["model", "runtime"])
         self.assertEqual(manifest["assets"][1]["sha256"], hashlib.sha256(b"runtime").hexdigest())
         assets.verify(self.root, manifest, source_sha=SOURCE, workflow_sha=WORKFLOW,
-                      version="1.9.0", scope_sha256=SCOPE)
+                      version="1.9.0", scope_sha256=SCOPE, preflight_sha256=PREFLIGHT)
 
     def test_changed_payload_fails(self) -> None:
         manifest = self.build()
@@ -66,6 +68,14 @@ class PreparedAssetsTest(unittest.TestCase):
             assets.verify(self.root, manifest, version="1.9.1")
         with self.assertRaisesRegex(ValueError, "scope_sha256 mismatch"):
             assets.verify(self.root, manifest, scope_sha256="f" * 64)
+        with self.assertRaisesRegex(ValueError, "preflight_sha256 mismatch"):
+            assets.verify(self.root, manifest, preflight_sha256="e" * 64)
+
+    def test_missing_preflight_binding_fails(self) -> None:
+        manifest = self.build()
+        del manifest["preflight_sha256"]
+        with self.assertRaisesRegex(ValueError, "preflight_sha256"):
+            assets.verify(self.root, manifest)
 
     def test_path_escape_and_duplicates_fail(self) -> None:
         manifest = self.build()
@@ -80,10 +90,12 @@ class PreparedAssetsTest(unittest.TestCase):
     def test_empty_and_missing_file_set_fail(self) -> None:
         with self.assertRaisesRegex(ValueError, "at least one"):
             assets.build(self.root, [], version="1.9.0", source_sha=SOURCE,
-                         workflow_sha=WORKFLOW, scope_sha256=SCOPE)
+                         workflow_sha=WORKFLOW, scope_sha256=SCOPE,
+                         preflight_sha256=PREFLIGHT)
         with self.assertRaisesRegex(ValueError, "missing or empty"):
             assets.build(self.root, ["absent"], version="1.9.0", source_sha=SOURCE,
-                         workflow_sha=WORKFLOW, scope_sha256=SCOPE)
+                         workflow_sha=WORKFLOW, scope_sha256=SCOPE,
+                         preflight_sha256=PREFLIGHT)
 
 
 if __name__ == "__main__":
