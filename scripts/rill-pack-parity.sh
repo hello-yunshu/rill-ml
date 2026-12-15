@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 # Byte-level parity suite for the two `rill-pack` implementations.
 #
-# The Zig tool (`tools/rill-pack-zig`) is the default implementation; the Rust
-# binary (`cargo build -p rill-runtime --bin rill-pack`) is the reference. This
-# script proves that both directions agree on the repository fixtures, on the
+# The Rust binary (`cargo build -p rill-runtime --bin rill-pack`) is the full
+# CLI and production default; the Zig tool (`tools/rill-pack-zig`) is the
+# separately named pack-only implementation. This script proves that both
+# directions agree on the repository fixtures, on the
 # existing signed artefacts and on the JSON/number/semver contract the signature
 # is computed over.
 #
 # Usage:
-#   ./scripts/build-rill-pack.sh                  # Zig build (default)
-#   ./scripts/build-rill-pack.sh --impl rust      # Rust reference
+#   ./scripts/build-rill-pack.sh                  # Rust full CLI (default)
+#   ./scripts/build-rill-pack.sh --impl zig       # Zig pack-only tool
 #   ./scripts/rill-pack-parity.sh                 # report SKIPs, fail on mismatches
 #   ./scripts/rill-pack-parity.sh --strict        # merge gate: no SKIP, no gaps
 #

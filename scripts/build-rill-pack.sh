@@ -2,26 +2,27 @@
 # Build either the Rust full CLI (`rill-pack`) or the Zig pack-only tool
 # (`rill-pack-zig`) used by packaging and cross-platform gates.
 #
-# The Zig implementation under `tools/rill-pack-zig/` is the default build for
-# development and differential testing. The Rust binary
-# (`cargo build -p rill-runtime --bin rill-pack`) remains the full CLI, the
-# release-index implementation and the reference for explicit Rust builds.
+# The Rust binary (`cargo build -p rill-runtime --bin rill-pack`) is the full
+# CLI, release-index implementation and default build. The Zig implementation
+# under `tools/rill-pack-zig/` is an explicitly selected pack-only tool for
+# qualified platforms and differential testing.
 #
 # The tool version is single-sourced: `tools/rill-pack-zig/version.txt` must
 # equal `[workspace.package].version` in the repository `Cargo.toml`, otherwise
 # the build stops (a mismatch would change `minRuntimeVersion` acceptance).
 #
 # Usage:
-#   ./scripts/build-rill-pack.sh                          # host Zig rill-pack-zig
+#   ./scripts/build-rill-pack.sh                          # Rust full rill-pack
 #   ./scripts/build-rill-pack.sh --target <rust-triple>   # cross/musl target
-#   ./scripts/build-rill-pack.sh --impl rust              # Rust full rill-pack
-#   ./scripts/build-rill-pack.sh --out /tmp/rill-pack-zig # explicit Zig output
+#   ./scripts/build-rill-pack.sh --impl rust              # explicit Rust rill-pack
+#   ./scripts/build-rill-pack.sh --impl zig               # Zig rill-pack-zig
+#   ./scripts/build-rill-pack.sh --impl zig --out /tmp/rill-pack-zig
 #
 # Output: the binary plus `<binary>.manifest.json`, recording implementation,
 # public name, source SHA/dirty state, version, target and SHA-256.
 #
 # Environment:
-#   RILL_PACK_IMPL   zig (default) | rust | auto (development only; logs actual)
+#   RILL_PACK_IMPL   rust (default) | zig | auto (development only; logs actual)
 #   ZIG              Zig executable (default: `zig` on PATH)
 #   CARGO            Cargo executable (default: `cargo` on PATH)
 
@@ -33,7 +34,7 @@ ROOT="$PWD"
 REQUIRED_ZIG="0.17.1"
 TARGET=""
 OUT=""
-IMPL="${RILL_PACK_IMPL:-zig}"
+IMPL="${RILL_PACK_IMPL:-rust}"
 # ReleaseSafe is the default: the gates need the safety checks (they turn a
 # contract violation into a deterministic trap instead of silent corruption),
 # and it is what ships. Debug is built separately to exercise the same tests.
