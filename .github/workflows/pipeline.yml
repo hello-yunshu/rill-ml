@@ -1483,6 +1483,15 @@ jobs:
             cp "target/package/${crate}-${{ steps.version.outputs.version }}.crate" dist/crates/
           done
           find target/package -mindepth 1 -maxdepth 1 -type d -print0 2>/dev/null | xargs -0 -r rm -rf
+      - name: Collect exact runtime third-party license notices
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/release_licenses.py --output dist/runtime-licenses
+          tar -C dist -czf "dist/rill-runtime-${VERSION}-licenses.tar.gz" runtime-licenses
+          test -s "dist/rill-runtime-${VERSION}-licenses.tar.gz"
       - name: Generate CycloneDX and SPDX SBOMs
         env:
           VERSION: ${{ steps.version.outputs.version }}

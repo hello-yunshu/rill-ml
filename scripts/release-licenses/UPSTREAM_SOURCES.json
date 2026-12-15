@@ -1,0 +1,64 @@
+{
+  "schema": "rillml-license-upstream-sources-v1",
+  "sources": [
+    {
+      "id": "wasmtime-monorepo",
+      "applies_to": [
+        "cranelift-assembler-x64",
+        "cranelift-bitset",
+        "pulley-interpreter",
+        "pulley-macros",
+        "wasmtime-internal-component-macro",
+        "wasmtime-internal-component-util",
+        "wasmtime-internal-core",
+        "wasmtime-internal-jit-debug",
+        "wasmtime-internal-jit-icache-coherence",
+        "wasmtime-internal-versioned-export-macros",
+        "wasmtime-internal-wit-bindgen"
+      ],
+      "versions": {
+        "cranelift-assembler-x64": "0.135.11",
+        "cranelift-bitset": "0.135.11",
+        "pulley-interpreter": "48.0.11",
+        "pulley-macros": "48.0.11",
+        "wasmtime-internal-component-macro": "48.0.11",
+        "wasmtime-internal-component-util": "48.0.11",
+        "wasmtime-internal-core": "48.0.11",
+        "wasmtime-internal-jit-debug": "48.0.11",
+        "wasmtime-internal-jit-icache-coherence": "48.0.11",
+        "wasmtime-internal-versioned-export-macros": "48.0.11",
+        "wasmtime-internal-wit-bindgen": "48.0.11"
+      },
+      "repository": "https://github.com/bytecodealliance/wasmtime",
+      "ref": "v48.0.11",
+      "commit": "4a166e807614dfd4fd21a7deff9b53983e1b7651",
+      "path": "LICENSE",
+      "file": "upstream/wasmtime/LICENSE",
+      "sha256": "268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5",
+      "reason": "The published crate archives omit the repository license text; use the exact Wasmtime release tag, not an inferred license."
+    },
+    {
+      "id": "winapi-import-libraries",
+      "applies_to": [
+        "winapi-i686-pc-windows-gnu",
+        "winapi-x86_64-pc-windows-gnu"
+      ],
+      "versions": {
+        "winapi-i686-pc-windows-gnu": "0.4.0",
+        "winapi-x86_64-pc-windows-gnu": "0.4.0"
+      },
+      "repository": "https://github.com/retep998/winapi-rs",
+      "commit": "fa4e2c5a6dc495c71e6031bdde2e52870ebf6fdf",
+      "path": "{i686,x86_64}/LICENSE-{MIT,APACHE}",
+      "files": [
+        "upstream/winapi/LICENSE-MIT",
+        "upstream/winapi/LICENSE-APACHE"
+      ],
+      "sha256": {
+        "upstream/winapi/LICENSE-MIT": "ce7bc3499fee93d5022ef430d5e4201e79a6d9154f3974e42f41349f0569e09b",
+        "upstream/winapi/LICENSE-APACHE": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1"
+      },
+      "reason": "The 0.4.0 crate archives predate the commit that included license texts in the import-library directories. Both architectures' files were compared and are identical."
+    }
+  ]
+}
