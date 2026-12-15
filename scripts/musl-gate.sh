@@ -92,9 +92,16 @@ EOF
 stage="runtime-build"
 echo "==> Building release runtime for ${TARGET}"
 cargo build --locked --release --target "$TARGET" \
-  -p rill-runtime --bin rill-runtime --bin rill-pack --features wasm
+  -p rill-runtime --bin rill-runtime --features wasm
 
 BIN="target/${TARGET}/release"
+
+# `rill-pack` is built by the packaging entry point: the Zig implementation is
+# the default, the Rust binary is the reference/fallback (--impl auto keeps this
+# gate runnable where the pinned Zig toolchain is not installed).
+stage="pack-tool-build"
+echo "==> Building rill-pack for ${TARGET}"
+./scripts/build-rill-pack.sh --impl auto --target "$TARGET" --out "$BIN/rill-pack"
 
 echo "-- ELF identity"
 file "$BIN/rill-runtime" "$BIN/rill-pack"

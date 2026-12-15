@@ -242,6 +242,21 @@ def sync_lock_package_version(
     return count
 
 
+def sync_version_stamp(path: pathlib.Path, version: str) -> int:
+    """Write a bare ``X.Y.Z`` stamp file, e.g. ``tools/rill-pack-zig/version.txt``.
+
+    The Zig implementation of ``rill-pack`` cannot inherit the workspace version
+    at compile time, so it carries the version as a plain file that
+    ``scripts/build-rill-pack.sh`` cross-checks against ``Cargo.toml``.
+    """
+    current = path.read_text(encoding="utf-8").strip() if path.exists() else ""
+    if current == version:
+        return 0
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(version + "\n", encoding="utf-8")
+    return 1
+
+
 def sync_roadmap(roadmap: pathlib.Path, version: str) -> int:
     """Update the ``状态：当前（vX.Y.Z，YYYY-MM-DD）`` status line."""
     text = roadmap.read_text(encoding="utf-8")
@@ -441,7 +456,14 @@ def main() -> int:
         ),
     ))
 
-    # 6. Documentation — follows Stable version.
+    # 6. Zig rill-pack version stamp — follows Stable version.
+    targets.append((
+        "tools/rill-pack-zig/version.txt",
+        root / "tools/rill-pack-zig/version.txt",
+        sync_version_stamp(root / "tools/rill-pack-zig/version.txt", stable),
+    ))
+
+    # 7. Documentation — follows Stable version.
     targets.append((
         "ROADMAP.md",
         root / "ROADMAP.md",
@@ -453,7 +475,7 @@ def main() -> int:
         sync_security(root / "SECURITY.md", stable),
     ))
 
-    # 7. CHANGELOG skeleton — follows Stable version.
+    # 8. CHANGELOG skeleton — follows Stable version.
     targets.append((
         "CHANGELOG.md (skeleton)",
         root / "CHANGELOG.md",

@@ -125,11 +125,26 @@ cargo test -p rill-runtime-protocol -p rill-runtime
 cargo test -p rill-runtime --features wasm
 ```
 
+`rill-pack` 的默认实现是 `tools/rill-pack-zig`（Zig 0.17.1，官方稳定版，
+`scripts/install-zig.sh` 锁定来源与 SHA-256），Rust 的
+`--bin rill-pack` 保留为参考实现与回退；两者产出的包内每个条目（含 Ed25519
+签名）逐字节一致，差异与范围见
+[`tools/rill-pack-zig/README.md`](tools/rill-pack-zig/README.md)。
+统一通过打包入口构建：
+
+```bash
+./scripts/build-rill-pack.sh --out ./rill-pack   # 默认 Zig（ReleaseSafe）
+./scripts/build-rill-pack.sh --impl rust         # Rust 参考实现
+./scripts/rill-pack-parity.sh --strict           # 合并门禁：零 SKIP 双向严格互验
+```
+
+`sign-index` / `verify-index` 仍只由 Rust 实现提供。
+
 创建模型包时，私钥种子只从环境变量读取：
 
 ```bash
 export RILL_SIGNING_KEY_HEX='<32-byte Ed25519 seed as hex>'
-cargo run -p rill-runtime --bin rill-pack -- create \
+./rill-pack create \
   --manifest models/example-default/manifest.json \
   --model models/example-default/model.json \
   --output example.rillpack
@@ -139,7 +154,7 @@ cargo run -p rill-runtime --bin rill-pack -- create \
 
 ```bash
 export RILL_SIGNING_KEY_HEX='<32-byte Ed25519 seed as hex>'
-cargo run -p rill-runtime --bin rill-pack -- create-handler \
+./rill-pack create-handler \
   --manifest handler-manifest.json \
   --module handler.wasm \
   --output example.rillhandler
@@ -148,7 +163,7 @@ cargo run -p rill-runtime --bin rill-pack -- create-handler \
 检查 handler 包：
 
 ```bash
-cargo run -p rill-runtime --bin rill-pack -- inspect-handler \
+./rill-pack inspect-handler \
   --handler example.rillhandler \
   --key-id handler-key \
   --public-key-hex PUBLIC_KEY_HEX

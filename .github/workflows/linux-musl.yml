@@ -9,6 +9,7 @@ on:
       - "crates/**"
       - "handlers/**"
       - "models/**"
+      - "tools/rill-pack-zig/**"
       - "scripts/**"
       - "platform-support.toml"
       - ".github/workflows/**"
@@ -20,6 +21,7 @@ on:
       - "crates/**"
       - "handlers/**"
       - "models/**"
+      - "tools/rill-pack-zig/**"
       - "scripts/**"
       - "platform-support.toml"
       - ".github/workflows/**"
@@ -56,7 +58,14 @@ jobs:
       - name: Install Zig musl linker
         uses: xyzzylabs/setup-zig@v1
         with:
+          # The C cross-linker for the Rust toolchain keeps its own pin. It is
+          # *not* the rill-pack toolchain: that one comes from
+          # scripts/install-zig.sh below, so a Rust-linker upgrade can never
+          # silently change the rill-pack compiler (RL-01).
+          version: "0.16.0"
           cache-key: ${{ matrix.target }}
+      - name: Install pinned Zig (default rill-pack implementation)
+        run: echo "ZIG=$(bash scripts/install-zig.sh)" >> "$GITHUB_ENV"
       - uses: actions/cache@v6
         with:
           path: ~/.cargo
