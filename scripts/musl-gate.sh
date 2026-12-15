@@ -96,15 +96,18 @@ cargo build --locked --release --target "$TARGET" \
 
 BIN="target/${TARGET}/release"
 
-# `rill-pack` is built by the packaging entry point: the Zig implementation is
-# the default, the Rust binary is the reference/fallback (--impl auto keeps this
-# gate runnable where the pinned Zig toolchain is not installed).
+# Explicit implementation identity; never silently fall back to Rust.
+RILL_PACK_IMPL="${RILL_PACK_IMPL:-rust}"
+case "$RILL_PACK_IMPL" in rust|zig) ;; *) echo "RILL_PACK_IMPL must be rust or zig" >&2; exit 2 ;; esac
+PACK_NAME="rill-pack"
+[[ "$RILL_PACK_IMPL" == "zig" ]] && PACK_NAME="rill-pack-zig"
+PACK_BIN="$BIN/$PACK_NAME"
 stage="pack-tool-build"
-echo "==> Building rill-pack for ${TARGET}"
-./scripts/build-rill-pack.sh --impl auto --target "$TARGET" --out "$BIN/rill-pack"
+echo "==> Building $PACK_NAME ($RILL_PACK_IMPL) for ${TARGET}"
+./scripts/build-rill-pack.sh --impl "$RILL_PACK_IMPL" --target "$TARGET" --out "$PACK_BIN"
 
 echo "-- ELF identity"
-file "$BIN/rill-runtime" "$BIN/rill-pack"
+file "$BIN/rill-runtime" "$PACK_BIN"
 echo "-- dynamic interpreter (empty => static musl)"
 "${READELF:-readelf}" -l "$BIN/rill-runtime" 2>/dev/null | awk '/interpreter/ {print "  interpreter:", $NF} /interpreter=/ {print}'
 
@@ -112,6 +115,7 @@ if [[ "$RUNTIME_SMOKE" != "0" ]]; then
   stage="runtime-help"
   echo "==> Runtime smoke for ${TARGET} (native musl execution)"
   run_bin() { "$BIN/$1" "${@:2}"; }
+  run_pack() { "$PACK_BIN" "$@"; }
 
   echo '-- rill-runtime --help'
   run_bin rill-runtime --help >/dev/null
@@ -127,14 +131,14 @@ if [[ "$RUNTIME_SMOKE" != "0" ]]; then
 
   stage="model-pack-create"
   echo '-- create a signed model pack'
-  RILL_SIGNING_KEY_HEX="$seed" run_bin rill-pack create \
+  RILL_SIGNING_KEY_HEX="$seed" run_pack create \
     --manifest models/example-default/manifest.json \
     --model models/example-default/model.json \
     --output /tmp/example.rillpack
 
   stage="model-pack-verify"
   echo '-- verify the signed model pack'
-  run_bin rill-pack verify \
+  run_pack verify \
     --pack /tmp/example.rillpack \
     --key-id "$key_id" \
     --public-key-hex "$pubkey"
@@ -147,12 +151,12 @@ if [[ "$RUNTIME_SMOKE" != "0" ]]; then
 
   stage="handler-pack-create"
   echo '-- create and inspect signed WASM handler pack'
-  RILL_SIGNING_KEY_HEX="$seed" run_bin rill-pack create-handler \
+  RILL_SIGNING_KEY_HEX="$seed" run_pack create-handler \
     --manifest handlers/echo-handler/manifest.json \
     --module "$ECHO_HANDLER_WASM" \
     --output /tmp/echo.rillhandler
   stage="handler-pack-inspect"
-  run_bin rill-pack inspect-handler \
+  run_pack inspect-handler \
     --handler /tmp/echo.rillhandler \
     --key-id "$key_id" \
     --public-key-hex "$pubkey"

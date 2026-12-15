@@ -1,16 +1,17 @@
-# `rill-pack` — Zig implementation
+# `rill-pack-zig` — Zig pack-only implementation
 
-`rill-pack` signs and verifies RillML model (`.rillpack`) and handler
-(`.rillhandler`) packages. It has two implementations:
+`rill-pack-zig` signs and verifies RillML model (`.rillpack`) and handler
+(`.rillhandler`) packages. The two public binaries have distinct names:
 
-| Implementation | Source | Role |
+| Binary | Source | Role |
 | --- | --- | --- |
-| Zig | `tools/rill-pack-zig/src` | **default**; used by the packaging entry point and the cross-platform gates |
-| Rust | `crates/rill-runtime/src/bin/rill-pack.rs` | reference implementation, fallback and the only implementation of the release-index commands |
+| `rill-pack-zig` | `tools/rill-pack-zig/src` | Zig pack-only tool; default output of the Zig build and cross-platform differential gates |
+| `rill-pack` | `crates/rill-runtime/src/bin/rill-pack.rs` | Rust full CLI, Cargo-install compatibility, reference implementation and the only implementation of the release-index commands |
 
 Both are built through `scripts/build-rill-pack.sh`; nothing else in the
 repository should invoke `cargo build --bin rill-pack` for the `create` /
-`verify` / `create-handler` / `inspect-handler` surface.
+`verify` / `create-handler` / `inspect-handler` surface. A Zig output path
+named `rill-pack` is rejected so it cannot replace the Rust full CLI.
 
 ## Scope
 
@@ -40,7 +41,7 @@ executable path; that is what CI uses.
 
 ```bash
 eval "$(scripts/install-zig.sh --export)"    # sets ZIG=/…/zig
-./scripts/build-rill-pack.sh                 # ReleaseSafe, host target (default)
+./scripts/build-rill-pack.sh                 # ReleaseSafe rill-pack-zig, host target
 ```
 
 `ZIG=/path/to/zig` selects a specific compiler. `--impl zig` (the default)
@@ -58,19 +59,21 @@ release build. `--zig-optimize Debug` builds an unstripped Debug binary into
 suite against a second optimisation mode.
 
 Each build writes `<binary>.manifest.json` next to the artefact with the
-implementation, version, target, Zig version, optimisation mode, size and
-SHA-256 of the produced tool, e.g.
-`target/release/rill-pack.manifest.json`. The build script re-reads that
-manifest, recomputes the digest and fails when the artefact, the manifest and
-the requested implementation disagree — so a stale binary cannot be reported as
-a Zig pass.
+implementation, public binary name, source commit/dirty state, version, target,
+Zig version, optimisation mode, size and SHA-256 of the produced tool, e.g.
+`target/rill-pack-zig/aarch64-apple-darwin/bin/rill-pack-zig.manifest.json`.
+The build script re-reads that manifest, recomputes the digest and fails when
+the artefact, the manifest and the requested implementation disagree — so a
+stale binary cannot be reported as a Zig pass. `sourceDirty=true` evidence is
+never accepted as a final release identity.
 
 By default the Zig artefacts are written under
 `target/rill-pack-zig/<target>/bin`, outside cargo's `target/<triple>/release`
 tree, so a later `cargo build` cannot silently replace the binary a manifest
-describes. When `--out` names a path inside cargo's tree (the gates do, to keep
-one `$BIN/rill-pack`), the file is replaced rather than written through the
-existing cargo hardlink.
+describes. When `--out` selects a separate path (for example a CI evidence
+directory), the file is replaced rather than written through an existing cargo
+hardlink. It must be named `rill-pack-zig`; the Rust `rill-pack` output is
+never overwritten by Zig.
 
 The Rust cross-compile chain keeps its own Zig pin (`cargo-zigbuild`'s C
 cross-linker, installed by `setup-zig`). The two pins are independent on
@@ -105,7 +108,7 @@ Verified against the clap-based reference by
 ## Contract suite
 
 ```bash
-./scripts/build-rill-pack.sh && ./scripts/build-rill-pack.sh --impl rust
+./scripts/build-rill-pack.sh --impl zig && ./scripts/build-rill-pack.sh --impl rust
 ./scripts/rill-pack-parity.sh                 # report SKIPs, fail on mismatches
 ./scripts/rill-pack-parity.sh --strict        # merge gate: no SKIP, no gaps
 ```
@@ -227,9 +230,9 @@ behaviour are intentionally byte-exact; see the module headers in `src/`.
 
 | Artefact | Size |
 | --- | --- |
-| `rill-pack` (Zig, ReleaseSafe, host) | 606,824 B |
-| `rill-pack` (Rust, release, host) | 2,111,128 B |
-| `rill-pack` (Zig, Debug, gate only) | 18,547,021 B |
+| `rill-pack-zig` (Zig, ReleaseSafe, x86_64-linux-gnu) | 606,824 B |
+| `rill-pack` (Rust, release, x86_64-linux-gnu) | 2,111,128 B |
+| `rill-pack-zig` (Zig, Debug, gate only) | 18,547,021 B |
 
 Cross targets built from the same sources (ReleaseSafe, stripped):
 

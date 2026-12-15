@@ -18,11 +18,12 @@ pub fn build(b: *std.Build) void {
     const options = b.addOptions();
     options.addOption([]const u8, "version", version);
 
-    // `rill-pack` is the shipped tool. The remaining binaries are the byte-level
-    // parity probes used by `scripts/rill-pack-parity.sh`; they are build-only
-    // development aids and are never installed as release assets.
+    // `rill-pack-zig` is the pack-only shipped tool. The remaining binaries are
+    // byte-level parity probes used by `scripts/rill-pack-parity.sh`; they are
+    // build-only development aids and are never installed as release assets.
+    // The Rust full CLI owns the public `rill-pack` name and index commands.
     const tools = [_]struct { name: []const u8, source: []const u8, runtime_version: bool }{
-        .{ .name = "rill-pack", .source = "src/main_rill_pack.zig", .runtime_version = true },
+        .{ .name = "rill-pack-zig", .source = "src/main_rill_pack.zig", .runtime_version = true },
         .{ .name = "floatcheck", .source = "src/tool_floatcheck.zig", .runtime_version = false },
         .{ .name = "jsoncanon", .source = "src/tool_jsoncanon.zig", .runtime_version = false },
         .{ .name = "keygen", .source = "src/tool_keygen.zig", .runtime_version = false },

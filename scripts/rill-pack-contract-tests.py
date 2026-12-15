@@ -89,35 +89,12 @@ CATEGORY_TABLE = (
     ("invalid manifest", "manifest"),
 )
 
-# Differences accepted on purpose. Key = case name, value = rationale. Each one
-# must also be visible in the report.
-DOCUMENTED_DIFFERENCES = {
-    # The Zig reader additionally rejects archives whose EOCD comment length does
-    # not match the remaining bytes. The Rust `zip` crate scans for the last
-    # signature instead. Rejecting is the stricter behaviour, so a pack that the
-    # reference also rejects is unaffected; a pack with trailing application data
-    # is refused by Zig. No released asset has trailing data (checked by the
-    # historical-asset cases).
-    "zip:trailing-data-after-eocd": "Zig refuses trailing data; reference tolerates it",
-    # Zig validates the local file header against the central directory (name,
-    # method, sizes/CRC without a data descriptor). The Rust `zip` crate trusts
-    # the central directory. This is a deliberate hardening: a mismatch means one
-    # header lies about the payload.
-    "zip:local-header-name-mismatch": "Zig refuses inconsistent local header; reference trusts the central directory",
-    "zip:local-header-method-mismatch": "Zig refuses inconsistent local header; reference trusts the central directory",
-    "zip:local-header-size-mismatch": "Zig refuses inconsistent local header; reference trusts the central directory",
-    # The `zip` crate de-duplicates entry names while loading the archive, so
-    # `read_archive`'s Duplicate branch is unreachable and the reference accepts
-    # a pack that carries two different payloads under one name (the signature
-    # then covers whichever copy the map kept). Zig rejects the archive: a pack
-    # must not be able to smuggle a second `model.json`/`handler.wasm`.
-    "zip:duplicate-entry": "Zig rejects duplicate entry names; the reference de-duplicates them",
-    # The reference ignores the EOCD's central-directory size (it trusts the
-    # entry count and offset); Zig requires the declared range to be consumed
-    # exactly. Rejecting an inconsistent record is the stricter rule.
-    "zip:central-directory-size-out-of-range": "Zig validates the declared central-directory range; the reference ignores its size",
-    "zip:eocd-signature-in-trailing-data": "Zig rejects a second end record appended after the archive; the reference reads it as an empty archive and reports a missing file",
-}
+# No unresolved differential exemptions. The former seven ZIP XFAILs were
+# resolved in the Rust loader by bounded EOCD/central/local-header validation:
+# both implementations now reject ambiguity instead of merely documenting it.
+# A future entry here must include an input-specific safety proof and negative
+# control; an XFAIL alone is not a release acceptance.
+DOCUMENTED_DIFFERENCES = {}
 
 
 class CaseResult:
@@ -201,6 +178,16 @@ class Runner:
                 if code not in (1, 2):
                     ok = False
                     detail += f"; {label} exited {code} (crash, not a rejection)"
+        self.record(name, ok, detail)
+
+    def compare_version(self, name: str, args: list[str]) -> None:
+        """Require the same version while allowing the distinct public binary name."""
+        rust_code, _, rust_out, rust_err = self.outcome(self.rust, args, None)
+        zig_code, _, zig_out, zig_err = self.outcome(self.zig, args, None)
+        normalised_zig_out = zig_out.replace(b"rill-pack-zig", b"rill-pack", 1)
+        ok = rust_code == 0 and zig_code == 0 and rust_out == normalised_zig_out
+        detail = (f"rust exit={rust_code} out={rust_out[:120]!r}; "
+                  f"zig exit={zig_code} out={zig_out[:120]!r}")
         self.record(name, ok, detail)
 
     def compare_shape(self, name: str, args: list[str], require_stdout: bool = False,
@@ -387,7 +374,7 @@ def suite_cli(runner: Runner, work: str, fixture: dict) -> None:
                        ("cli:verify-help", ["verify", "--help"])):
         runner.compare_shape(name, args)
     for name, args in (("cli:version", ["--version"]), ("cli:version-short", ["-V"])):
-        runner.compare(name, args)
+        runner.compare_version(name, args)
     for name, args in cases:
         env = None
         if "no-seed" in name or "bad-seed" in name or "missing" in name or "unknown-" in name or "positional" in name:
@@ -405,7 +392,7 @@ def suite_cli(runner: Runner, work: str, fixture: dict) -> None:
     # body, not byte-identical text (the reference prints clap's wording).
     for name, args in (("cli:help-stdout", ["--help"]), ("cli:create-help-stdout", ["create", "--help"])):
         runner.compare_shape(name, args, require_stdout=True)
-    runner.compare("cli:version-stdout", ["--version"])
+    runner.compare_version("cli:version-stdout", ["--version"])
     # A failed create must not leave an output file behind (atomic write).
     leftover = os.path.join(out, "leftover.rillpack")
     runner.outcome(runner.zig, ["create", "--manifest", manifest, "--model", "/nonexistent/model.json",
@@ -914,8 +901,11 @@ def suite_historical(runner: Runner, assets: str | None, key_id: str | None, pub
         os.unlink(tampered)
 
 
-def derive_public_key(zig_binary: str, seed: str) -> str:
-    keygen = os.path.join(os.path.dirname(os.path.abspath(zig_binary)), "keygen")
+def derive_public_key(zig_binary: str, seed: str, zig_tools: str | None = None) -> str:
+    tools_dir = zig_tools or os.path.dirname(os.path.abspath(zig_binary))
+    keygen = os.path.join(tools_dir, "keygen")
+    if os.name == "nt" and not os.path.isfile(keygen + ".exe"):
+        keygen += ".exe"
     if not os.access(keygen, os.X_OK):
         raise SystemExit(f"contract tests: keygen probe missing next to {zig_binary}")
     completed = subprocess.run([keygen, seed], stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
@@ -928,6 +918,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rust", required=True)
     parser.add_argument("--zig", required=True)
+    parser.add_argument("--zig-tools", help="directory containing the matching Zig keygen probe")
     parser.add_argument("--work")
     parser.add_argument("--json")
     parser.add_argument("--assets")
@@ -949,7 +940,7 @@ def main() -> int:
         # key is only used for the historical assets.
         "key_id": json.load(open(os.path.join(root, "models/example-default/manifest.json"),
                                  encoding="utf-8"))["publisherKeyId"],
-        "public_key": derive_public_key(options.zig, options.test_seed),
+        "public_key": derive_public_key(options.zig, options.test_seed, options.zig_tools),
     }
     for label in ("manifest", "model", "handler_manifest", "module"):
         if not os.path.isfile(fixture[label]):

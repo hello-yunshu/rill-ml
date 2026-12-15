@@ -23,7 +23,7 @@
 #
 # Optional environment:
 #   RUST_PACK   Rust reference binary (default target/release/rill-pack)
-#   ZIG_PACK    Zig binary          (default target/rill-pack-zig/host/bin/rill-pack)
+#   ZIG_PACK    Zig binary          (default target/rill-pack-zig/<target>/bin/rill-pack-zig)
 #   ZIG_TOOLS   dir with keygen/floatcheck/jsoncanon/semvertest (defaults to the Zig bin dir)
 #   ORACLE      Rust byte oracle; built on demand from tools/rill-pack-zig/oracle
 #   EXTERNAL_MODEL_PACK / EXTERNAL_MODEL_KEY_ID / EXTERNAL_MODEL_PUB
@@ -54,19 +54,46 @@ else
   mkdir -p "$WORK"
 fi
 
-RUST_PACK="${RUST_PACK:-$ROOT/target/release/rill-pack}"
+exe_suffix=""
+[[ "${OS:-}" == "Windows_NT" ]] && exe_suffix=".exe"
+RUST_PACK="${RUST_PACK:-$ROOT/target/release/rill-pack$exe_suffix}"
+HOST_TRIPLE="$(rustc -vV 2>/dev/null | awk '/^host: / {print $2}' || true)"
 if [[ -z "${ZIG_PACK:-}" ]]; then
   # The Zig build writes to target/rill-pack-zig/<target>/bin (see
   # scripts/build-rill-pack.sh); prefer the host build so a cross-compiled
   # binary is never picked up by accident.
-  HOST_TRIPLE="$(rustc -vV 2>/dev/null | awk '/^host: / {print $2}' || true)"
-  if [[ -n "$HOST_TRIPLE" && -x "$ROOT/target/rill-pack-zig/$HOST_TRIPLE/bin/rill-pack" ]]; then
-    ZIG_PACK="$ROOT/target/rill-pack-zig/$HOST_TRIPLE/bin/rill-pack"
+  host_zig="$ROOT/target/rill-pack-zig/$HOST_TRIPLE/bin/rill-pack-zig$exe_suffix"
+  if [[ -n "$HOST_TRIPLE" && -x "$host_zig" ]]; then
+    ZIG_PACK="$host_zig"
   else
-    ZIG_PACK="$(ls -t "$ROOT"/target/rill-pack-zig/*/bin/rill-pack 2>/dev/null | head -1 || true)"
+    ZIG_PACK="$(ls -t "$ROOT"/target/rill-pack-zig/*/bin/rill-pack-zig$exe_suffix 2>/dev/null | head -1 || true)"
   fi
 fi
-ZIG_TOOLS="${ZIG_TOOLS:-$(dirname "${ZIG_PACK:-/nonexistent/rill-pack}")}"
+ZIG_TOOLS="${ZIG_TOOLS:-}"
+if [[ -z "$ZIG_TOOLS" && -n "$ZIG_PACK" ]]; then
+  default_zig_tools="$(dirname "$ZIG_PACK")"
+  if [[ ! -x "$default_zig_tools/keygen$exe_suffix" ]]; then
+    # An --out copy may live outside the Zig prefix; its probe tools remain in
+    # the canonical build directory. Prefer the matching optimization mode.
+    if [[ "$ZIG_PACK" == *debug* ]]; then
+      candidate="$ROOT/target/rill-pack-zig/${HOST_TRIPLE:-unknown}-debug/bin"
+    else
+      candidate="$ROOT/target/rill-pack-zig/${HOST_TRIPLE:-unknown}/bin"
+    fi
+    [[ -x "$candidate/keygen$exe_suffix" ]] && default_zig_tools="$candidate"
+  fi
+  ZIG_TOOLS="$default_zig_tools"
+fi
+ZIG_TOOLS="${ZIG_TOOLS:-/nonexistent}"
+
+if command -v sha256sum >/dev/null 2>&1; then
+  sha256_file() { sha256sum "$1" | awk '{print $1}'; }
+else
+  sha256_file() { shasum -a 256 "$1" | awk '{print $1}'; }
+fi
+file_size() {
+  if stat -c %s "$1" >/dev/null 2>&1; then stat -c %s "$1"; else stat -f %z "$1"; fi
+}
 
 pass=0
 fail=0
@@ -96,8 +123,8 @@ echo "work directory: $WORK"
 # implementations, so record (and in strict mode require) their digests.
 for binary in "$RUST_PACK" "$ZIG_PACK"; do
   if [[ -x "$binary" ]]; then
-    printf 'binary %-70s %s\n' "$(basename "$binary") ($binary)" "$(sha256sum "$binary" | awk '{print $1}')"
-    printf '       size %s bytes\n' "$(stat -c %s "$binary")"
+    printf 'binary %-70s %s\n' "$(basename "$binary") ($binary)" "$(sha256_file "$binary")"
+    printf '       size %s bytes\n' "$(file_size "$binary")"
   else
     skipped "missing binary: $binary"
   fi
@@ -119,7 +146,7 @@ if [[ -z "${ORACLE:-}" ]]; then
   fi
 fi
 if [[ -n "${ORACLE:-}" && -x "$ORACLE" ]]; then
-  printf 'oracle %s\n' "$(sha256sum "$ORACLE" | awk '{print $1}')"
+  printf 'oracle %s\n' "$(sha256_file "$ORACLE")"
 fi
 
 # ── 1. number rendering ─────────────────────────────────────────────────────
@@ -307,7 +334,7 @@ if [[ "$KEYS_OK" == "1" ]]; then
 
   for artefact in "$WORK"/model.rust.rillpack "$WORK"/model.zig.rillpack \
                   "$WORK"/handler.rust.rillhandler "$WORK"/handler.zig.rillhandler; do
-    [[ -s "$artefact" ]] && printf 'artefact %-40s %s\n' "$(basename "$artefact")" "$(sha256sum "$artefact" | awk '{print $1}')"
+    [[ -s "$artefact" ]] && printf 'artefact %-40s %s\n' "$(basename "$artefact")" "$(sha256_file "$artefact")"
   done
 
   if python3 - "$WORK" <<'PY'
@@ -454,7 +481,7 @@ if [[ "$STRICT" == "1" ]]; then
     bad "RILL_PACK_ASSETS_DIR does not exist: $ASSETS"
   elif [[ -x "$RUST_PACK" && -x "$ZIG_PACK" ]]; then
     if python3 scripts/rill-pack-contract-tests.py \
-        --rust "$RUST_PACK" --zig "$ZIG_PACK" \
+        --rust "$RUST_PACK" --zig "$ZIG_PACK" --zig-tools "$ZIG_TOOLS" \
         --assets "$ASSETS" --key-id "$ASSET_KEY_ID" --public-key-hex "$ASSET_PUBLIC_KEY" \
         --json "$WORK/contract.json" 2>&1 | tee "$WORK/contract.log" | tail -40; then
       ok "contract suite (see $WORK/contract.log)"

@@ -29,7 +29,7 @@ const pack = @import("rill_pack.zig");
 const top_level_usage =
     \\Build and verify signed Rill model and handler packages
     \\
-    \\Usage: rill-pack <COMMAND>
+    \\Usage: rill-pack-zig <COMMAND>
     \\
     \\Commands:
     \\  create           Create a model package. Reads the 32-byte signing seed only from RILL_SIGNING_KEY_HEX
@@ -153,16 +153,16 @@ fn usageFail(init: std.process.Init, comptime format: []const u8, arguments: any
     std.process.exit(exit_usage);
 }
 
-/// "Usage: rill-pack <command> --flag <VALUE> …" for the usage-error tail.
+/// "Usage: rill-pack-zig <command> --flag <VALUE> …" for the usage-error tail.
 fn usageLine(buffer: []u8, spec: ?Spec) []const u8 {
     var writer = std.Io.Writer.fixed(buffer);
     if (spec) |command| {
-        writer.print("Usage: rill-pack {s}", .{command.name}) catch {};
+        writer.print("Usage: rill-pack-zig {s}", .{command.name}) catch {};
         for (command.flags) |flag| {
             writer.print(" --{s} <{s}>", .{ flag.name, flag.value_name }) catch {};
         }
     } else {
-        writer.print("Usage: rill-pack <COMMAND>", .{}) catch {};
+        writer.print("Usage: rill-pack-zig <COMMAND>", .{}) catch {};
     }
     return writer.buffered();
 }
@@ -186,7 +186,7 @@ fn commandUsage(init: std.process.Init, spec: Spec) void {
     var buffer: [1 << 12]u8 = undefined;
     var stdout = std.Io.File.stdout().writer(init.io, &buffer);
     const out = &stdout.interface;
-    out.print("{s}\n\nUsage: rill-pack {s}", .{ spec.summary, spec.name }) catch {};
+    out.print("{s}\n\nUsage: rill-pack-zig {s}", .{ spec.summary, spec.name }) catch {};
     for (spec.flags) |flag| {
         out.print(" --{s} <{s}>", .{ flag.name, flag.value_name }) catch {};
     }
@@ -345,7 +345,7 @@ pub fn main(init: std.process.Init) !void {
     if (isVersion(command)) {
         var version_buffer: [128]u8 = undefined;
         var version_stdout = std.Io.File.stdout().writer(init.io, &version_buffer);
-        version_stdout.interface.print("rill-pack {s}\n", .{pack.runtime_version}) catch {
+        version_stdout.interface.print("rill-pack-zig {s}\n", .{pack.runtime_version}) catch {
             std.process.exit(exit_failure);
         };
         version_stdout.interface.flush() catch {
@@ -429,7 +429,7 @@ pub fn main(init: std.process.Init) !void {
         var stderr = std.Io.File.stderr().writer(init.io, &stderr_buffer);
         const message = describe(err);
         if (isPackError(err)) {
-            stderr.interface.print("rill-pack: {s} error: {s}\n", .{ error_context, message }) catch {};
+            stderr.interface.print("rill-pack-zig: {s} error: {s}\n", .{ error_context, message }) catch {};
         } else if (err == error.Io) {
             // Include the underlying reason (e.g. FileNotFound) as diagnostics;
             // the category prefix matches the reference message.

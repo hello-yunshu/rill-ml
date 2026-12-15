@@ -1,26 +1,27 @@
 #!/usr/bin/env bash
-# Build the `rill-pack` tool used by the packaging and cross-platform gates.
+# Build either the Rust full CLI (`rill-pack`) or the Zig pack-only tool
+# (`rill-pack-zig`) used by packaging and cross-platform gates.
 #
-# The default implementation is the Zig tool under `tools/rill-pack-zig/`. The
-# Rust binary (`cargo build -p rill-runtime --bin rill-pack`) stays available as
-# the reference implementation and as the fallback for environments where the
-# pinned Zig toolchain is not installed.
+# The Zig implementation under `tools/rill-pack-zig/` is the default build for
+# development and differential testing. The Rust binary
+# (`cargo build -p rill-runtime --bin rill-pack`) remains the full CLI, the
+# release-index implementation and the reference for explicit Rust builds.
 #
 # The tool version is single-sourced: `tools/rill-pack-zig/version.txt` must
 # equal `[workspace.package].version` in the repository `Cargo.toml`, otherwise
 # the build stops (a mismatch would change `minRuntimeVersion` acceptance).
 #
 # Usage:
-#   ./scripts/build-rill-pack.sh                          # host, default impl
+#   ./scripts/build-rill-pack.sh                          # host Zig rill-pack-zig
 #   ./scripts/build-rill-pack.sh --target <rust-triple>   # cross/musl target
-#   RILL_PACK_IMPL=rust ./scripts/build-rill-pack.sh      # Rust reference
-#   ./scripts/build-rill-pack.sh --out /tmp/rill-pack     # explicit output
+#   ./scripts/build-rill-pack.sh --impl rust              # Rust full rill-pack
+#   ./scripts/build-rill-pack.sh --out /tmp/rill-pack-zig # explicit Zig output
 #
-# Output: the binary plus `<binary>.manifest.json`, a checksum manifest that
-# records the implementation, version, target and SHA-256 of the produced tool.
+# Output: the binary plus `<binary>.manifest.json`, recording implementation,
+# public name, source SHA/dirty state, version, target and SHA-256.
 #
 # Environment:
-#   RILL_PACK_IMPL   zig (default) | rust | auto (zig when usable, else rust)
+#   RILL_PACK_IMPL   zig (default) | rust | auto (development only; logs actual)
 #   ZIG              Zig executable (default: `zig` on PATH)
 #   CARGO            Cargo executable (default: `cargo` on PATH)
 
@@ -134,14 +135,12 @@ if [[ -z "$TARGET" ]]; then
   TARGET="${HOST_TRIPLE:-}"
 fi
 
-if [[ -z "$OUT" ]]; then
-  if [[ -n "$TARGET" && "$TARGET" != "$HOST_TRIPLE" ]]; then
-    DEFAULT_RUST_OUT="$ROOT/target/$TARGET/release/rill-pack"
-  else
-    DEFAULT_RUST_OUT="$ROOT/target/release/rill-pack"
-  fi
+RUST_EXE_SUFFIX=""
+[[ "$TARGET" == *windows* ]] && RUST_EXE_SUFFIX=".exe"
+if [[ -n "$TARGET" && "$TARGET" != "$HOST_TRIPLE" ]]; then
+  DEFAULT_RUST_OUT="$ROOT/target/$TARGET/release/rill-pack${RUST_EXE_SUFFIX}"
 else
-  DEFAULT_RUST_OUT="$OUT"
+  DEFAULT_RUST_OUT="$ROOT/target/release/rill-pack${RUST_EXE_SUFFIX}"
 fi
 
 # ── implementation selection ────────────────────────────────────────────────
@@ -165,12 +164,22 @@ if [[ "$IMPL" == "zig" && "$HAVE_ZIG" != "1" ]]; then
   exit 1
 fi
 
-if [[ "$IMPL" == "auto" && "$HAVE_ZIG" != "1" ]]; then
-  echo "==> Zig ${REQUIRED_ZIG} unavailable (found '${ZIG_ACTUAL:-none}') — falling back to the Rust reference"
-  IMPL="rust"
+if [[ "$IMPL" == "auto" ]]; then
+  if [[ "${RILL_PACK_STRICT_IMPL:-0}" == "1" || "${CI:-}" == "true" ]]; then
+    echo "build-rill-pack: auto is forbidden in CI/strict release gates; pass explicit --impl zig or --impl rust" >&2
+    exit 2
+  fi
+  if [[ "$HAVE_ZIG" != "1" ]]; then
+    echo "==> Zig ${REQUIRED_ZIG} unavailable (found '${ZIG_ACTUAL:-none}') — development-only fallback to the Rust reference"
+    IMPL="rust"
+  fi
 fi
 
 # ── build ───────────────────────────────────────────────────────────────────
+same_existing_file() {
+  [[ -e "$1" && -e "$2" && "$1" -ef "$2" ]]
+}
+
 build_zig() {
   local zig_target=""
   if [[ -n "$TARGET" && "$TARGET" != "$HOST_TRIPLE" ]]; then
@@ -194,14 +203,30 @@ build_zig() {
   # The Zig artefacts live outside cargo's `target/<triple>/release` tree so a
   # later `cargo build` cannot silently replace the binary this manifest
   # describes.
-  [[ -z "$OUT" ]] && OUT="$prefix/bin/rill-pack"
+  if [[ -z "$OUT" ]]; then
+    OUT="$prefix/bin/rill-pack-zig"
+    [[ "$TARGET" == *windows* ]] && OUT="$OUT.exe"
+  fi
+  local out_name
+  out_name="$(basename "$OUT")"
+  local name_ok=0
+  [[ "$out_name" == "rill-pack-zig" || "$out_name" == "rill-pack-zig.exe" ]] && name_ok=1
+  if [[ "$ZIG_OPTIMIZE" == "Debug" && ( "$out_name" == "rill-pack-zig-debug" || "$out_name" == "rill-pack-zig-debug.exe" ) ]]; then
+    name_ok=1
+  fi
+  if [[ "$name_ok" != "1" ]]; then
+    echo "build-rill-pack: Zig output must be named rill-pack-zig[.exe] (Debug may use -debug), never the Rust full-CLI name: $OUT" >&2
+    return 2
+  fi
+  local built_bin="$prefix/bin/rill-pack-zig"
+  [[ "$TARGET" == *windows* ]] && built_bin="$built_bin.exe"
   mkdir -p "$(dirname "$OUT")"
-  if [[ "$prefix/bin/rill-pack" != "$OUT" ]]; then
+  if ! same_existing_file "$built_bin" "$OUT"; then
     # Replace instead of overwriting in place: cargo hardlinks its final
     # binaries to `target/<triple>/release/deps/*`, so writing through an
     # existing link would corrupt the cargo artefact.
     rm -f "$OUT"
-    cp "$prefix/bin/rill-pack" "$OUT"
+    cp "$built_bin" "$OUT"
   fi
 }
 
@@ -214,7 +239,7 @@ build_rust() {
   "$cargo_bin" "${cargo_args[@]}" || return 1
   [[ -z "$OUT" ]] && OUT="$DEFAULT_RUST_OUT"
   mkdir -p "$(dirname "$OUT")"
-  if [[ "$DEFAULT_RUST_OUT" != "$OUT" ]]; then
+  if ! same_existing_file "$DEFAULT_RUST_OUT" "$OUT"; then
     rm -f "$OUT"
     cp "$DEFAULT_RUST_OUT" "$OUT"
   fi
@@ -242,22 +267,29 @@ fi
 chmod +x "$OUT"
 
 # ── checksum manifest ───────────────────────────────────────────────────────
-python3 - "$OUT" "$CARGO_VERSION" "$IMPL" "${TARGET:-host}" "${ZIG_ACTUAL:-}" "$ROOT" "$ZIG_OPTIMIZE" <<'PY'
+SOURCE_SHA="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
+SOURCE_DIRTY="false"
+if [[ -n "$(git -C "$ROOT" status --porcelain --untracked-files=no 2>/dev/null || true)" ]]; then SOURCE_DIRTY="true"; fi
+
+python3 - "$OUT" "$CARGO_VERSION" "$IMPL" "${TARGET:-host}" "${ZIG_ACTUAL:-}" "$ROOT" "$ZIG_OPTIMIZE" "$SOURCE_SHA" "$SOURCE_DIRTY" <<'PY'
 import hashlib, json, os, sys
 
-binary, version, impl, target, zig_version, root, optimize = sys.argv[1:8]
+binary, version, impl, target, zig_version, root, optimize, source_sha, source_dirty = sys.argv[1:10]
 digest = hashlib.sha256()
 with open(binary, 'rb') as handle:
     for chunk in iter(lambda: handle.read(1 << 20), b''):
         digest.update(chunk)
 document = {
-    "tool": "rill-pack",
+    "tool": "rill-pack-zig" if impl == "zig" else "rill-pack",
     "version": version,
     "implementation": impl,
     "target": target,
     "zigVersion": zig_version if impl == "zig" else None,
     "zigOptimize": optimize if impl == "zig" else None,
     "source": "tools/rill-pack-zig" if impl == "zig" else "crates/rill-runtime/src/bin/rill-pack.rs",
+    "sourceSha256": source_sha,
+    "sourceDirty": source_dirty == "true",
+    "publicBinaryName": "rill-pack-zig" if impl == "zig" else "rill-pack",
     "path": os.path.relpath(binary, root),
     "size": os.path.getsize(binary),
     "sha256": digest.hexdigest(),
@@ -277,10 +309,10 @@ PY
 # back, and the recorded manifest is re-read from disk and cross-checked against
 # the produced file, so a stale or replaced artefact cannot be reported as a
 # Zig pass.
-python3 - "$OUT" "$IMPL_REQUESTED" "$IMPL" "$CARGO_VERSION" "${TARGET:-host}" "$REQUIRED_ZIG" <<'PY'
+python3 - "$OUT" "$IMPL_REQUESTED" "$IMPL" "$CARGO_VERSION" "${TARGET:-host}" "$REQUIRED_ZIG" "$SOURCE_SHA" "$SOURCE_DIRTY" <<'PY'
 import hashlib, json, os, sys
 
-binary, requested, impl, version, target, required_zig = sys.argv[1:7]
+binary, requested, impl, version, target, required_zig, source_sha, source_dirty = sys.argv[1:9]
 
 def fail(message):
     print(f"build-rill-pack: {message}", file=sys.stderr)
@@ -294,6 +326,23 @@ if document.get("implementation") != impl:
     fail(f"manifest implementation {document.get('implementation')!r} != {impl!r}")
 if requested == "zig" and impl != "zig":
     fail("--impl zig produced a non-Zig artefact")
+expected_name = "rill-pack-zig" if impl == "zig" else "rill-pack"
+if document.get("tool") != expected_name or document.get("publicBinaryName") != expected_name:
+    fail(f"manifest binary identity does not match {expected_name!r}")
+basename = os.path.basename(binary)
+valid_names = {expected_name, expected_name + ".exe"}
+if impl == "zig":
+    valid_names.update({f"{expected_name}-debug", f"{expected_name}-debug.exe"})
+if basename not in valid_names:
+    fail(f"output binary must be named {expected_name}[.exe] (or rill-pack-zig-debug for Debug), got {basename!r}")
+if document.get("sourceSha256") != source_sha:
+    fail("manifest source commit does not match the current checkout")
+if os.environ.get("RILL_PACK_REQUIRE_CLEAN") == "1":
+    if source_dirty != "false" or document.get("sourceDirty") is not False:
+        fail("release/strict build requires a clean tracked source tree")
+expected_sha = os.environ.get("RILL_PACK_EXPECTED_SHA", "")
+if expected_sha and source_sha != expected_sha:
+    fail(f"source commit {source_sha} does not match required {expected_sha}")
 if document.get("version") != version:
     fail(f"manifest version {document.get('version')!r} != {version!r}")
 if str(document.get("target")) != str(target):
