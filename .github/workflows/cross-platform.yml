@@ -11,6 +11,10 @@ on:
       - "crates/**"
       - "handlers/**"
       - "models/**"
+      # The Zig implementation and its toolchain pin are part of the shipped
+      # rill-pack surface, so a change there must run this workflow (RL-08).
+      - "tools/rill-pack-zig/**"
+      - "platform-support.toml"
       - "Dockerfile*"
       - "scripts/**"
       - "smoke-test/**"
@@ -25,6 +29,10 @@ on:
       - "crates/**"
       - "handlers/**"
       - "models/**"
+      # The Zig implementation and its toolchain pin are part of the shipped
+      # rill-pack surface, so a change there must run this workflow (RL-08).
+      - "tools/rill-pack-zig/**"
+      - "platform-support.toml"
       - "Dockerfile*"
       - "scripts/**"
       - "smoke-test/**"
@@ -46,9 +54,120 @@ env:
 
 jobs:
   # ────────────────────────────────────────────────────────────────────────
-  # Native GNU Stable Gates (no QEMU, no Docker). The Actions host CPU is the
-  # target CPU, so the crate tests + released Runtime build and run directly.
+  # Mandatory Zig gate for `rill-pack` (RL-01, RL-02, RL-08).
+  #
+  # This is the merge gate for the Zig implementation. It is deliberately not
+  # optional and never falls back to Rust:
+  #   * `--impl zig` fails instead of building the Rust binary when the pinned
+  #     Zig release is missing, and the build script re-reads the artefact
+  #     manifest to prove the binary it is about to test is the Zig build of
+  #     the pinned version;
+  #   * `rill-pack-parity.sh --strict` allows no SKIP: both binaries must exist,
+  #     every critical command must exit 0 and produce a valid, non-empty
+  #     artefact, negative cases must fail with the same *category* as the
+  #     reference (a crash never counts), and the published signed packs must
+  #     verify in both directions;
+  #   * Debug and ReleaseSafe are both built and exercised, so an optimisation
+  #     -dependent bug cannot hide behind the release build.
   # ────────────────────────────────────────────────────────────────────────
+  rill-pack-zig-gate:
+    name: rill-pack Zig Gate (Debug + ReleaseSafe, strict parity)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7 # v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable # stable
+        with:
+          toolchain: 1.97.0
+          targets: x86_64-unknown-linux-gnu
+      - uses: Swatinem/rust-cache@v2 # v2
+        with:
+          key: rill-pack-zig-gate
+      - name: Install pinned Zig (official release + published SHA-256)
+        run: echo "ZIG=$(bash scripts/install-zig.sh)" >> "$GITHUB_ENV"
+      - name: Build the Rust reference
+        env:
+          RILL_PACK_REQUIRE_CLEAN: "1"
+          RILL_PACK_EXPECTED_SHA: ${{ github.sha }}
+        run: ./scripts/build-rill-pack.sh --impl rust
+      - name: Unit tests (JSON / ZIP / SemVer contracts)
+        run: cd tools/rill-pack-zig && "$ZIG" build test --summary all
+      - name: Build Zig rill-pack-zig (ReleaseSafe)
+        env:
+          RILL_PACK_REQUIRE_CLEAN: "1"
+          RILL_PACK_EXPECTED_SHA: ${{ github.sha }}
+        run: ./scripts/build-rill-pack.sh --impl zig
+      - name: Build Zig rill-pack-zig (Debug)
+        env:
+          RILL_PACK_REQUIRE_CLEAN: "1"
+          RILL_PACK_EXPECTED_SHA: ${{ github.sha }}
+        run: ./scripts/build-rill-pack.sh --impl zig --zig-optimize Debug
+      - name: Releases (historical signed packs)
+        env:
+          RILL_PACK_ASSET_PUBLIC_KEY: 29fd1fc2f22bd7e405aec167ff0a0d8de791f011c415075d4c5f9f64fd93fc2e
+        run: |
+          mkdir -p "$RUNNER_TEMP/rill-assets"
+          for tag in v1.5.6 v1.5.5 v1.5.3 v1.5.2; do
+            version="${tag#v}"
+            for asset in "example-default-${version}.rillpack" "echo-handler-${version}.rillhandler"; do
+              curl -sSL --retry 5 -o "$RUNNER_TEMP/rill-assets/$asset" \
+                "https://github.com/${{ github.repository }}/releases/download/$tag/$asset"
+              test -s "$RUNNER_TEMP/rill-assets/$asset"
+            done
+          done
+          # The published assets are immutable, so their digests are pinned here
+          # and checked before they are used as cross-verification evidence.
+          printf '%s\n' \
+            'a963fe78dd9da51e0a6f074a57ef3ddbcdd9e209d2f1f2ea81467da73017eb45  example-default-1.5.6.rillpack' \
+            '2a14865940bbfa1d730b3e1f9a48fcc9b60ad753da6b6e71b16c6e3c523dbb79  echo-handler-1.5.6.rillhandler' \
+            'e57e027fe751d021c4fc12da96f06fd635c0229ebd381ea7b0ce83f35e7f30ef  example-default-1.5.5.rillpack' \
+            'ab508fbdd9d3508167e3122c210b94e1a7140af582bcb0f49d682c9a69fe31c1  echo-handler-1.5.5.rillhandler' \
+            '2e090c5215a7656474fda020c82062e1a1fbf88abb374b3e934614169c0f0bf1  example-default-1.5.3.rillpack' \
+            '2b5c363de0085a176199b9e7a3552e98ce14a2b4487aa07b64c3f4bf5abfdb13  echo-handler-1.5.3.rillhandler' \
+            '059c4c44a506be09fc90242286dcf64c8f00b28fddb7101a6e60ac616097b7a4  example-default-1.5.2.rillpack' \
+            '58a440b2aff6164cf880e338f6128259746028d3f4457c935960e22bc1afc594  echo-handler-1.5.2.rillhandler' \
+            > "$RUNNER_TEMP/rill-assets/SHA256SUMS"
+          (cd "$RUNNER_TEMP/rill-assets" && sha256sum -c SHA256SUMS)
+      - name: Strict parity (ReleaseSafe)
+        env:
+          RILL_PACK_ASSETS_DIR: ${{ runner.temp }}/rill-assets
+          RILL_PACK_ASSET_KEY_ID: rillml-examples-2026-001
+          RILL_PACK_ASSET_PUBLIC_KEY: 29fd1fc2f22bd7e405aec167ff0a0d8de791f011c415075d4c5f9f64fd93fc2e
+          WORK: ${{ runner.temp }}/parity-releasesafe
+          ZIG_PACK: target/rill-pack-zig/x86_64-unknown-linux-gnu/bin/rill-pack-zig
+        run: ./scripts/rill-pack-parity.sh --strict 2>&1 | tee "$RUNNER_TEMP/parity-releasesafe.log"
+      - name: Strict parity (Debug)
+        env:
+          RILL_PACK_ASSETS_DIR: ${{ runner.temp }}/rill-assets
+          RILL_PACK_ASSET_KEY_ID: rillml-examples-2026-001
+          RILL_PACK_ASSET_PUBLIC_KEY: 29fd1fc2f22bd7e405aec167ff0a0d8de791f011c415075d4c5f9f64fd93fc2e
+          WORK: ${{ runner.temp }}/parity-debug
+          ZIG_PACK: target/rill-pack-zig/x86_64-unknown-linux-gnu-debug/bin/rill-pack-zig
+        run: ./scripts/rill-pack-parity.sh --strict 2>&1 | tee "$RUNNER_TEMP/parity-debug.log"
+      - name: Artefact identity (both optimisation modes)
+        run: |
+          for manifest in target/rill-pack-zig/*/bin/rill-pack-zig.manifest.json; do
+            echo "== $manifest"
+            cat "$manifest"
+            grep -q '"implementation": "zig"' "$manifest"
+            grep -q '"zigVersion": "0.17.1"' "$manifest"
+          done
+          test "$(ls -1 target/rill-pack-zig/*/bin/rill-pack-zig.manifest.json | wc -l)" -eq 2
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v7 # v7
+        with:
+          name: rill-pack-zig-parity
+          path: |
+            ${{ runner.temp }}/parity-releasesafe.log
+            ${{ runner.temp }}/parity-debug.log
+            ${{ runner.temp }}/parity-releasesafe/contract.json
+            ${{ runner.temp }}/parity-debug/contract.json
+            target/rill-pack-zig/*/bin/rill-pack-zig.manifest.json
+          if-no-files-found: warn
+
   linux-x86_64-gnu:
     name: Linux x86_64 Stable Gate
     runs-on: ubuntu-24.04
@@ -67,7 +186,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2 # v2
         with:
           key: linux-x86_64-gnu
+      - name: Install pinned Zig (default rill-pack implementation)
+        run: echo "ZIG=$(bash scripts/install-zig.sh)" >> "$GITHUB_ENV"
       - name: Native x86_64 GNU gate (fmt / clippy / test / doc / runtime smoke)
+        env:
+          RILL_PACK_IMPL: zig
         run: ./scripts/qemu-cross-gate.sh x86_64-unknown-linux-gnu
 
   linux-aarch64-gnu:
@@ -88,8 +211,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2 # v2
         with:
           key: linux-aarch64-gnu
+      - name: Install pinned Zig (default rill-pack implementation)
+        run: echo "ZIG=$(bash scripts/install-zig.sh)" >> "$GITHUB_ENV"
       - name: Native ARM64 GNU gate (test / doc / runtime smoke)
         env:
+          RILL_PACK_IMPL: zig
           # The executable ARM64 runner exercises the same backend policy as
           # OHOS without claiming HarmonyOS device execution. This flag is
           # compile-time only and is never set by release builds.
@@ -150,7 +276,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2 # v2
         with:
           key: linux-x86_64-musl
+      - name: Install pinned Zig (default rill-pack implementation)
+        run: echo "ZIG=$(bash scripts/install-zig.sh)" >> "$GITHUB_ENV"
       - name: Build + execute x86_64 musl Runtime
+        env:
+          RILL_PACK_IMPL: zig
         run: ./scripts/musl-gate.sh x86_64-unknown-linux-musl
 
   linux-aarch64-musl:
@@ -168,7 +298,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2 # v2
         with:
           key: linux-aarch64-musl
+      - name: Install pinned Zig (default rill-pack implementation)
+        run: echo "ZIG=$(bash scripts/install-zig.sh)" >> "$GITHUB_ENV"
       - name: Build + execute ARM64 musl Runtime
+        env:
+          RILL_PACK_IMPL: zig
         run: ./scripts/musl-gate.sh aarch64-unknown-linux-musl
 
   # ────────────────────────────────────────────────────────────────────────
@@ -193,7 +327,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2 # v2
         with:
           key: riscv64-gnu
+      - name: Install pinned Zig (default rill-pack implementation)
+        run: echo "ZIG=$(bash scripts/install-zig.sh)" >> "$GITHUB_ENV"
       - name: RISC-V64 direct QEMU gate (test + runtime + WASM handler)
+        env:
+          RILL_PACK_IMPL: zig
         run: ./scripts/qemu-cross-gate.sh riscv64gc-unknown-linux-gnu
 
   # ────────────────────────────────────────────────────────────────────────
@@ -221,7 +359,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2 # v2
         with:
           key: loongarch64-gnu
+      - name: Install pinned Zig (default rill-pack implementation)
+        run: echo "ZIG=$(bash scripts/install-zig.sh)" >> "$GITHUB_ENV"
       - name: LoongArch64 direct QEMU gate (test + runtime + Pulley WASM handler)
+        env:
+          RILL_PACK_IMPL: zig
         run: ./scripts/loongarch-cross-gate.sh
 
   # ────────────────────────────────────────────────────────────────────────

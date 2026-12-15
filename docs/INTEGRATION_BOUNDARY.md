@@ -7,7 +7,7 @@ packaged, and released by
 `hello-yunshu/luci-app-performance-manager`.
 
 The v1.5.1 `pm-adapter` artifact kind remains readable by the release-index
-protocol parser, and `tests/fixtures/legacy/rill-v1.5.1-pm-adapter-index.json`
+protocol parser, and `crates/rill-runtime-protocol/tests/fixtures/legacy/rill-v1.5.1-pm-adapter-index.json`
 is retained as an immutable compatibility fixture. This is read compatibility
 only. The current release plan, publisher, signed index builder, asset verifier,
 and post-release smoke jobs must not build, publish, or require a PM adapter.

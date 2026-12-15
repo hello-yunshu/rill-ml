@@ -30,6 +30,10 @@ env:
   PUBLISHER_KEY_ID: rillml-examples-2026-001
   RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
   RILL_PUBLIC_KEY_HEX: 29fd1fc2f22bd7e405aec167ff0a0d8de791f011c415075d4c5f9f64fd93fc2e
+  # Rust always owns the complete CLI and release-index commands. Zig is an
+  # optional pack-only verifier/producer selected explicitly in `publish`.
+  PACK_RUST_BIN: target/release/rill-pack
+  PACK_ZIG_BIN: target/rill-pack-zig/x86_64-unknown-linux-gnu/bin/rill-pack-zig
 
 # ─────────────────────────────────────────────────────────────────────────────
 # CI jobs — run on push (branches), pull_request, and verification-only dispatch.
@@ -662,6 +666,9 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 1
+      - name: Enforce fail-closed source release lock
+        shell: bash
+        run: python3 scripts/release_lock.py
       - name: Resolve the release tag commit SHA
         id: resolve
         env:
@@ -1200,8 +1207,40 @@ jobs:
             echo "pointer_release=$pointer_release"
             echo "pointer_title=$pointer_title"
           } >> "$GITHUB_OUTPUT"
-      - name: Build signing tool
-        run: cargo build --locked --release -p rill-runtime --bin rill-pack
+      - name: Build Rust full CLI and select model/Handler pack implementation
+        id: pack_impl
+        env:
+          RILL_PACK_PRODUCTION_IMPL: ${{ vars.RILL_PACK_PRODUCTION_IMPL || 'rust' }}
+          RILL_PACK_ZIG_ACCEPTED_SHA: ${{ vars.RILL_PACK_ZIG_ACCEPTED_SHA || '' }}
+          RILL_PACK_REQUIRE_CLEAN: "1"
+          RILL_PACK_EXPECTED_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          ./scripts/build-rill-pack.sh --impl rust --out "$PACK_RUST_BIN"
+          case "$RILL_PACK_PRODUCTION_IMPL" in
+            rust)
+              echo "Model/Handler production and verification: explicit Rust ($PACK_RUST_BIN)"
+              echo "create_bin=$PACK_RUST_BIN" >> "$GITHUB_OUTPUT"
+              echo "verify_bin=$PACK_RUST_BIN" >> "$GITHUB_OUTPUT"
+              echo "implementation=rust" >> "$GITHUB_OUTPUT"
+              ;;
+            zig)
+              if [[ "$RILL_PACK_ZIG_ACCEPTED_SHA" != "$GITHUB_SHA" ]]; then
+                echo "::error::Zig production use requires RILL_PACK_ZIG_ACCEPTED_SHA=$GITHUB_SHA for this exact workflow/source revision; refusing implicit or stale acceptance." >&2
+                exit 1
+              fi
+              export ZIG="$(bash scripts/install-zig.sh)"
+              ./scripts/build-rill-pack.sh --impl zig --out "$PACK_ZIG_BIN"
+              echo "Model/Handler production and verification: explicitly accepted Zig ($PACK_ZIG_BIN)"
+              echo "create_bin=$PACK_ZIG_BIN" >> "$GITHUB_OUTPUT"
+              echo "verify_bin=$PACK_ZIG_BIN" >> "$GITHUB_OUTPUT"
+              echo "implementation=zig" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "::error::RILL_PACK_PRODUCTION_IMPL must be rust or zig (got '$RILL_PACK_PRODUCTION_IMPL'); no automatic fallback." >&2
+              exit 2
+              ;;
+          esac
       - name: Publish Stable crates to crates.io (driven by release-plan.toml)
         # 1.0 freeze: the publish list is driven entirely by
         # ``release-plan.toml``.  Only the Stable group is published; Preview
@@ -1268,7 +1307,7 @@ jobs:
           # pointer.
           if gh release download "$POINTER_RELEASE" --pattern "$INDEX_FILE" --dir dist; then
             mv "dist/$INDEX_FILE" dist/current-index.json
-            if ! target/release/rill-pack verify-index \
+            if ! "$PACK_RUST_BIN" verify-index \
               --index dist/current-index.json \
               --key-id "$PUBLISHER_KEY_ID" \
               --public-key-hex "$RILL_PUBLIC_KEY_HEX"; then
@@ -1284,7 +1323,7 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$RILL_SIGNING_KEY_HEX"
-          target/release/rill-pack create \
+          "${{ steps.pack_impl.outputs.create_bin }}" create \
             --manifest models/example-default/manifest.json \
             --model models/example-default/model.json \
             --output "dist/example-default-${VERSION}.rillpack"
@@ -1308,7 +1347,7 @@ jobs:
             target/wasm32-unknown-unknown/release/echo-handler.wasm \
             -o ../../target/echo-handler.wasm
           cd ../..
-          target/release/rill-pack create-handler \
+          "${{ steps.pack_impl.outputs.create_bin }}" create-handler \
             --manifest handlers/echo-handler/manifest.json \
             --module target/echo-handler.wasm \
             --output "dist/echo-handler-${VERSION}.rillhandler"
@@ -1336,7 +1375,7 @@ jobs:
             --channel "$CHANNEL" \
             --output dist/index-payload.json \
             "${extra[@]}"
-          target/release/rill-pack sign-index \
+          "$PACK_RUST_BIN" sign-index \
             --payload dist/index-payload.json \
             --output "dist/$INDEX_FILE"
       - name: Build and sign OHOS release-only selection index
@@ -1356,7 +1395,7 @@ jobs:
             --channel candidate \
             --release-only \
             --output dist/ohos-index-payload.json
-          target/release/rill-pack sign-index \
+          "$PACK_RUST_BIN" sign-index \
             --payload dist/ohos-index-payload.json \
             --output dist/ohos-index.json
       - name: Verify signed outputs before publishing
@@ -1366,19 +1405,30 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          target/release/rill-pack verify \
+          "${{ steps.pack_impl.outputs.verify_bin }}" verify \
             --pack "dist/example-default-${VERSION}.rillpack" \
             --key-id "$PUBLISHER_KEY_ID" \
             --public-key-hex "$RILL_PUBLIC_KEY_HEX"
-          target/release/rill-pack inspect-handler \
+          "${{ steps.pack_impl.outputs.verify_bin }}" inspect-handler \
             --handler "dist/echo-handler-${VERSION}.rillhandler" \
             --key-id "$PUBLISHER_KEY_ID" \
             --public-key-hex "$RILL_PUBLIC_KEY_HEX"
-          target/release/rill-pack verify-index \
+          if [[ "${{ steps.pack_impl.outputs.implementation }}" == "zig" ]]; then
+            echo "Cross-verifying Zig-produced packs with the Rust full CLI"
+            "$PACK_RUST_BIN" verify \
+              --pack "dist/example-default-${VERSION}.rillpack" \
+              --key-id "$PUBLISHER_KEY_ID" \
+              --public-key-hex "$RILL_PUBLIC_KEY_HEX"
+            "$PACK_RUST_BIN" inspect-handler \
+              --handler "dist/echo-handler-${VERSION}.rillhandler" \
+              --key-id "$PUBLISHER_KEY_ID" \
+              --public-key-hex "$RILL_PUBLIC_KEY_HEX"
+          fi
+          "$PACK_RUST_BIN" verify-index \
             --index "dist/$INDEX_FILE" \
             --key-id "$PUBLISHER_KEY_ID" \
             --public-key-hex "$RILL_PUBLIC_KEY_HEX"
-          target/release/rill-pack verify-index \
+          "$PACK_RUST_BIN" verify-index \
             --index dist/ohos-index.json \
             --key-id "$PUBLISHER_KEY_ID" \
             --public-key-hex "$RILL_PUBLIC_KEY_HEX"
@@ -1551,7 +1601,7 @@ jobs:
             --index-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}/${{ needs.publish.outputs.index_file }}" \
             --expected-version "${{ needs.publish.outputs.version }}" \
             --expected-channel "${{ needs.publish.outputs.channel }}" \
-            --rill-pack-bin target/release/rill-pack \
+            --rill-pack-bin "$PACK_RUST_BIN" \
             --log smoke-test/smoke-result.json
       - uses: actions/upload-artifact@v7
         if: always()
@@ -1641,7 +1691,7 @@ jobs:
                 --expected-version '$VERSION' \
                 --expected-channel '$CHANNEL' \
                 --runtime-id '$RUNTIME_ID' \
-                --rill-pack-bin target/release/rill-pack \
+                --rill-pack-bin "$PACK_RUST_BIN" \
                 --log smoke-test/post-release-${{ matrix.target }}.json
             "
       - uses: actions/upload-artifact@v7
@@ -1758,7 +1808,7 @@ jobs:
             --expected-version "$VERSION" \
             --expected-channel "$CHANNEL" \
             --runtime-id "${{ matrix.runtime_id }}" \
-            --rill-pack-bin target/release/rill-pack \
+            --rill-pack-bin "$PACK_RUST_BIN" \
             --log "smoke-test/post-release-direct-qemu-${{ matrix.target }}.json"
       - uses: actions/upload-artifact@v7
         if: always()
@@ -1814,19 +1864,16 @@ jobs:
           INDEX_FILE: ${{ needs.publish.outputs.index_file }}
           VERSION: ${{ needs.publish.outputs.version }}
           CHANNEL: ${{ needs.publish.outputs.channel }}
+          PACK_RUST_BIN: target/release/rill-pack.exe
         run: |
           set -euo pipefail
           index_url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}/${INDEX_FILE}"
-          pack_bin="target/release/rill-pack"
-          if [ -f "target/release/rill-pack.exe" ]; then
-            pack_bin="target/release/rill-pack.exe"
-          fi
           python3 smoke-test/host_smoke.py \
             --index-url "$index_url" \
             --expected-version "$VERSION" \
             --expected-channel "$CHANNEL" \
             --runtime-id rill-runtime \
-            --rill-pack-bin "$pack_bin" \
+            --rill-pack-bin "$PACK_RUST_BIN" \
             --log "smoke-test/post-release-native-${{ matrix.arch }}.json"
       - uses: actions/upload-artifact@v7
         if: always()
@@ -1879,7 +1926,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          target/release/rill-pack verify-index \
+          "$PACK_RUST_BIN" verify-index \
             --index dist/ohos-index.json \
             --key-id "$PUBLISHER_KEY_ID" \
             --public-key-hex "$RILL_PUBLIC_KEY_HEX"
@@ -1937,7 +1984,7 @@ jobs:
           set -euo pipefail
           mkdir -p dist
           gh release download "$RELEASE_TAG" --pattern "$INDEX_FILE" --dir dist
-          target/release/rill-pack verify-index \
+          "$PACK_RUST_BIN" verify-index \
             --index "dist/$INDEX_FILE" \
             --key-id "$PUBLISHER_KEY_ID" \
             --public-key-hex "$RILL_PUBLIC_KEY_HEX"

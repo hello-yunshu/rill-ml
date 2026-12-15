@@ -59,5 +59,15 @@ class ShippedRuntimeAuditScope(unittest.TestCase):
             dependency_audit.shipped_runtime_lock(LOCK, {("rill-runtime", "2.0.0")})
 
 
+class StandaloneLockAuditScope(unittest.TestCase):
+    def test_tracked_locks_exclude_root_and_build_output(self):
+        locks = dependency_audit.tracked_standalone_locks()
+        names = {lock.relative_to(dependency_audit.ROOT).as_posix() for lock in locks}
+        self.assertIn("fuzz/Cargo.lock", names)
+        self.assertIn("handlers/echo-handler/Cargo.lock", names)
+        self.assertNotIn("Cargo.lock", names)
+        self.assertFalse(any(name.startswith("target/") for name in names))
+
+
 if __name__ == "__main__":
     unittest.main()

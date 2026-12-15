@@ -71,6 +71,49 @@ def run_audit(lock: Path, output: Path, stem: str):
     return completed.returncode, parsed
 
 
+def tracked_standalone_locks() -> list[Path]:
+    """Return tracked locks outside the root workspace lock and build output."""
+    files = subprocess.check_output(
+        ["git", "ls-files", "*Cargo.lock"], cwd=ROOT, text=True
+    ).splitlines()
+    return sorted(
+        ROOT / name
+        for name in files
+        if name != "Cargo.lock" and not name.startswith("target/")
+    )
+
+
+def audit_standalone_locks(output: Path) -> list[dict]:
+    """Fail closed for vulnerabilities/yanks in fuzz and handler lockfiles."""
+    summaries = []
+    for lock in tracked_standalone_locks():
+        relative = lock.relative_to(ROOT).as_posix()
+        stem = "lock-" + re.sub(r"[^A-Za-z0-9]+", "-", relative).strip("-")
+        returncode, parsed = run_audit(lock, output, stem)
+        vulnerabilities = parsed.get("vulnerabilities", {})
+        warnings = parsed.get("warnings") or {}
+        ignored = parsed.get("settings", {}).get("ignore") or []
+        if (
+            returncode
+            or vulnerabilities.get("count") != 0
+            or warnings
+            or ignored
+        ):
+            raise ValueError(
+                f"{relative}: unresolved dependency security findings; "
+                f"exit={returncode}, vulnerabilities={vulnerabilities.get('count')}, "
+                f"warnings={sorted(warnings)}, ignored={ignored}"
+            )
+        summaries.append({
+            "lock": relative,
+            "dependencyCount": parsed.get("lockfile", {}).get("dependency-count", 0),
+            "vulnerabilityCount": 0,
+            "warnings": {},
+            "ignoredAdvisories": [],
+        })
+    return summaries
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", type=Path, required=True)
@@ -101,6 +144,7 @@ def main() -> int:
     shipped_rc, shipped = run_audit(filtered, output, "shipped-runtime-audit")
     if shipped_rc or shipped.get("vulnerabilities", {}).get("count") != 0 or shipped.get("warnings") or shipped.get("settings", {}).get("ignore"):
         raise ValueError("shipped Runtime dependency graph has unresolved or ignored security findings")
+    standalone = audit_standalone_locks(output)
 
     workspace_findings = sorted({
         item.get("advisory", {}).get("id", "")
@@ -128,7 +172,8 @@ def main() -> int:
     }
     (output / "shipped-runtime-summary.json").write_text(json.dumps(shipped_summary, indent=2) + "\n")
     (output / "workspace-summary.json").write_text(json.dumps(workspace_summary, indent=2) + "\n")
-    print(json.dumps({"shippedRuntime": shipped_summary, "workspace": workspace_summary}, indent=2))
+    (output / "standalone-locks-summary.json").write_text(json.dumps(standalone, indent=2) + "\n")
+    print(json.dumps({"shippedRuntime": shipped_summary, "workspace": workspace_summary, "standaloneLocks": standalone}, indent=2))
     return 0
 
 

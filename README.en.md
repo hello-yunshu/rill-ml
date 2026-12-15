@@ -195,7 +195,7 @@ behaviour. For a WASM-free build: `cargo install rill-runtime --no-default-featu
 load `.rillhandler`).
 
 The version tracks `[workspace.package].version`; query the current release via `cargo metadata`
-or [`CHANGELOG.md`](CHANGELOG.md). The Stable group is currently at `1.5.6`;
+or [`CHANGELOG.md`](CHANGELOG.md). The Stable group is currently at `1.9.0`;
 the Preview group remains at `0.15.0`.
 
 **Requirements:** Rust 1.94+ (Edition 2024), no nightly needed.
@@ -214,14 +214,13 @@ use rill_ml::{
 
 let feature_count = 2;
 let scaler = StandardScaler::new(feature_count).unwrap();
-let optimizer = Optimizer::sgd(
-    feature_count,
-    SgdConfig { learning_rate: 0.05, l2: 0.0 },
-).unwrap();
-let regression = LinearRegression::new(
-    feature_count,
-    LinearRegressionConfig { optimizer, loss: Default::default() },
-).unwrap();
+let mut sgd_config = SgdConfig::default();
+sgd_config.learning_rate = 0.05;
+sgd_config.l2 = 0.0;
+let optimizer = Optimizer::sgd(feature_count, sgd_config).unwrap();
+let mut regression_config = LinearRegressionConfig::default();
+regression_config.optimizer = optimizer;
+let regression = LinearRegression::new(feature_count, regression_config).unwrap();
 let mut model = RegressionPipeline::new(scaler, regression).unwrap();
 let mut mae = Mae::default();
 

@@ -165,8 +165,71 @@ class SyncVersionHelpersTest(unittest.TestCase):
                 f"> 状态：当前（v0.8.1，{today}）\n",
                 encoding="utf-8",
             )
-            self.assertEqual(sync_version.sync_roadmap(roadmap, "0.8.1"), 0)
-            self.assertEqual(sync_version.sync_roadmap(roadmap, "0.8.1"), 0)
+            self.assertEqual(sync_version.sync_roadmap(roadmap, "0.8.1", "0.15.0"), 0)
+            self.assertEqual(sync_version.sync_roadmap(roadmap, "0.8.1", "0.15.0"), 0)
+
+    def test_sync_roadmap_current_baseline_and_idempotency(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_name:
+            roadmap = pathlib.Path(temp_name) / "ROADMAP.md"
+            roadmap.write_text(
+                "> 当前基线（2026-08-27）：Stable `1.5.5`，Preview `0.15.0`。\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(sync_version.sync_roadmap(roadmap, "1.9.0", "0.15.0"), 1)
+            text = roadmap.read_text(encoding="utf-8")
+            self.assertIn(f"当前基线（{datetime.date.today().isoformat()}）", text)
+            self.assertIn("Stable `1.9.0`，Preview `0.15.0`", text)
+            self.assertEqual(sync_version.sync_roadmap(roadmap, "1.9.0", "0.15.0"), 0)
+
+    def test_sync_roadmap_rejects_unrecognized_current_baseline(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_name:
+            roadmap = pathlib.Path(temp_name) / "ROADMAP.md"
+            roadmap.write_text("> 当前基线：Stable `1.5.5`。\n", encoding="utf-8")
+            with self.assertRaises(RuntimeError):
+                sync_version.sync_roadmap(roadmap, "1.9.0", "0.15.0")
+
+    def test_sync_security_updates_only_current_stable_row(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_name:
+            security = pathlib.Path(temp_name) / "SECURITY.md"
+            original = (
+                "| Version line | Status | Supported | Channel |\n"
+                "| --- | --- | --- | --- |\n"
+                "| `1.5.x` | Current stable | yes | stable |\n"
+                "| `1.3.x` | Previous stable line | security only | immutable |\n"
+            ).replace(" yes ", " :white_check_mark: ")
+            security.write_text(original, encoding="utf-8")
+            self.assertEqual(sync_version.sync_security(security, "1.9.0"), 1)
+            text = security.read_text(encoding="utf-8")
+            self.assertIn("`1.9.x` | Current stable", text)
+            self.assertIn("`1.3.x` | Previous stable line", text)
+            self.assertNotIn("`1.5.x` | Current stable", text)
+            self.assertEqual(sync_version.sync_security(security, "1.9.0"), 0)
+
+    def test_sync_readme_group_versions(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_name:
+            readme = pathlib.Path(temp_name) / "README.en.md"
+            original = (
+                "The Stable group is currently at `1.5.6`;\n"
+                "the Preview group remains at `0.15.0`.\n"
+            )
+            readme.write_text(original, encoding="utf-8")
+            self.assertEqual(sync_version.sync_readme_versions(readme, "1.9.0", "0.15.0"), 1)
+            self.assertIn("currently at `1.9.0`", readme.read_text(encoding="utf-8"))
+            self.assertEqual(sync_version.sync_readme_versions(readme, "1.9.0", "0.15.0"), 0)
+
+    def test_sync_readme_supports_prerelease_versions(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_name:
+            readme = pathlib.Path(temp_name) / "README.md"
+            readme.write_text(
+                "当前 Stable 组版本为 `1.9.0-rc.1+build.7`，"
+                "Preview 组为 `0.15.0-rc.1`。\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                sync_version.sync_readme_versions(readme, "1.9.0-rc.2", "0.15.0"),
+                1,
+            )
+            self.assertIn("`1.9.0-rc.2`", readme.read_text(encoding="utf-8"))
 
     def test_sync_changelog_is_idempotent(self) -> None:
         with tempfile.TemporaryDirectory() as temp_name:

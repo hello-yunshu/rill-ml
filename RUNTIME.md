@@ -125,11 +125,25 @@ cargo test -p rill-runtime-protocol -p rill-runtime
 cargo test -p rill-runtime --features wasm
 ```
 
+`rill-pack` 是 Rust 完整 CLI 和 Cargo 安装入口；Zig 0.17.1 的 pack-only
+工具单独命名为 `rill-pack-zig`，`scripts/install-zig.sh` 锁定其来源与
+SHA-256。两者支持相同的模型/Handler 创建与验证命令，差异与范围见
+[`tools/rill-pack-zig/README.md`](https://github.com/hello-yunshu/rill-ml/blob/main/tools/rill-pack-zig/README.md)。
+统一通过打包入口构建：
+
+```bash
+./scripts/build-rill-pack.sh --impl rust --out ./rill-pack
+./scripts/build-rill-pack.sh --impl zig --out ./rill-pack-zig
+./scripts/rill-pack-parity.sh --strict           # 合并门禁：零 SKIP 双向严格互验
+```
+
+`sign-index` / `verify-index` 仍只由 Rust 实现提供。
+
 创建模型包时，私钥种子只从环境变量读取：
 
 ```bash
 export RILL_SIGNING_KEY_HEX='<32-byte Ed25519 seed as hex>'
-cargo run -p rill-runtime --bin rill-pack -- create \
+./rill-pack create \
   --manifest models/example-default/manifest.json \
   --model models/example-default/model.json \
   --output example.rillpack
@@ -139,7 +153,7 @@ cargo run -p rill-runtime --bin rill-pack -- create \
 
 ```bash
 export RILL_SIGNING_KEY_HEX='<32-byte Ed25519 seed as hex>'
-cargo run -p rill-runtime --bin rill-pack -- create-handler \
+./rill-pack create-handler \
   --manifest handler-manifest.json \
   --module handler.wasm \
   --output example.rillhandler
@@ -148,7 +162,7 @@ cargo run -p rill-runtime --bin rill-pack -- create-handler \
 检查 handler 包：
 
 ```bash
-cargo run -p rill-runtime --bin rill-pack -- inspect-handler \
+./rill-pack inspect-handler \
   --handler example.rillhandler \
   --key-id handler-key \
   --public-key-hex PUBLIC_KEY_HEX
@@ -199,10 +213,10 @@ RillML 与 Rill Runtime 的可复现构建依赖以下固定来源的工具链�
 | 工具 | 来源 | 版本约束 | 说明 |
 |---|---|---|---|
 | `rustc` / `cargo` | `dtolnay/rust-toolchain` Action | stable（CI 默认） | 主构建工具链，跟随 Rust 官方 stable 通道 |
-| MSRV 校验 | `dtolnay/rust-toolchain` Action | core-only `1.94.0`；默认 WASM Runtime `1.96.0` | 见 [pipeline.yml](.github/workflows/pipeline.yml) 的 `msrv` job |
+| MSRV 校验 | `dtolnay/rust-toolchain` Action | core-only `1.94.0`；默认 WASM Runtime `1.96.0` | 见 [pipeline.yml](https://github.com/hello-yunshu/rill-ml/blob/main/.github/workflows/pipeline.yml) 的 `msrv` job |
 | Rust 缓存 | `Swatinem/rust-cache@v2` | major 固定 | 仅影响构建速度，不影响产物 |
 
-完整 Runtime 默认保留 WASM，安全补丁候选采用 Wasmtime 49.0.3。
+完整 Runtime 默认保留 WASM，安全补丁版本采用 Wasmtime 48.0.11。
 core-only 的 Rust 1.94 边界不变，默认 WASM 构建要求 Rust 1.96。
 下游 OpenWrt 包在采用候选源码前必须同步构建工具链并重新资格化，
 不能以关闭 WASM 或复用旧资格证明替代。未启用 `component-model-async`；
@@ -212,16 +226,16 @@ core-only 的 Rust 1.94 边界不变，默认 WASM 构建要求 Rust 1.96。
 
 | 工具 | 来源 | 版本约束 | 说明 |
 |---|---|---|---|
-| `wasm-pack` | `cargo install --locked --version "~0.15.0"` | 0.15.x | 见 [pipeline.yml](.github/workflows/pipeline.yml) 的 `wasm-build` job；不使用 `curl \| sh` 安装 |
-| `wasm-tools` | `cargo install --locked --version "1.254.0"` | 1.254.0 | 见 [pipeline.yml](.github/workflows/pipeline.yml) 的 `wasm-handler` job；用于 WASM 组件包装 |
+| `wasm-pack` | `cargo install --locked --version "~0.15.0"` | 0.15.x | 见 [pipeline.yml](https://github.com/hello-yunshu/rill-ml/blob/main/.github/workflows/pipeline.yml) 的 `wasm-build` job；不使用 `curl \| sh` 安装 |
+| `wasm-tools` | `cargo install --locked --version "1.254.0"` | 1.254.0 | 见 [pipeline.yml](https://github.com/hello-yunshu/rill-ml/blob/main/.github/workflows/pipeline.yml) 的 `wasm-handler` job；用于 WASM 组件包装 |
 | `wasm32-unknown-unknown` target | `dtolnay/rust-toolchain` Action | 跟随 stable | 由 `targets: wasm32-unknown-unknown` 字段安装 |
 
 ### Python 工具链
 
 | 工具 | 来源 | 版本约束 | 说明 |
 |---|---|---|---|
-| `maturin` | [scripts/requirements-dev.txt](scripts/requirements-dev.txt) | `>=1.7,<2.0` | Python 绑定构建工具 |
-| `pytest` | [scripts/requirements-dev.txt](scripts/requirements-dev.txt) | `>=8,<9` | Python 测试运行器 |
+| `maturin` | [scripts/requirements-dev.txt](https://github.com/hello-yunshu/rill-ml/blob/main/scripts/requirements-dev.txt) | `>=1.7,<2.0` | Python 绑定构建工具 |
+| `pytest` | [scripts/requirements-dev.txt](https://github.com/hello-yunshu/rill-ml/blob/main/scripts/requirements-dev.txt) | `>=8,<9` | Python 测试运行器 |
 | `pip` | 系统 Python | 跟随 runner | 通过 `pip install -r scripts/requirements-dev.txt` 安装 |
 
 ### GitHub Actions
@@ -237,7 +251,7 @@ core-only 的 Rust 1.94 边界不变，默认 WASM 构建要求 Rust 1.96。
 
 ### 版本一致性校验
 
-发布前 CI 通过 [scripts/sync_version.py](scripts/sync_version.py) 校验以下位置的版本必须一致：
+发布前 CI 通过 [scripts/sync_version.py](https://github.com/hello-yunshu/rill-ml/blob/main/scripts/sync_version.py) 校验以下位置的版本必须一致：
 
 - `Cargo.toml` 的 `[workspace.package].version`（唯一真实来源）；
 - 模型 manifest、handler manifest、Python `pyproject.toml`；
@@ -252,4 +266,4 @@ core-only 的 Rust 1.94 边界不变，默认 WASM 构建要求 Rust 1.96。
 1. 在 PR 中显式修改约束；
 2. 重跑完整 CI（`pipeline.yml`）；
 3. 若涉及 MSRV 变更，更新 `Cargo.toml` 的 `rust-version` 字段并在 CHANGELOG 说明；
-4. 若涉及 WASM/Python 工具，确认 [scripts/requirements-dev.txt](scripts/requirements-dev.txt) 与 workflow 中的 `cargo install` 版本同步。
+4. 若涉及 WASM/Python 工具，确认 [scripts/requirements-dev.txt](https://github.com/hello-yunshu/rill-ml/blob/main/scripts/requirements-dev.txt) 与 workflow 中的 `cargo install` 版本同步。

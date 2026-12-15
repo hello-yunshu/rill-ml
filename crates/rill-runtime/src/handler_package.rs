@@ -89,7 +89,7 @@ pub fn load_handler_pack<R: Read + Seek>(
             actual: runtime.to_string(),
         });
     }
-    verify_checksums_and_signature(
+    let verified_digests = verify_checksums_and_signature(
         &files,
         &DEFAULT_PATHS,
         &[DEFAULT_PATHS.manifest, MODULE_PATH],
@@ -102,9 +102,13 @@ pub fn load_handler_pack<R: Read + Seek>(
         .ok_or(ArchiveError::Missing(MODULE_PATH))?
         .clone();
 
-    // Verify the manifest's moduleSha256 matches the actual module bytes.
-    let actual_digest = hex::encode(Sha256::digest(&module));
-    if actual_digest != manifest.module_sha256 {
+    // Verify the manifest's moduleSha256 against the digest that checksum
+    // verification just computed. Reusing the digest keeps a single SHA-256
+    // pass over the module while preserving the exact check semantics.
+    let actual_digest = verified_digests
+        .get(MODULE_PATH)
+        .ok_or(ArchiveError::Missing(MODULE_PATH))?;
+    if actual_digest != &manifest.module_sha256 {
         return Err(HandlerPackError::ModuleDigestMismatch);
     }
     if module.len() as u64 != manifest.module_size {

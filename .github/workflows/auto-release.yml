@@ -134,6 +134,11 @@ jobs:
           echo "Timed out waiting for Security Audit on $TARGET_SHA — refusing to release." >&2
           exit 1
 
+      - name: Enforce fail-closed source release lock
+        if: steps.freshness.outputs.current == 'true'
+        shell: bash
+        run: python3 scripts/release_lock.py
+
       - uses: dtolnay/rust-toolchain@stable # stable
         if: steps.freshness.outputs.current == 'true'
 

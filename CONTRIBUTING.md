@@ -73,6 +73,26 @@ Before pushing, please run the full release checklist locally (see
 `.github/workflows/pipeline.yml`). CI will run the same set on Linux, macOS, and
 Windows.
 
+### 3.1 Signed-package tooling (`rill-pack`)
+
+`rill-pack` is the Rust full CLI, including release-index commands. The Zig
+pack-only implementation is built as `rill-pack-zig` in
+`tools/rill-pack-zig`; it never replaces or overwrites `rill-pack`. Always build
+either tool through the packaging entry point:
+
+```bash
+./scripts/build-rill-pack.sh --impl zig      # rill-pack-zig, pinned Zig 0.17.1
+./scripts/build-rill-pack.sh --impl rust     # rill-pack, Rust full CLI
+./scripts/build-rill-pack.sh --impl auto     # development only; logs actual impl
+./scripts/rill-pack-parity.sh                # byte-level parity between both
+./scripts/rill-pack-parity.sh --strict       # merge gate: no SKIP, no gaps
+```
+
+`sign-index` / `verify-index` are still Rust-only. `version.txt` in the Zig tool
+directory must equal `[workspace.package].version`; the build script enforces
+it. See `tools/rill-pack-zig/README.md` for the byte contract and the known
+differences.
+
 ## 4. Adding a new module
 
 A new module (statistic, model, metric, transformer, etc.) must come with:

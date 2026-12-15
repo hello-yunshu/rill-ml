@@ -189,7 +189,7 @@ cargo add rill-ml --features serde
 因此 `cargo install rill-runtime` 行为与官方 GitHub 二进制一致。如需 WASM-free 构建：
 `cargo install rill-runtime --no-default-features`（无法加载 `.rillhandler`）。
 
-版本号跟随 `[workspace.package].version`，可通过 `cargo metadata` 或 [`CHANGELOG.md`](CHANGELOG.md) 查询当前发布版本。当前 Stable 组版本为 `1.5.6`，Preview 组为 `0.15.0`。
+版本号跟随 `[workspace.package].version`，可通过 `cargo metadata` 或 [`CHANGELOG.md`](CHANGELOG.md) 查询当前发布版本。当前 Stable 组版本为 `1.9.0`，Preview 组为 `0.15.0`。
 
 **环境要求：** Rust 1.94+（Edition 2024），无需 nightly。
 
@@ -207,14 +207,13 @@ use rill_ml::{
 
 let feature_count = 2;
 let scaler = StandardScaler::new(feature_count).unwrap();
-let optimizer = Optimizer::sgd(
-    feature_count,
-    SgdConfig { learning_rate: 0.05, l2: 0.0 },
-).unwrap();
-let regression = LinearRegression::new(
-    feature_count,
-    LinearRegressionConfig { optimizer, loss: Default::default() },
-).unwrap();
+let mut sgd_config = SgdConfig::default();
+sgd_config.learning_rate = 0.05;
+sgd_config.l2 = 0.0;
+let optimizer = Optimizer::sgd(feature_count, sgd_config).unwrap();
+let mut regression_config = LinearRegressionConfig::default();
+regression_config.optimizer = optimizer;
+let regression = LinearRegression::new(feature_count, regression_config).unwrap();
 let mut model = RegressionPipeline::new(scaler, regression).unwrap();
 let mut mae = Mae::default();
 

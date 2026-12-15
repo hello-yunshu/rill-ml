@@ -20,6 +20,18 @@ with the Rust-specific convention that 0.x releases may break the public API.
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-15
+
+### Product scope
+
+- This release ships the Stable Rust Core, Runtime, Handler API, protocol and
+  complete `rill-pack` CLI together with the separately named
+  `rill-pack-zig` pack-only tool. Unpublished Adaptive/intelligence research
+  candidates are excluded because they did not complete the required full
+  training, Validation and product admission. No new intelligence increment
+  or independent holdout result is claimed. Existing Stable APIs and signed
+  model/handler packs remain supported.
+
 ### Security
 
 - Upgrade the default WASM engine to Wasmtime 48.0.11 without disabling
@@ -36,9 +48,74 @@ with the Rust-specific convention that 0.x releases may break the public API.
   5.1.0 (RUSTSEC-2026-0620) and `pin-project-lite` to 0.2.19 so the shipped
   Runtime graph also clears the yanked releases and the December 2026 JSON
   advisories. No advisory ignore is added.
+- Reject ambiguous ZIP EOCD/central/local-header structures, duplicate payload
+  entries and trailing EOCD ambiguity before loading signed packs. Pack and
+  release-index signatures now use strict Ed25519 verification. Historical
+  signed 1.5.x model and handler assets remain compatible.
 
 ### Changed
 
+- The Zig pack-only tool under `tools/rill-pack-zig` is named
+  `rill-pack-zig`; `rill-pack` remains the Rust full CLI and Cargo-install
+  entry point. Both implement `create` / `verify` / `inspect` /
+  `create-handler` / `inspect-handler`, with byte-identical package signing,
+  canonical JSON, float formatting, signatures and inspection output.
+  `sign-index` / `verify-index` remain Rust-only, and release-index steps use
+  the Rust binary. Build with `scripts/build-rill-pack.sh --impl zig` or
+  `--impl rust`; Zig output cannot overwrite the Rust `rill-pack`.
+- The Zig implementation is pinned to Zig 0.17.1, the current official stable
+  release; `scripts/install-zig.sh` fetches exactly that release and verifies
+  its published SHA-256. `ReleaseSafe` is the default mode and non-Debug builds
+  are stripped, so `rill-pack-zig` is ~607 KiB instead of the ~2.1 MiB Rust
+  full CLI.
+  `--impl zig` never falls back to Rust, and `<binary>.manifest.json` records
+  the implementation, Zig version, optimisation mode, size and digest.
+
+### Performance
+
+- Handler loading reuses the SHA-256 digest computed during authenticated
+  checksum verification for the manifest module digest check. On the local
+  4 MiB handler benchmark, matched median inspect time fell from 18.37 ms to
+  11.14 ms (39.3%); this is not a claim for every platform or pack size.
+
+### Fixed
+
+- `rill-pack` (Zig): pre-release identifiers wider than `u64` were compared as
+  strings, so `1.5.6-100000000000000000000` sorted below
+  `1.5.6-99999999999999999999`; identifiers are now compared as
+  arbitrary-precision integers, a longer identifier list wins, and build
+  metadata breaks ties exactly like the `semver` crate. A ~5,900-case
+  differential test now covers the comparison.
+- `rill-pack` (Zig): a repeated field in a manifest or `checksums.json` was
+  collapsed to the last value; it is now rejected like a derived `serde` struct,
+  while duplicate keys inside payload documents and the `files` map keep the
+  reference's last-wins semantics.
+- `rill-pack` (Zig): JSON strings that are not valid UTF-8 (truncated
+  characters, overlong encodings, lone continuation bytes) were accepted and
+  re-emitted; both the parser and the writer now reject them.
+- `rill-pack` (Zig): archives with a duplicate entry, an end record whose
+  declared central-directory range is inconsistent, a local header that
+  contradicts the central directory, trailing data after the end record, or an
+  entry count above the limit were accepted or parsed before the limit applied.
+  All of these are now rejected, the entry budget is applied from the end record
+  before the directory is walked, and every offset/length addition is
+  bounds-checked.
+- `rill-pack` (Zig): the CLI silently accepted unknown flags, rejected
+  `--flag=value`, accepted a repeated flag, exited 1 (instead of 2) on usage
+  errors, printed usage to stdout for a missing subcommand, rejected
+  `create --help`, and wrote output files non-atomically. It now matches the
+  clap reference: per-subcommand flag allowlist, both flag spellings, repeated
+  and unknown flags are usage errors with exit 2, help/version exit 0, and packs
+  are written through a temporary file + `rename`.
+- `rill-pack` (Zig): `sign-index` / `verify-index` are rejected with an
+  explicit message pointing at the Rust build instead of "unrecognized
+  subcommand".
+- CI: `tools/rill-pack-zig/**` and `platform-support.toml` were not in the
+  workflow path filters, so a Zig-only change could land without running any
+  gate. Both workflows now trigger on them, and a mandatory `rill-pack-zig-gate`
+  job builds ReleaseSafe and Debug, runs the unit tests and `--strict` parity
+  (zero SKIP) against the released signed packs, and records the artefact
+  manifests.
 - The full `rill-runtime` (default WASM feature) now requires Rust 1.96.0;
   core libraries and the explicit core-only runtime retain Rust 1.94.0.
   Downstream full-runtime builders must update their compiler and requalify.
@@ -1006,7 +1083,7 @@ exhaustive `match` arms and therefore require a minor bump.
 This release lands the full code audit across core correctness, the runtime
 trust boundary, release reliability,
 and documentation. Full report:
-[`docs/audits/RILL_ML_LATEST_AUDIT_AND_OPTIMIZATION.md`](docs/audits/RILL_ML_LATEST_AUDIT_AND_OPTIMIZATION.md).
+[`docs/audits/RILL_ML_LATEST_AUDIT_AND_OPTIMIZATION.md`](https://github.com/hello-yunshu/rill-ml/blob/main/docs/audits/RILL_ML_LATEST_AUDIT_AND_OPTIMIZATION.md).
 
 ### Changed — Breaking: serde state format
 
@@ -1726,9 +1803,11 @@ by River but implemented independently.
 - Only `f64` is supported. Dense `&[f64]` feature slices only; no
   `HashMap<String, f64>`.
 
-[Unreleased]: https://github.com/hello-yunshu/rill-ml/compare/v1.5.5...HEAD
+[Unreleased]: https://github.com/hello-yunshu/rill-ml/compare/v1.9.0...HEAD
+[1.9.0]: https://github.com/hello-yunshu/rill-ml/releases/tag/v1.9.0
 [1.5.6]: https://github.com/hello-yunshu/rill-ml/releases/tag/v1.5.6
 [1.5.5]: https://github.com/hello-yunshu/rill-ml/releases/tag/v1.5.5
+[1.5.3]: https://github.com/hello-yunshu/rill-ml/releases/tag/v1.5.3
 [1.5.2]: https://github.com/hello-yunshu/rill-ml/releases/tag/v1.5.2
 [1.5.1]: https://github.com/hello-yunshu/rill-ml/releases/tag/v1.5.1
 [1.5.0]: https://github.com/hello-yunshu/rill-ml/releases/tag/v1.5.0
