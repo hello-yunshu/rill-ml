@@ -1,6 +1,6 @@
 {
   "schema": "rillml-release-control-v1",
-  "release_enabled": false,
+  "release_enabled": true,
   "target_version": "1.9.0",
   "protected_prepare_required": true,
   "protected_publish_required": true,
