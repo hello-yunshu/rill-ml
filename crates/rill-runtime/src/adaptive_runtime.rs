@@ -416,12 +416,8 @@ fn parse_temporal_with_semantics(
             );
         }
     }
-    if value.is_none() {
-        Ok(TemporalConfig::default())
-    } else {
-        serde_json::from_value(normalized)
-            .map_err(|e| intelligence_error(format!("temporal config: {e}")))
-    }
+    serde_json::from_value(normalized)
+        .map_err(|e| intelligence_error(format!("temporal config: {e}")))
 }
 
 fn validate_intelligence_config(config: &AdaptiveRuntimeConfigV1) -> Result<(), AdaptiveError> {
@@ -468,10 +464,15 @@ fn validate_intelligence_config(config: &AdaptiveRuntimeConfigV1) -> Result<(), 
         IntelligenceKind::HistoryPooling
         | IntelligenceKind::TemporalT1
         | IntelligenceKind::TemporalT2 => {
-            let semantics = canonical_semantics(kind, &intelligence)?;
-            if config.residual_heuristic {
+            if intelligence.semantics.is_none() && config.asset_identity.is_some() {
                 return Err(intelligence_error(
-                    "history modes require residualHeuristic=false; canonical intelligence semantics owns the prior exactly once",
+                    "signed temporal/pooling assets require explicit canonical semantics",
+                ));
+            }
+            let semantics = canonical_semantics(kind, &intelligence)?;
+            if config.residual_heuristic != (semantics.output_mode == "residual") {
+                return Err(intelligence_error(
+                    "legacy residualHeuristic flag must agree with canonical outputMode; neither may add a second prior",
                 ));
             }
             if intelligence.online_head.unwrap_or(false) {
@@ -627,12 +628,12 @@ fn canonical_semantics(
                 "historyPooling representation must be noAttentionPool",
             ));
         }
-    } else if !matches!(
-        semantics.representation.as_str(),
-        "query" | "mean" | "lastHistory"
-    ) {
+    } else if semantics.representation != "query" {
+        // The neural crate has matching mean/last backward paths, but the
+        // signed CLI trainer does not yet register those representations.
+        // Fail closed instead of allowing an unregistered research mode.
         return Err(intelligence_error(
-            "unsupported temporal representation; no matching trainer/runtime implementation",
+            "temporal representation is not enabled by the registered signed trainer; only query is currently supported",
         ));
     }
     if let Some(mode) = intelligence.pool_mode.as_deref()
@@ -691,9 +692,18 @@ fn load_temporal_encoder(
     let mut model = match intelligence.encoder_state.as_ref() {
         Some(value) => serde_json::from_value(value.clone())
             .map_err(|e| intelligence_error(format!("encoderState: {e}")))?,
-        None => TemporalTinyTransformer::with_config(intelligence.seed, temporal)
+        None => TemporalTinyTransformer::with_config(intelligence.seed, temporal.clone())
             .map_err(|e| intelligence_error(e))?,
     };
+    // `encoderState` may have been serialized by a trainer whose external
+    // signed semantics are carried separately. Bind the freshly validated
+    // contract into the restored config before comparing it; never infer or
+    // rewrite the output mode from legacy flags here.
+    let mut bound_config = temporal.clone();
+    bound_config.semantics = Some(semantics.clone());
+    model
+        .bind_semantics(bound_config)
+        .map_err(|e| intelligence_error(e))?;
     if let Some(parameters) = intelligence.encoder_parameters.as_deref() {
         if parameters.len() == 2816 {
             let mut all = model.parameters().to_vec();
@@ -3734,7 +3744,10 @@ impl AdaptiveRuntimeEngineV1 {
             Ok(EMPTY_SHA.to_owned())
         }
         .map_err(|e| AdaptiveError::new("invalid_state", e, false))?;
-        let head_sha256 = if let Some(head) = state.and_then(|s| s.head.as_ref()) {
+        let head_sha256 = if let Some(head) = state
+            .and_then(|s| s.head.as_ref())
+            .or(self.config.temporal_fixed_head.as_ref())
+        {
             let json = head
                 .parameters_json()
                 .map_err(|e| AdaptiveError::new("invalid_state", e, false))?;
@@ -3769,6 +3782,8 @@ impl AdaptiveRuntimeEngineV1 {
                 || s.linear_multihead.is_some()
                 || s.head.is_some()
                 || s.pooling.is_some()
+                || self.config.temporal_fixed_head.is_some()
+                || self.config.temporal_encoder.is_some()
         });
         let optimizer_sha256 = if has_optimizer {
             let optimizer = serde_json::json!({
@@ -3779,7 +3794,8 @@ impl AdaptiveRuntimeEngineV1 {
                 "mlpConfig": state.and_then(|s| s.mlp.as_ref().map(optimizer_config_from_state)),
                 "multiheadConfig": state.and_then(|s| s.multihead.as_ref().map(optimizer_config_from_state)),
                 "linearMultiheadConfig": state.and_then(|s| s.linear_multihead.as_ref().map(optimizer_config_from_state)),
-                "headConfig": state.and_then(|s| s.head.as_ref().map(optimizer_config_from_state)),
+                "headConfig": state.and_then(|s| s.head.as_ref().map(optimizer_config_from_state))
+                    .or_else(|| self.config.temporal_fixed_head.as_ref().map(optimizer_config_from_state)),
                 "poolingConfig": state.and_then(|s| s.pooling.as_ref().map(optimizer_config_from_state)),
                 "pooling": state.and_then(|s| s.pooling.as_ref().map(|m| m.optimizer())),
                 "mlp": state.and_then(|s| s.mlp.as_ref().map(|m| m.optimizer())),

@@ -571,7 +571,16 @@ mod tests {
         temporal.load_parameters(&changed).unwrap();
         let after = model.predict(&with_history).unwrap();
         assert_eq!(before, after);
-        assert!(!model.parameters().iter().any(|_| false));
+        assert_eq!(model.parameter_count(), 1137);
+        let state: serde_json::Value = serde_json::from_str(&model.model_json().unwrap()).unwrap();
+        let mut keys = state
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect::<Vec<_>>();
+        keys.sort_unstable();
+        assert_eq!(keys, ["config", "optimizer", "params"]);
     }
 
     #[test]

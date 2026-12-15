@@ -45,9 +45,18 @@ fn config(mode: &str, intelligence: Value) -> AdaptiveRuntimeConfigV1 {
         parameters[1136] = 2.0;
         intelligence["parameters"] = json!(parameters);
     }
+    config.residual_heuristic = intelligence
+        .get("semantics")
+        .and_then(|semantics| semantics.get("outputMode"))
+        .and_then(|mode| mode.as_str())
+        .map(|mode| mode == "residual")
+        .unwrap_or_else(|| {
+            intelligence
+                .get("residual")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+        });
     config.intelligence = Some(intelligence);
-    // U1: global legacy residual flag must stay off for history modes.
-    config.residual_heuristic = false;
     config
 }
 
@@ -234,10 +243,10 @@ fn r01_direct_residual_and_config_mismatch_fail_before_scope() {
             false,
         ),
         (
-            "global + canonical residual double enable",
+            "residual semantics + contradictory direct global flag",
             residual.clone(),
             true,
-            true,
+            false,
         ),
         (
             "global residual with direct canonical",
@@ -282,6 +291,17 @@ fn r01_direct_residual_and_config_mismatch_fail_before_scope() {
         ))
         .is_err()
     );
+    for representation in ["mean", "lastHistory"] {
+        let semantic = semantics("temporal", "direct", representation);
+        assert!(
+            try_engine(config(
+                "temporalT2",
+                json!({"residual": false, "semantics": semantic, "poolMode": representation})
+            ))
+            .is_err(),
+            "unregistered {representation} representation must fail closed"
+        );
+    }
 
     let pooling_mean = semantics("pooling", "direct", "mean");
     assert!(
@@ -317,11 +337,10 @@ fn r01_direct_residual_and_config_mismatch_fail_before_scope() {
 
 #[test]
 fn r02_scored_latent_is_exact_and_survives_restart_without_recompute() {
-    for (mode, representation) in [
-        ("temporalT2", "query"),
-        ("temporalT2", "mean"),
-        ("temporalT2", "lastHistory"),
-    ] {
+    // Only query has a registered end-to-end trainer/runtime path. mean and
+    // lastHistory library algebra is covered separately and must fail closed
+    // at Runtime configuration until trainer registration exists.
+    for (mode, representation) in [("temporalT2", "query")] {
         let semantic = semantics("temporal", "direct", representation);
         let engine = engine(config(
             mode,
@@ -411,16 +430,34 @@ fn r03_r04_frozen_controls_and_mutable_t2_head() {
 
     // Same encoder seed must yield the same initial T1 fixed/T2 online head.
     let direct_semantic = semantics("temporal", "direct", "query");
-    let t1 = engine(config(
+    let mut t1_config = config(
         "temporalT1",
         json!({"seed": 31, "residual": false, "semantics": direct_semantic}),
-    ));
-    let t2 = engine(config(
+    );
+    t1_config
+        .intelligence
+        .as_mut()
+        .unwrap()
+        .as_object_mut()
+        .unwrap()
+        .remove("encoderParameters");
+    let mut t2_config = config(
         "temporalT2",
         json!({"seed": 31, "residual": false, "semantics": direct_semantic}),
-    ));
-    assert_eq!(neural(&t1)["headSha256"], neural(&t2)["headSha256"]);
-    assert_eq!(neural(&t1)["encoderSha256"], neural(&t2)["encoderSha256"]);
+    );
+    t2_config
+        .intelligence
+        .as_mut()
+        .unwrap()
+        .as_object_mut()
+        .unwrap()
+        .remove("headState");
+    let t1 = engine(t1_config);
+    let t2 = engine(t2_config);
+    let t1_initial = serde_json::to_value(t1.initial_neural_evidence(&scope()).unwrap()).unwrap();
+    let t2_initial = serde_json::to_value(t2.initial_neural_evidence(&scope()).unwrap()).unwrap();
+    assert_eq!(t1_initial["headSha256"], t2_initial["headSha256"]);
+    assert_eq!(t1_initial["encoderSha256"], t2_initial["encoderSha256"]);
 
     let semantic = semantics("temporal", "residual", "query");
     let engine = engine(config(

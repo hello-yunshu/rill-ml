@@ -109,6 +109,7 @@ pub struct TemporalSample {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum PoolMode {
     Query,
     Mean,
@@ -192,6 +193,15 @@ impl TemporalTinyTransformer {
 
     pub fn config(&self) -> &TemporalConfig {
         &self.config
+    }
+
+    /// Bind the externally signed training contract after deserializing an
+    /// encoder state. This changes metadata only; parameters and optimizer
+    /// state are untouched. Callers must validate the semantics first.
+    pub fn bind_semantics(&mut self, config: TemporalConfig) -> Result<(), String> {
+        config.validate()?;
+        self.config = config;
+        self.validate()
     }
 
     pub fn parameters(&self) -> &[f64] {
