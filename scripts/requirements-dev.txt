@@ -8,4 +8,4 @@
 # re-run the full release matrix before changing either tool.
 
 maturin==1.14.1
-pytest==8.4.2
+pytest==9.0.3
