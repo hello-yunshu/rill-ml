@@ -27,11 +27,14 @@ def digest(path: Path) -> str:
 
 
 def build(root: Path, files: list[str], *, version: str, source_sha: str,
-          workflow_sha: str, scope_sha256: str, preflight_sha256: str) -> dict:
+          workflow_sha: str, scope_sha256: str, workflow_scope_sha256: str,
+          preflight_sha256: str) -> dict:
     if not SHA.fullmatch(source_sha) or not SHA.fullmatch(workflow_sha):
         raise ValueError("source and workflow SHA must be 40 lowercase hex characters")
     if not SHA256.fullmatch(scope_sha256):
         raise ValueError("scope SHA-256 must be 64 lowercase hex characters")
+    if not SHA256.fullmatch(workflow_scope_sha256):
+        raise ValueError("workflow scope SHA-256 must be 64 lowercase hex characters")
     if not SHA256.fullmatch(preflight_sha256):
         raise ValueError("preflight SHA-256 must be 64 lowercase hex characters")
     assets = []
@@ -60,6 +63,7 @@ def build(root: Path, files: list[str], *, version: str, source_sha: str,
         "release_source_sha": source_sha,
         "release_workflow_sha": workflow_sha,
         "scope_sha256": scope_sha256,
+        "workflow_scope_sha256": workflow_scope_sha256,
         "preflight_sha256": preflight_sha256,
         "assets": assets,
     }
@@ -67,17 +71,22 @@ def build(root: Path, files: list[str], *, version: str, source_sha: str,
 
 def verify(root: Path, manifest: dict, *, source_sha: str | None = None,
            workflow_sha: str | None = None, version: str | None = None,
-           scope_sha256: str | None = None, preflight_sha256: str | None = None) -> None:
+           scope_sha256: str | None = None, workflow_scope_sha256: str | None = None,
+           preflight_sha256: str | None = None) -> None:
     if not isinstance(manifest, dict) or manifest.get("schema") != SCHEMA:
         raise ValueError("unsupported PREPARED_ASSETS schema")
     preflight = manifest.get("preflight_sha256")
     if not isinstance(preflight, str) or not SHA256.fullmatch(preflight):
         raise ValueError("PREPARED_ASSETS lacks a valid preflight_sha256")
+    workflow_scope = manifest.get("workflow_scope_sha256")
+    if not isinstance(workflow_scope, str) or not SHA256.fullmatch(workflow_scope):
+        raise ValueError("PREPARED_ASSETS lacks a valid workflow_scope_sha256")
     expected = {
         "release_source_sha": source_sha,
         "release_workflow_sha": workflow_sha,
         "version": version,
         "scope_sha256": scope_sha256,
+        "workflow_scope_sha256": workflow_scope_sha256,
         "preflight_sha256": preflight_sha256,
     }
     for key, value in expected.items():
@@ -119,6 +128,7 @@ def main() -> int:
     parser.add_argument("--workflow-sha")
     parser.add_argument("--version")
     parser.add_argument("--scope-sha256")
+    parser.add_argument("--workflow-scope-sha256")
     parser.add_argument("--preflight-sha256")
     parser.add_argument("--write", action="store_true", help="create manifest from --files")
     parser.add_argument("--files", nargs="*", default=[])
@@ -130,6 +140,7 @@ def main() -> int:
             "workflow_sha": args.workflow_sha,
             "version": args.version,
             "scope_sha256": args.scope_sha256,
+            "workflow_scope_sha256": args.workflow_scope_sha256,
             "preflight_sha256": args.preflight_sha256,
         }
         missing = [key for key, value in required.items() if not value]
@@ -142,6 +153,7 @@ def main() -> int:
         manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
         verify(root, manifest, source_sha=args.source_sha, workflow_sha=args.workflow_sha,
                version=args.version, scope_sha256=args.scope_sha256,
+               workflow_scope_sha256=args.workflow_scope_sha256,
                preflight_sha256=args.preflight_sha256)
         print(f"PREPARED_ASSETS verified: {len(manifest['assets'])} files")
     return 0

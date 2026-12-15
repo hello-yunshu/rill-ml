@@ -231,14 +231,17 @@ jobs:
           TAG: ${{ steps.version.outputs.tag }}
           TARGET_SHA: ${{ github.event.workflow_run.head_sha }}
           PREFLIGHT_SHA256: ${{ vars.RILLML_PREFLIGHT_SHA256 || '' }}
+          SCOPE_SHA256: ${{ vars.RILLML_FINAL_SCOPE_SHA256 || '' }}
         run: |
           set -euo pipefail
           test -f release-scope.json
           [[ "$PREFLIGHT_SHA256" =~ ^[0-9a-f]{64}$ ]]
-          scope_sha="$(sha256sum release-scope.json | awk '{print $1}')"
+          [[ "$SCOPE_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          workflow_scope_sha="$(sha256sum release-scope.json | awk '{print $1}')"
           gh workflow run pipeline.yml --ref main \
             -f tag="$TAG" \
             -f release_phase=prepare \
             -f source_sha="$TARGET_SHA" \
-            -f scope_sha256="$scope_sha" \
+            -f scope_sha256="$SCOPE_SHA256" \
+            -f workflow_scope_sha256="$workflow_scope_sha" \
             -f preflight_sha256="$PREFLIGHT_SHA256"

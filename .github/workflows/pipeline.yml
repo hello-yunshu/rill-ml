@@ -26,7 +26,11 @@ on:
         required: false
         type: string
       scope_sha256:
-        description: Frozen release-scope.json SHA-256 bound by PREPARED_ASSETS
+        description: Frozen independent FINAL_SCOPE.json SHA-256 (contract scope ledger)
+        required: false
+        type: string
+      workflow_scope_sha256:
+        description: Checked-in release-scope.json allowlist SHA-256
         required: false
         type: string
       prepared_sha256:
@@ -697,6 +701,7 @@ jobs:
           SOURCE_SHA: ${{ inputs.source_sha }}
           PREPARE_RUN_ID: ${{ inputs.prepare_run_id }}
           SCOPE_SHA256: ${{ inputs.scope_sha256 }}
+          WORKFLOW_SCOPE_SHA256: ${{ inputs.workflow_scope_sha256 }}
           PREPARED_SHA256: ${{ inputs.prepared_sha256 }}
           PREFLIGHT_SHA256: ${{ inputs.preflight_sha256 }}
         run: |
@@ -704,6 +709,7 @@ jobs:
           [[ "$PHASE" == prepare || "$PHASE" == publish ]]
           [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$SCOPE_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$WORKFLOW_SCOPE_SHA256" =~ ^[0-9a-f]{64}$ ]]
           [[ "$PREFLIGHT_SHA256" =~ ^[0-9a-f]{64}$ ]]
           if [[ "$PHASE" == publish ]]; then
             [[ "$PREPARE_RUN_ID" =~ ^[0-9]+$ ]]
@@ -724,6 +730,7 @@ jobs:
           TAG: ${{ env.RELEASE_TAG }}
           SOURCE_SHA: ${{ inputs.source_sha }}
           SCOPE_SHA256: ${{ inputs.scope_sha256 }}
+          WORKFLOW_SCOPE_SHA256: ${{ inputs.workflow_scope_sha256 }}
           PHASE: ${{ inputs.release_phase }}
         shell: bash
         run: |
@@ -748,7 +755,7 @@ jobs:
           fi
           test -f release-scope.json
           actual_scope="$(sha256sum release-scope.json | awk '{print $1}')"
-          test "$actual_scope" = "$SCOPE_SHA256"
+          test "$actual_scope" = "$WORKFLOW_SCOPE_SHA256"
           python3 scripts/release_scope.py --version "${TAG#v}" --output /tmp/release-scope.generated.json
           cmp release-scope.json /tmp/release-scope.generated.json
           echo "tag_sha=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
@@ -1506,6 +1513,7 @@ jobs:
       - name: Bind every prepared file into PREPARED_ASSETS
         env:
           SCOPE_SHA256: ${{ inputs.scope_sha256 }}
+          WORKFLOW_SCOPE_SHA256: ${{ inputs.workflow_scope_sha256 }}
           WORKFLOW_SHA: ${{ github.sha }}
           PREFLIGHT_SHA256: ${{ inputs.preflight_sha256 }}
         run: |
@@ -1513,7 +1521,7 @@ jobs:
           test -n "$SCOPE_SHA256"
           mkdir -p dist/scope
           cp release-scope.json dist/scope/release-scope.json
-          test "$(sha256sum dist/scope/release-scope.json | awk '{print $1}')" = "$SCOPE_SHA256"
+          test "$(sha256sum dist/scope/release-scope.json | awk '{print $1}')" = "$WORKFLOW_SCOPE_SHA256"
           mapfile -t files < <(find dist -type f ! -name PREPARED_ASSETS.json -print | sort)
           python3 scripts/release_prepared_assets.py \
             --root dist --manifest dist/PREPARED_ASSETS.json --write \
@@ -1521,6 +1529,7 @@ jobs:
             --source-sha "${{ inputs.source_sha }}" \
             --workflow-sha "$WORKFLOW_SHA" \
             --scope-sha256 "$SCOPE_SHA256" \
+            --workflow-scope-sha256 "$WORKFLOW_SCOPE_SHA256" \
             --preflight-sha256 "$PREFLIGHT_SHA256" \
             --files "${files[@]#dist/}"
           sha256sum dist/PREPARED_ASSETS.json | tee PREPARED_ASSETS.sha256
@@ -1563,6 +1572,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PREPARE_RUN_ID: ${{ inputs.prepare_run_id }}
           SCOPE_SHA256: ${{ inputs.scope_sha256 }}
+          WORKFLOW_SCOPE_SHA256: ${{ inputs.workflow_scope_sha256 }}
           SOURCE_SHA: ${{ inputs.source_sha }}
           EXPECTED_PREPARED_SHA256: ${{ inputs.prepared_sha256 }}
           PREFLIGHT_SHA256: ${{ inputs.preflight_sha256 }}
@@ -1580,12 +1590,13 @@ jobs:
             --root prepared/dist --manifest prepared/dist/PREPARED_ASSETS.json \
             --source-sha "$SOURCE_SHA" --workflow-sha "$workflow_sha" \
             --version "${RELEASE_TAG#v}" --scope-sha256 "$SCOPE_SHA256" \
+            --workflow-scope-sha256 "$WORKFLOW_SCOPE_SHA256" \
             --preflight-sha256 "$PREFLIGHT_SHA256"
           expected="$(awk '{print $1}' prepared/PREPARED_ASSETS.sha256)"
           actual="$(sha256sum prepared/dist/PREPARED_ASSETS.json | awk '{print $1}')"
           test "$expected" = "$actual"
           test "$actual" = "$EXPECTED_PREPARED_SHA256"
-          test "$(sha256sum prepared/dist/scope/release-scope.json | awk '{print $1}')" = "$SCOPE_SHA256"
+          test "$(sha256sum prepared/dist/scope/release-scope.json | awk '{print $1}')" = "$WORKFLOW_SCOPE_SHA256"
           echo "sha256=$actual" >> "$GITHUB_OUTPUT"
           echo "workflow_sha=$workflow_sha" >> "$GITHUB_OUTPUT"
 
@@ -1621,6 +1632,7 @@ jobs:
       - name: Reverify bytes and approved manifest digest after environment approval
         env:
           SCOPE_SHA256: ${{ inputs.scope_sha256 }}
+          WORKFLOW_SCOPE_SHA256: ${{ inputs.workflow_scope_sha256 }}
           SOURCE_SHA: ${{ inputs.source_sha }}
           EXPECTED_PREPARED_SHA256: ${{ needs.verify-prepared.outputs.prepared_sha256 }}
           EXPECTED_WORKFLOW_SHA: ${{ needs.verify-prepared.outputs.workflow_sha }}
@@ -1629,11 +1641,12 @@ jobs:
           set -euo pipefail
           actual="$(sha256sum prepared/dist/PREPARED_ASSETS.json | awk '{print $1}')"
           test "$actual" = "$EXPECTED_PREPARED_SHA256"
-          test "$(sha256sum prepared/dist/scope/release-scope.json | awk '{print $1}')" = "$SCOPE_SHA256"
+          test "$(sha256sum prepared/dist/scope/release-scope.json | awk '{print $1}')" = "$WORKFLOW_SCOPE_SHA256"
           python3 scripts/release_prepared_assets.py \
             --root prepared/dist --manifest prepared/dist/PREPARED_ASSETS.json \
             --source-sha "$SOURCE_SHA" --workflow-sha "$EXPECTED_WORKFLOW_SHA" \
             --version "${RELEASE_TAG#v}" --scope-sha256 "$SCOPE_SHA256" \
+            --workflow-scope-sha256 "$WORKFLOW_SCOPE_SHA256" \
             --preflight-sha256 "$PREFLIGHT_SHA256"
       - name: Resolve release channel from the approved version
         id: version

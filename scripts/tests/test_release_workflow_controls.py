@@ -109,13 +109,19 @@ class ReleaseWorkflowControlTest(unittest.TestCase):
         prepare = job_block(PIPELINE, "prepare-assets")
         verify = job_block(PIPELINE, "verify-prepared")
         publish = job_block(PIPELINE, "publish-approved")
+        self.assertIn("scope_sha256:", PIPELINE)
+        self.assertIn("workflow_scope_sha256:", PIPELINE)
         self.assertIn("preflight_sha256:", PIPELINE)
+        self.assertIn('[[ "$WORKFLOW_SCOPE_SHA256" =~ ^[0-9a-f]{64}$ ]]', admission)
         self.assertIn('[[ "$PREFLIGHT_SHA256" =~ ^[0-9a-f]{64}$ ]]', admission)
         for block in (prepare, verify, publish):
             self.assertIn("--preflight-sha256", block)
             self.assertIn("PREFLIGHT_SHA256", block)
         self.assertIn("vars.RILLML_PREFLIGHT_SHA256", AUTO)
+        self.assertIn("vars.RILLML_FINAL_SCOPE_SHA256", AUTO)
         self.assertIn("-f preflight_sha256=", AUTO)
+        self.assertIn("-f scope_sha256=", AUTO)
+        self.assertIn("-f workflow_scope_sha256=", AUTO)
 
     def test_main_and_workflow_sha_are_stationary_through_publish(self) -> None:
         admission = job_block(PIPELINE, "release-admission")
@@ -125,6 +131,8 @@ class ReleaseWorkflowControlTest(unittest.TestCase):
         tag_step = publish[publish.index("Create or verify the immutable tag"):]
         self.assertIn('test "$main_sha" = "$SOURCE_SHA"', tag_step)
         self.assertIn('test "$GITHUB_SHA" = "$SOURCE_SHA"', tag_step)
+        gitignore = (ROOT / ".gitignore").read_text(encoding="utf-8")
+        self.assertIn("/prepared/", gitignore)
 
 
 if __name__ == "__main__":
