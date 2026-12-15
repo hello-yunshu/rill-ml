@@ -199,7 +199,10 @@ build_zig() {
   # The Zig artefacts live outside cargo's `target/<triple>/release` tree so a
   # later `cargo build` cannot silently replace the binary this manifest
   # describes.
-  [[ -z "$OUT" ]] && OUT="$prefix/bin/rill-pack-zig"
+  if [[ -z "$OUT" ]]; then
+    OUT="$prefix/bin/rill-pack-zig"
+    [[ "$TARGET" == *windows* ]] && OUT="$OUT.exe"
+  fi
   local out_name
   out_name="$(basename "$OUT")"
   local name_ok=0
@@ -220,6 +223,9 @@ build_zig() {
     # existing link would corrupt the cargo artefact.
     rm -f "$OUT"
     cp "$built_bin" "$OUT"
+  elif [[ "$TARGET" == *windows* && "$OUT" != *.exe ]]; then
+    echo "build-rill-pack: Windows output must use .exe: $OUT" >&2
+    return 2
   fi
 }
 

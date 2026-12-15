@@ -904,6 +904,8 @@ def suite_historical(runner: Runner, assets: str | None, key_id: str | None, pub
 def derive_public_key(zig_binary: str, seed: str, zig_tools: str | None = None) -> str:
     tools_dir = zig_tools or os.path.dirname(os.path.abspath(zig_binary))
     keygen = os.path.join(tools_dir, "keygen")
+    if os.name == "nt" and not os.path.isfile(keygen + ".exe"):
+        keygen += ".exe"
     if not os.access(keygen, os.X_OK):
         raise SystemExit(f"contract tests: keygen probe missing next to {zig_binary}")
     completed = subprocess.run([keygen, seed], stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)

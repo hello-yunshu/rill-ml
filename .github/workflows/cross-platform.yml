@@ -189,6 +189,8 @@ jobs:
       - name: Install pinned Zig (default rill-pack implementation)
         run: echo "ZIG=$(bash scripts/install-zig.sh)" >> "$GITHUB_ENV"
       - name: Native x86_64 GNU gate (fmt / clippy / test / doc / runtime smoke)
+        env:
+          RILL_PACK_IMPL: zig
         run: ./scripts/qemu-cross-gate.sh x86_64-unknown-linux-gnu
 
   linux-aarch64-gnu:
@@ -213,6 +215,7 @@ jobs:
         run: echo "ZIG=$(bash scripts/install-zig.sh)" >> "$GITHUB_ENV"
       - name: Native ARM64 GNU gate (test / doc / runtime smoke)
         env:
+          RILL_PACK_IMPL: zig
           # The executable ARM64 runner exercises the same backend policy as
           # OHOS without claiming HarmonyOS device execution. This flag is
           # compile-time only and is never set by release builds.
@@ -276,6 +279,8 @@ jobs:
       - name: Install pinned Zig (default rill-pack implementation)
         run: echo "ZIG=$(bash scripts/install-zig.sh)" >> "$GITHUB_ENV"
       - name: Build + execute x86_64 musl Runtime
+        env:
+          RILL_PACK_IMPL: zig
         run: ./scripts/musl-gate.sh x86_64-unknown-linux-musl
 
   linux-aarch64-musl:
@@ -296,6 +301,8 @@ jobs:
       - name: Install pinned Zig (default rill-pack implementation)
         run: echo "ZIG=$(bash scripts/install-zig.sh)" >> "$GITHUB_ENV"
       - name: Build + execute ARM64 musl Runtime
+        env:
+          RILL_PACK_IMPL: zig
         run: ./scripts/musl-gate.sh aarch64-unknown-linux-musl
 
   # ────────────────────────────────────────────────────────────────────────
@@ -323,6 +330,8 @@ jobs:
       - name: Install pinned Zig (default rill-pack implementation)
         run: echo "ZIG=$(bash scripts/install-zig.sh)" >> "$GITHUB_ENV"
       - name: RISC-V64 direct QEMU gate (test + runtime + WASM handler)
+        env:
+          RILL_PACK_IMPL: zig
         run: ./scripts/qemu-cross-gate.sh riscv64gc-unknown-linux-gnu
 
   # ────────────────────────────────────────────────────────────────────────
@@ -353,6 +362,8 @@ jobs:
       - name: Install pinned Zig (default rill-pack implementation)
         run: echo "ZIG=$(bash scripts/install-zig.sh)" >> "$GITHUB_ENV"
       - name: LoongArch64 direct QEMU gate (test + runtime + Pulley WASM handler)
+        env:
+          RILL_PACK_IMPL: zig
         run: ./scripts/loongarch-cross-gate.sh
 
   # ────────────────────────────────────────────────────────────────────────

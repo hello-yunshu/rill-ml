@@ -54,22 +54,25 @@ else
   mkdir -p "$WORK"
 fi
 
-RUST_PACK="${RUST_PACK:-$ROOT/target/release/rill-pack}"
+exe_suffix=""
+[[ "${OS:-}" == "Windows_NT" ]] && exe_suffix=".exe"
+RUST_PACK="${RUST_PACK:-$ROOT/target/release/rill-pack$exe_suffix}"
 HOST_TRIPLE="$(rustc -vV 2>/dev/null | awk '/^host: / {print $2}' || true)"
 if [[ -z "${ZIG_PACK:-}" ]]; then
   # The Zig build writes to target/rill-pack-zig/<target>/bin (see
   # scripts/build-rill-pack.sh); prefer the host build so a cross-compiled
   # binary is never picked up by accident.
-  if [[ -n "$HOST_TRIPLE" && -x "$ROOT/target/rill-pack-zig/$HOST_TRIPLE/bin/rill-pack-zig" ]]; then
-    ZIG_PACK="$ROOT/target/rill-pack-zig/$HOST_TRIPLE/bin/rill-pack-zig"
+  host_zig="$ROOT/target/rill-pack-zig/$HOST_TRIPLE/bin/rill-pack-zig$exe_suffix"
+  if [[ -n "$HOST_TRIPLE" && -x "$host_zig" ]]; then
+    ZIG_PACK="$host_zig"
   else
-    ZIG_PACK="$(ls -t "$ROOT"/target/rill-pack-zig/*/bin/rill-pack-zig 2>/dev/null | head -1 || true)"
+    ZIG_PACK="$(ls -t "$ROOT"/target/rill-pack-zig/*/bin/rill-pack-zig$exe_suffix 2>/dev/null | head -1 || true)"
   fi
 fi
 ZIG_TOOLS="${ZIG_TOOLS:-}"
 if [[ -z "$ZIG_TOOLS" && -n "$ZIG_PACK" ]]; then
   default_zig_tools="$(dirname "$ZIG_PACK")"
-  if [[ ! -x "$default_zig_tools/keygen" ]]; then
+  if [[ ! -x "$default_zig_tools/keygen$exe_suffix" ]]; then
     # An --out copy may live outside the Zig prefix; its probe tools remain in
     # the canonical build directory. Prefer the matching optimization mode.
     if [[ "$ZIG_PACK" == *debug* ]]; then
@@ -77,7 +80,7 @@ if [[ -z "$ZIG_TOOLS" && -n "$ZIG_PACK" ]]; then
     else
       candidate="$ROOT/target/rill-pack-zig/${HOST_TRIPLE:-unknown}/bin"
     fi
-    [[ -x "$candidate/keygen" ]] && default_zig_tools="$candidate"
+    [[ -x "$candidate/keygen$exe_suffix" ]] && default_zig_tools="$candidate"
   fi
   ZIG_TOOLS="$default_zig_tools"
 fi

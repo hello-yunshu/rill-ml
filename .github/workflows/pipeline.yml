@@ -1741,7 +1741,7 @@ jobs:
               --expected-version "${{ needs.publish.outputs.version }}" \
               --expected-channel "${{ needs.publish.outputs.channel }}" \
               --runtime-id rill-runtime \
-              --rill-pack-bin "$PACK_RUST_BIN" \
+              --rill-pack-bin target/release/rill-pack \
               --log smoke-test/post-release-freebsd.json
       - uses: actions/upload-artifact@v7
         if: always()

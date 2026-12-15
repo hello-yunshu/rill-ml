@@ -148,6 +148,10 @@ struct StrictZipEntry {
     local_offset: u32,
 }
 
+fn zip_signature_bytes(signature: u32) -> [u8; 4] {
+    signature.to_le_bytes()
+}
+
 /// Reject ambiguous ZIP structures before the `zip` crate applies its
 /// permissive trailing-data and duplicate-name handling.
 ///
@@ -171,18 +175,25 @@ fn validate_zip_structure<R: Read + Seek>(
     let mut tail = vec![0u8; tail_len as usize];
     reader.read_exact(&mut tail)?;
 
+    let eocd_signature = zip_signature_bytes(ZIP_EOCD_SIGNATURE);
     let mut eocd = None;
-    for relative in (0..=tail.len() - ZIP_EOCD_LEN).rev() {
-        if read_u32(&tail, relative)? != ZIP_EOCD_SIGNATURE {
+    for relative in 0..=tail.len() - ZIP_EOCD_LEN {
+        if tail[relative..relative + 4] != eocd_signature {
             continue;
         }
-        let comment_len = read_u16(&tail, relative + 20)? as usize;
-        if relative + ZIP_EOCD_LEN + comment_len == tail.len() {
-            eocd = Some(relative);
-            break;
+        if eocd.is_some() {
+            // A second signature can be a real record or bytes embedded in the
+            // first comment. `zip` scans for the last one, so accepting both
+            // would let our directory checks describe a different archive.
+            return Err(invalid_zip("multiple ZIP end records are ambiguous"));
         }
+        eocd = Some(relative);
     }
-    let eocd = eocd.ok_or_else(|| invalid_zip("no exact ZIP end record"))?;
+    let eocd = eocd.ok_or_else(|| invalid_zip("no ZIP end record"))?;
+    let comment_len = read_u16(&tail, eocd + 20)? as usize;
+    if eocd + ZIP_EOCD_LEN + comment_len != tail.len() {
+        return Err(invalid_zip("trailing data after ZIP end record"));
+    }
     let eocd_offset = tail_start + eocd as u64;
 
     if read_u16(&tail, eocd + 4)? != 0
@@ -203,11 +214,24 @@ fn validate_zip_structure<R: Read + Seek>(
     }
 
     let central_size = read_u32(&tail, eocd + 12)? as u64;
-    let central_offset = read_u32(&tail, eocd + 16)? as u64;
-    let central_end = central_offset
+    let declared_central_offset = read_u32(&tail, eocd + 16)? as u64;
+    let central_end = declared_central_offset
         .checked_add(central_size)
         .ok_or_else(|| invalid_zip("ZIP central directory overflow"))?;
-    if central_end != eocd_offset {
+    // SFX prefixes are permitted: offsets in central/local records are relative
+    // to the actual archive start. Infer one base and require every structure
+    // to agree with it rather than rejecting a harmless executable wrapper.
+    let base = eocd_offset
+        .checked_sub(central_end)
+        .ok_or_else(|| invalid_zip("ZIP central directory extends beyond EOCD"))?;
+    let central_offset = declared_central_offset
+        .checked_add(base)
+        .ok_or_else(|| invalid_zip("ZIP central directory overflow"))?;
+    if central_offset
+        .checked_add(central_size)
+        .ok_or_else(|| invalid_zip("ZIP central directory overflow"))?
+        != eocd_offset
+    {
         return Err(invalid_zip("ZIP central directory does not end at EOCD"));
     }
     // Each central record has one name, extra and comment field, all u16.
@@ -245,10 +269,11 @@ fn validate_zip_structure<R: Read + Seek>(
             return Err(invalid_zip("truncated ZIP central record"));
         }
         let name_bytes = &central[header_end..header_end + name_len];
+        let is_directory = name_bytes.ends_with(b"/");
         let name = std::str::from_utf8(name_bytes)
             .map_err(|_| invalid_zip("ZIP entry name is not UTF-8"))?
             .to_owned();
-        if !names.insert(name.clone()) {
+        if !is_directory && !names.insert(name.clone()) {
             return Err(ArchiveError::Duplicate(name));
         }
         entries.push(StrictZipEntry {
@@ -266,7 +291,12 @@ fn validate_zip_structure<R: Read + Seek>(
     }
 
     for entry in entries {
-        let local_offset = entry.local_offset as u64;
+        if entry.name.ends_with('/') {
+            continue;
+        }
+        let local_offset = (entry.local_offset as u64)
+            .checked_add(base)
+            .ok_or_else(|| invalid_zip("ZIP local header offset overflow"))?;
         reader.seek(SeekFrom::Start(local_offset))?;
         let mut local = [0u8; ZIP_LOCAL_LEN];
         reader
@@ -883,6 +913,23 @@ mod tests {
             read_archive(Cursor::new(trailing), &["payload.bin"], limits),
             Err(ArchiveError::Zip(_))
         ));
+
+        let mut duplicate_eocd = zip.clone();
+        duplicate_eocd.extend_from_slice(&[0x50, 0x4b, 0x05, 0x06]);
+        duplicate_eocd.extend_from_slice(&[0u8; 18]);
+        assert!(matches!(
+            read_archive(Cursor::new(duplicate_eocd), &["payload.bin"], limits),
+            Err(ArchiveError::Zip(_))
+        ));
+
+        let mut sfx = zip.clone();
+        sfx.splice(0..0, b"SFX-PREFIX".iter().copied());
+        let files = read_archive(Cursor::new(sfx), &["payload.bin"], limits)
+            .expect("SFX prefix does not change relative ZIP offsets");
+        assert_eq!(
+            files.get("payload.bin").map(Vec::as_slice),
+            Some(&b"payload"[..])
+        );
 
         let mut local_name = zip;
         local_name[ZIP_LOCAL_LEN] ^= 0x01;
