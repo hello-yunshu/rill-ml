@@ -1,7 +1,7 @@
 {
   "schema": "rillml-release-control-v1",
   "release_enabled": false,
-  "target_version": "1.5.6",
+  "target_version": "1.9.0",
   "protected_prepare_required": true,
   "protected_publish_required": true,
   "note": "Fail-closed U0 lock. U6 may enable only the explicitly approved 1.9.0 preparation/publication path after M01-M13 and protected PREPARE/PUBLISH controls are effective."

@@ -278,9 +278,11 @@ def sync_security(security: pathlib.Path, version: str) -> int:
         return 0
     minor_line = f"{minor.group(1)}.{minor.group(2)}.x"
     count = 0
-    # Replace the supported row: "| 0.X.x   | :white_check_mark: |"
+    # Replace only the current-stable row. Older rows are intentional
+    # security-backport lines and must not be silently rewritten to the new
+    # minor release.
     pattern_supported = re.compile(
-        r"(^\| )\d+\.\d+\.x(\s*\| :white_check_mark: \|)", re.MULTILINE
+        r"(^\| `?)\d+\.\d+\.x(`?\s*\| Current stable \|)", re.MULTILINE
     )
     new_text, n = _replace(pattern_supported, rf"\g<1>{minor_line}\g<2>", text)
     count += n
@@ -293,6 +295,25 @@ def sync_security(security: pathlib.Path, version: str) -> int:
     if count:
         security.write_text(new_text, encoding="utf-8")
     return count
+
+
+def sync_readme_versions(readme: pathlib.Path, stable: str, preview: str) -> int:
+    """Keep the prose Stable/Preview group versions aligned with Cargo."""
+    text = readme.read_text(encoding="utf-8")
+    updated = re.sub(
+        r"(当前 Stable 组版本为 `)\d+\.\d+\.\d+(`，Preview 组为 `)\d+\.\d+\.\d+(`)",
+        rf"\g<1>{stable}\g<2>{preview}\g<3>",
+        text,
+    )
+    updated = re.sub(
+        r"(The Stable group is currently at `)\d+\.\d+\.\d+(`;\s*\nthe Preview group remains at `)\d+\.\d+\.\d+(`)",
+        rf"\g<1>{stable}\g<2>{preview}\g<3>",
+        updated,
+    )
+    if updated == text:
+        return 0
+    readme.write_text(updated, encoding="utf-8")
+    return 1
 
 
 def sync_changelog(changelog: pathlib.Path, version: str) -> int:
@@ -474,6 +495,12 @@ def main() -> int:
         root / "SECURITY.md",
         sync_security(root / "SECURITY.md", stable),
     ))
+    for readme_name in ("README.md", "README.en.md"):
+        targets.append((
+            readme_name + " (group versions)",
+            root / readme_name,
+            sync_readme_versions(root / readme_name, stable, preview),
+        ))
 
     # 8. CHANGELOG skeleton — follows Stable version.
     targets.append((

@@ -20,6 +20,18 @@ with the Rust-specific convention that 0.x releases may break the public API.
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-15
+
+### Product scope
+
+- This release ships the Stable Rust Core, Runtime, Handler API, protocol and
+  complete `rill-pack` CLI together with the separately named
+  `rill-pack-zig` pack-only tool. Unpublished Adaptive/intelligence research
+  candidates are excluded because they did not complete the required full
+  training, Validation and product admission. No new intelligence increment
+  or independent holdout result is claimed. Existing Stable APIs and signed
+  model/handler packs remain supported.
+
 ### Security
 
 - Upgrade the default WASM engine to Wasmtime 48.0.11 without disabling
@@ -36,6 +48,10 @@ with the Rust-specific convention that 0.x releases may break the public API.
   5.1.0 (RUSTSEC-2026-0620) and `pin-project-lite` to 0.2.19 so the shipped
   Runtime graph also clears the yanked releases and the December 2026 JSON
   advisories. No advisory ignore is added.
+- Reject ambiguous ZIP EOCD/central/local-header structures, duplicate payload
+  entries and trailing EOCD ambiguity before loading signed packs. Pack and
+  release-index signatures now use strict Ed25519 verification. Historical
+  signed 1.5.x model and handler assets remain compatible.
 
 ### Changed
 
@@ -54,6 +70,13 @@ with the Rust-specific convention that 0.x releases may break the public API.
   full CLI.
   `--impl zig` never falls back to Rust, and `<binary>.manifest.json` records
   the implementation, Zig version, optimisation mode, size and digest.
+
+### Performance
+
+- Handler loading reuses the SHA-256 digest computed during authenticated
+  checksum verification for the manifest module digest check. On the local
+  4 MiB handler benchmark, matched median inspect time fell from 18.37 ms to
+  11.14 ms (39.3%); this is not a claim for every platform or pack size.
 
 ### Fixed
 
@@ -1780,9 +1803,11 @@ by River but implemented independently.
 - Only `f64` is supported. Dense `&[f64]` feature slices only; no
   `HashMap<String, f64>`.
 
-[Unreleased]: https://github.com/hello-yunshu/rill-ml/compare/v1.5.5...HEAD
+[Unreleased]: https://github.com/hello-yunshu/rill-ml/compare/v1.9.0...HEAD
+[1.9.0]: https://github.com/hello-yunshu/rill-ml/releases/tag/v1.9.0
 [1.5.6]: https://github.com/hello-yunshu/rill-ml/releases/tag/v1.5.6
 [1.5.5]: https://github.com/hello-yunshu/rill-ml/releases/tag/v1.5.5
+[1.5.3]: https://github.com/hello-yunshu/rill-ml/releases/tag/v1.5.3
 [1.5.2]: https://github.com/hello-yunshu/rill-ml/releases/tag/v1.5.2
 [1.5.1]: https://github.com/hello-yunshu/rill-ml/releases/tag/v1.5.1
 [1.5.0]: https://github.com/hello-yunshu/rill-ml/releases/tag/v1.5.0

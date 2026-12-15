@@ -168,6 +168,35 @@ class SyncVersionHelpersTest(unittest.TestCase):
             self.assertEqual(sync_version.sync_roadmap(roadmap, "0.8.1"), 0)
             self.assertEqual(sync_version.sync_roadmap(roadmap, "0.8.1"), 0)
 
+    def test_sync_security_updates_only_current_stable_row(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_name:
+            security = pathlib.Path(temp_name) / "SECURITY.md"
+            original = (
+                "| Version line | Status | Supported | Channel |\n"
+                "| --- | --- | --- | --- |\n"
+                "| `1.5.x` | Current stable | yes | stable |\n"
+                "| `1.3.x` | Previous stable line | security only | immutable |\n"
+            ).replace(" yes ", " :white_check_mark: ")
+            security.write_text(original, encoding="utf-8")
+            self.assertEqual(sync_version.sync_security(security, "1.9.0"), 1)
+            text = security.read_text(encoding="utf-8")
+            self.assertIn("`1.9.x` | Current stable", text)
+            self.assertIn("`1.3.x` | Previous stable line", text)
+            self.assertNotIn("`1.5.x` | Current stable", text)
+            self.assertEqual(sync_version.sync_security(security, "1.9.0"), 0)
+
+    def test_sync_readme_group_versions(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_name:
+            readme = pathlib.Path(temp_name) / "README.en.md"
+            original = (
+                "The Stable group is currently at `1.5.6`;\n"
+                "the Preview group remains at `0.15.0`.\n"
+            )
+            readme.write_text(original, encoding="utf-8")
+            self.assertEqual(sync_version.sync_readme_versions(readme, "1.9.0", "0.15.0"), 1)
+            self.assertIn("currently at `1.9.0`", readme.read_text(encoding="utf-8"))
+            self.assertEqual(sync_version.sync_readme_versions(readme, "1.9.0", "0.15.0"), 0)
+
     def test_sync_changelog_is_idempotent(self) -> None:
         with tempfile.TemporaryDirectory() as temp_name:
             temp = pathlib.Path(temp_name)

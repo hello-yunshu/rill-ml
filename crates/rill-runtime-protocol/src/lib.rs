@@ -935,8 +935,7 @@ mod tests {
 
     #[test]
     fn historical_v151_pm_adapter_index_remains_readable() {
-        let fixture =
-            include_str!("../../../tests/fixtures/legacy/rill-v1.5.1-pm-adapter-index.json");
+        let fixture = include_str!("../tests/fixtures/legacy/rill-v1.5.1-pm-adapter-index.json");
         let index: SignedReleaseIndex = serde_json::from_str(fixture).unwrap();
         assert_eq!(index.payload.schema_version, RELEASE_INDEX_SCHEMA_VERSION);
         assert_eq!(index.payload.artifacts.len(), 1);
