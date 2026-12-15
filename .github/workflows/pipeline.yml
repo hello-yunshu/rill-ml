@@ -1,5 +1,5 @@
 name: CI / Release
-run-name: ${{ github.event_name == 'workflow_dispatch' && (inputs.verification_only == true && format('Verification {0}', inputs.tag) || format('Release {0}', inputs.tag)) || 'CI' }}
+run-name: ${{ github.event_name == 'workflow_dispatch' && (inputs.verification_only == true && format('Verification {0}', inputs.tag) || format('{0} {1}', inputs.release_phase == 'prepare' && 'Prepare' || 'Release', inputs.tag)) || 'CI' }}
 
 on:
   pull_request:
@@ -8,8 +8,38 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing version tag to publish (e.g. v0.7.0)
+        description: Target version (v1.9.0); PUBLISH requires the existing immutable tag
         required: true
+        type: string
+      release_phase:
+        description: prepare builds/signs/verifies without public upload; publish promotes a prepared run
+        required: false
+        default: publish
+        type: choice
+        options: [prepare, publish]
+      source_sha:
+        description: Exact reviewed main source SHA (required for prepare)
+        required: false
+        type: string
+      prepare_run_id:
+        description: Completed PREPARE run ID whose artifact is promoted (required for publish)
+        required: false
+        type: string
+      scope_sha256:
+        description: Frozen independent FINAL_SCOPE.json SHA-256 (contract scope ledger)
+        required: false
+        type: string
+      workflow_scope_sha256:
+        description: Checked-in release-scope.json allowlist SHA-256
+        required: false
+        type: string
+      prepared_sha256:
+        description: Exact PREPARED_ASSETS.json SHA-256 approved for PUBLISH (publish only)
+        required: false
+        type: string
+      preflight_sha256:
+        description: Frozen independent M01–M12 + same-SHA admission snapshot SHA-256
+        required: false
         type: string
       verification_only:
         description: Run read-only CI verification and skip all release jobs
@@ -21,7 +51,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: pipeline-${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+  group: pipeline-${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && format('release-{0}', inputs.tag) || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -29,6 +59,7 @@ env:
   RUSTFLAGS: "-D warnings"
   PUBLISHER_KEY_ID: rillml-examples-2026-001
   RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+  RELEASE_PHASE: ${{ inputs.release_phase || 'publish' }}
   RILL_PUBLIC_KEY_HEX: 29fd1fc2f22bd7e405aec167ff0a0d8de791f011c415075d4c5f9f64fd93fc2e
   # Rust always owns the complete CLI and release-index commands. Zig is an
   # optional pack-only verifier/producer selected explicitly in `publish`.
@@ -661,7 +692,29 @@ jobs:
     permissions:
       actions: read
       contents: read
+    outputs:
+      source_sha: ${{ steps.resolve.outputs.tag_sha }}
     steps:
+      - name: Validate phase-specific identity inputs
+        env:
+          PHASE: ${{ inputs.release_phase }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+          PREPARE_RUN_ID: ${{ inputs.prepare_run_id }}
+          SCOPE_SHA256: ${{ inputs.scope_sha256 }}
+          WORKFLOW_SCOPE_SHA256: ${{ inputs.workflow_scope_sha256 }}
+          PREPARED_SHA256: ${{ inputs.prepared_sha256 }}
+          PREFLIGHT_SHA256: ${{ inputs.preflight_sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$PHASE" == prepare || "$PHASE" == publish ]]
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$SCOPE_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$WORKFLOW_SCOPE_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$PREFLIGHT_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          if [[ "$PHASE" == publish ]]; then
+            [[ "$PREPARE_RUN_ID" =~ ^[0-9]+$ ]]
+            [[ "$PREPARED_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          fi
       - uses: actions/checkout@v7 # v7
         with:
           persist-credentials: false
@@ -669,23 +722,49 @@ jobs:
       - name: Enforce fail-closed source release lock
         shell: bash
         run: python3 scripts/release_lock.py
-      - name: Resolve the release tag commit SHA
+      - name: Resolve and validate the exact source commit
         id: resolve
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ env.RELEASE_TAG }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+          SCOPE_SHA256: ${{ inputs.scope_sha256 }}
+          WORKFLOW_SCOPE_SHA256: ${{ inputs.workflow_scope_sha256 }}
+          PHASE: ${{ inputs.release_phase }}
         shell: bash
         run: |
           set -euo pipefail
-          git fetch --depth=1 origin "refs/tags/$TAG:refs/tags/$TAG"
-          tag_sha="$(git rev-parse "$TAG^{commit}")"
-          echo "tag_sha=$tag_sha" >> "$GITHUB_OUTPUT"
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          # Both phases require a stationary main and the same workflow
+          # revision that was approved. A docs/archive commit during approval
+          # creates a new release identity and needs a fresh review/approval.
+          main_sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq .object.sha)"
+          test "$main_sha" = "$SOURCE_SHA"
+          test "$GITHUB_SHA" = "$SOURCE_SHA"
+          # A tag is optional before PUBLISH approval. If a same-SHA retry
+          # already created it, verify that immutable identity here.
+          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/$TAG" >/tmp/release-tag-ref.json 2>/dev/null; then
+            tag_type="$(python3 -c 'import json; print(json.load(open("/tmp/release-tag-ref.json"))["object"]["type"])')"
+            if [[ "$tag_type" == "tag" ]]; then
+              tag_sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/$TAG" --jq .object.sha | xargs -I{} gh api "repos/${GITHUB_REPOSITORY}/git/tags/{}" --jq .object.sha)"
+            else
+              tag_sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/$TAG" --jq .object.sha)"
+            fi
+            test "$tag_sha" = "$SOURCE_SHA"
+          fi
+          test -f release-scope.json
+          actual_scope="$(sha256sum release-scope.json | awk '{print $1}')"
+          test "$actual_scope" = "$WORKFLOW_SCOPE_SHA256"
+          python3 scripts/release_scope.py --version "${TAG#v}" --output /tmp/release-scope.generated.json
+          cmp release-scope.json /tmp/release-scope.generated.json
+          echo "tag_sha=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
       - name: Run release admission (CI / Cross-Platform / Security same-SHA)
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ env.RELEASE_TAG }}
           TAG_SHA: ${{ steps.resolve.outputs.tag_sha }}
           CURRENT_RUN_ID: ${{ github.run_id }}
+          PHASE: ${{ inputs.release_phase }}
         shell: bash
         run: |
           set -euo pipefail
@@ -696,7 +775,7 @@ jobs:
 
   package-check:
     name: cargo package dry-run
-    if: github.event_name == 'workflow_dispatch' && inputs.verification_only != true
+    if: github.event_name == 'workflow_dispatch' && inputs.verification_only != true && inputs.release_phase == 'prepare'
     needs: release-admission
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -704,7 +783,6 @@ jobs:
       - uses: actions/checkout@v7 # v7
         with:
           persist-credentials: false
-          ref: ${{ env.RELEASE_TAG }}
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2 # v2
       - name: Package and verify only Stable crates
@@ -765,7 +843,7 @@ jobs:
 
   build-runtime:
     name: Runtime ${{ matrix.target_os }} ${{ matrix.target_arch }}
-    if: github.event_name == 'workflow_dispatch' && inputs.verification_only != true
+    if: github.event_name == 'workflow_dispatch' && inputs.verification_only != true && inputs.release_phase == 'prepare'
     needs: package-check
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
@@ -800,7 +878,6 @@ jobs:
       - uses: actions/checkout@v7 # v7
         with:
           persist-credentials: false
-          ref: ${{ env.RELEASE_TAG }}
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: 1.96.0
@@ -919,7 +996,7 @@ jobs:
   # index.
   build-runtime-cross:
     name: Runtime cross ${{ matrix.target_os }} ${{ matrix.target_arch }} ${{ matrix.libc }}
-    if: github.event_name == 'workflow_dispatch' && inputs.verification_only != true
+    if: github.event_name == 'workflow_dispatch' && inputs.verification_only != true && inputs.release_phase == 'prepare'
     needs: package-check
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -997,7 +1074,6 @@ jobs:
       - uses: actions/checkout@v7 # v7
         with:
           persist-credentials: false
-          ref: ${{ env.RELEASE_TAG }}
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: 1.96.0
@@ -1051,7 +1127,7 @@ jobs:
   # cross-build.
   build-runtime-freebsd:
     name: Runtime freebsd x86_64 native VM
-    if: github.event_name == 'workflow_dispatch' && inputs.verification_only != true
+    if: github.event_name == 'workflow_dispatch' && inputs.verification_only != true && inputs.release_phase == 'prepare'
     needs: package-check
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -1061,7 +1137,6 @@ jobs:
       - uses: actions/checkout@v7 # v7
         with:
           persist-credentials: false
-          ref: ${{ env.RELEASE_TAG }}
       - name: Build FreeBSD runtime in native VM
         uses: vmactions/freebsd-vm@v1
         with:
@@ -1086,7 +1161,7 @@ jobs:
 
   build-runtime-ohos:
     name: Runtime OHOS aarch64
-    if: github.event_name == 'workflow_dispatch' && inputs.verification_only != true
+    if: github.event_name == 'workflow_dispatch' && inputs.verification_only != true && inputs.release_phase == 'prepare'
     needs: package-check
     runs-on: ubuntu-24.04
     timeout-minutes: 180
@@ -1094,7 +1169,6 @@ jobs:
       - uses: actions/checkout@v7 # v7
         with:
           persist-credentials: false
-          ref: ${{ env.RELEASE_TAG }}
       - name: Install OHOS SDK dependencies
         run: |
           sudo apt-get update
@@ -1128,14 +1202,16 @@ jobs:
           path: dist/rill-runtime-*
           if-no-files-found: error
 
-  publish:
-    name: Sign and publish
-    if: github.event_name == 'workflow_dispatch' && inputs.verification_only != true
+  prepare-assets:
+    name: Prepare and sign release assets
+    if: github.event_name == 'workflow_dispatch' && inputs.verification_only != true && inputs.release_phase == 'prepare'
     needs: [build-runtime, build-runtime-cross, build-runtime-freebsd, build-runtime-ohos]
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
+    environment: rillml-release-prepare
     permissions:
-      contents: write
+      contents: read
+      actions: read
     outputs:
       version: ${{ steps.version.outputs.version }}
       is_prerelease: ${{ steps.version.outputs.is_prerelease }}
@@ -1147,25 +1223,22 @@ jobs:
       - uses: actions/checkout@v7 # v7
         with:
           persist-credentials: false
-          # Build assets are bound to RELEASE_TAG above. This job also runs
-          # release tooling (SBOM/index generators); use the workflow revision
-          # so an immutable same-tag retry can carry a reviewed tooling fix
-          # without rewriting the tag's source commit.
-          ref: ${{ github.sha }}
+          # Every built model/handler/index/crate must come from the exact
+          # approved source SHA, not from a possibly newer main checkout.
+          # github.sha is still recorded separately as the workflow revision.
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: 1.96.0
           targets: wasm32-unknown-unknown
-      - name: Resolve immutable tag commit for release identity
+      - name: Bind release identity to the reviewed source SHA
         id: release_identity
         shell: bash
         env:
-          TAG: ${{ env.RELEASE_TAG }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
         run: |
           set -euo pipefail
-          git fetch --depth=1 origin "refs/tags/$TAG:refs/tags/$TAG"
-          tag_ref="${TAG}^{}"
-          echo "commit=$(git rev-parse "$tag_ref")" >> "$GITHUB_OUTPUT"
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          echo "commit=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v8
         with:
           path: dist
@@ -1213,7 +1286,8 @@ jobs:
           RILL_PACK_PRODUCTION_IMPL: ${{ vars.RILL_PACK_PRODUCTION_IMPL || 'rust' }}
           RILL_PACK_ZIG_ACCEPTED_SHA: ${{ vars.RILL_PACK_ZIG_ACCEPTED_SHA || '' }}
           RILL_PACK_REQUIRE_CLEAN: "1"
-          RILL_PACK_EXPECTED_SHA: ${{ github.sha }}
+          RILL_PACK_EXPECTED_SHA: ${{ inputs.source_sha }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
         run: |
           set -euo pipefail
           ./scripts/build-rill-pack.sh --impl rust --out "$PACK_RUST_BIN"
@@ -1225,8 +1299,8 @@ jobs:
               echo "implementation=rust" >> "$GITHUB_OUTPUT"
               ;;
             zig)
-              if [[ "$RILL_PACK_ZIG_ACCEPTED_SHA" != "$GITHUB_SHA" ]]; then
-                echo "::error::Zig production use requires RILL_PACK_ZIG_ACCEPTED_SHA=$GITHUB_SHA for this exact workflow/source revision; refusing implicit or stale acceptance." >&2
+              if [[ "$RILL_PACK_ZIG_ACCEPTED_SHA" != "$SOURCE_SHA" ]]; then
+                echo "::error::Zig production use requires RILL_PACK_ZIG_ACCEPTED_SHA=$SOURCE_SHA for this exact source revision; refusing implicit or stale acceptance." >&2
                 exit 1
               fi
               export ZIG="$(bash scripts/install-zig.sh)"
@@ -1241,56 +1315,6 @@ jobs:
               exit 2
               ;;
           esac
-      - name: Publish Stable crates to crates.io (driven by release-plan.toml)
-        # 1.0 freeze: the publish list is driven entirely by
-        # ``release-plan.toml``.  Only the Stable group is published; Preview
-        # crates are never published by a Stable-version tag and must not appear in the
-        # loop.  This replaces the previous hardcoded list that included
-        # Preview crates and relied on crates.io returning "already exists"
-        # to skip them — that behaviour violated the release plan contract.
-        if: startsWith(env.RELEASE_TAG, 'v')
-        env:
-          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
-        run: |
-          set -euo pipefail
-          # Validate the release plan and emit the Stable publish order.
-          # ``--tag`` validates that the Stable version matches the release tag.
-          mapfile -t stable_crates < <(python3 scripts/parse_release_plan.py --list-stable --tag "$RELEASE_TAG")
-          if [ "${#stable_crates[@]}" -eq 0 ]; then
-            echo "::error::release-plan.toml [stable] has an empty crates list"
-            exit 1
-          fi
-          echo "Publishing ${#stable_crates[@]} Stable crates (driven by release-plan.toml):"
-          printf '  - %s\n' "${stable_crates[@]}"
-          for crate in "${stable_crates[@]}"; do
-            published=false
-            for attempt in {1..10}; do
-              if output=$(cargo publish -p "$crate" --no-verify 2>&1); then
-                echo "$output"
-                published=true
-                break
-              fi
-              if echo "$output" | grep -q "already exists"; then
-                echo "$crate already published, continuing"
-                published=true
-                break
-              elif echo "$output" | grep -Eq "failed to select a version|no matching package named" && [ "$attempt" -lt 10 ]; then
-                echo "Waiting for crates.io to index dependencies before publishing $crate (attempt $attempt/10)"
-                sleep 15
-              else
-                echo "$output"
-                exit 1
-              fi
-            done
-            if [ "$published" != true ]; then
-              echo "Timed out waiting to publish $crate"
-              exit 1
-            fi
-          done
-          # Verify that Preview crates were NOT published by this release tag.
-          mapfile -t preview_crates < <(python3 scripts/parse_release_plan.py --list-preview)
-          echo "Preview crates (NOT published by this release tag):"
-          printf '  - %s\n' "${preview_crates[@]}"
       - name: Verify existing channel index when present
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1442,6 +1466,32 @@ jobs:
             --index "dist/$INDEX_FILE" \
             --release-dir dist \
             --version "$VERSION"
+      - name: Package exact Stable crate archives for registry promotion
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist/crates
+          mapfile -t stable_crates < <(python3 scripts/parse_release_plan.py --list-stable --tag "$RELEASE_TAG")
+          mapfile -t stable_paths < <(python3 scripts/parse_release_plan.py --list-stable-paths --tag "$RELEASE_TAG")
+          patch_args=()
+          for record in "${stable_paths[@]}"; do
+            IFS=$'\t' read -r crate relative_path <<< "$record"
+            patch_args+=(--config "patch.crates-io.${crate}.path=\"${GITHUB_WORKSPACE}/${relative_path}\"")
+          done
+          for crate in "${stable_crates[@]}"; do
+            cargo package --locked --all-features -p "$crate" "${patch_args[@]}"
+            cp "target/package/${crate}-${{ steps.version.outputs.version }}.crate" dist/crates/
+          done
+          find target/package -mindepth 1 -maxdepth 1 -type d -print0 2>/dev/null | xargs -0 -r rm -rf
+      - name: Collect exact runtime third-party license notices
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/release_licenses.py --output dist/runtime-licenses
+          tar -C dist -czf "dist/rill-runtime-${VERSION}-licenses.tar.gz" runtime-licenses
+          test -s "dist/rill-runtime-${VERSION}-licenses.tar.gz"
       - name: Generate CycloneDX and SPDX SBOMs
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -1462,32 +1512,282 @@ jobs:
             --commit "${{ steps.release_identity.outputs.commit }}" \
             --output-dir dist \
             "${artifact_args[@]}"
-      - name: Publish versioned release
+      - name: Bind every prepared file into PREPARED_ASSETS
+        env:
+          SCOPE_SHA256: ${{ inputs.scope_sha256 }}
+          WORKFLOW_SCOPE_SHA256: ${{ inputs.workflow_scope_sha256 }}
+          WORKFLOW_SHA: ${{ github.sha }}
+          PREFLIGHT_SHA256: ${{ inputs.preflight_sha256 }}
+        run: |
+          set -euo pipefail
+          test -n "$SCOPE_SHA256"
+          mkdir -p dist/scope
+          cp release-scope.json dist/scope/release-scope.json
+          test "$(sha256sum dist/scope/release-scope.json | awk '{print $1}')" = "$WORKFLOW_SCOPE_SHA256"
+          mapfile -t files < <(find dist -type f ! -name PREPARED_ASSETS.json -print | sort)
+          python3 scripts/release_prepared_assets.py \
+            --root dist --manifest dist/PREPARED_ASSETS.json --write \
+            --version "${{ steps.version.outputs.version }}" \
+            --source-sha "${{ inputs.source_sha }}" \
+            --workflow-sha "$WORKFLOW_SHA" \
+            --scope-sha256 "$SCOPE_SHA256" \
+            --workflow-scope-sha256 "$WORKFLOW_SCOPE_SHA256" \
+            --preflight-sha256 "$PREFLIGHT_SHA256" \
+            --files "${files[@]#dist/}"
+          sha256sum dist/PREPARED_ASSETS.json | tee PREPARED_ASSETS.sha256
+      - name: Upload controlled PREPARE artifact (no public release)
+        uses: actions/upload-artifact@v7
+        with:
+          name: prepared-release-${{ inputs.source_sha }}
+          path: |
+            dist/**
+            PREPARED_ASSETS.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+  verify-prepared:
+    name: Verify PREPARED_ASSETS before PUBLISH approval
+    if: github.event_name == 'workflow_dispatch' && inputs.verification_only != true && inputs.release_phase == 'publish'
+    needs: release-admission
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      prepared_sha256: ${{ steps.prepared.outputs.sha256 }}
+      workflow_sha: ${{ steps.prepared.outputs.workflow_sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.prepare_run_id }}
+          name: prepared-release-${{ inputs.source_sha }}
+          path: prepared
+      - name: Verify PREPARE run and every byte before approval
+        id: prepared
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREPARE_RUN_ID: ${{ inputs.prepare_run_id }}
+          SCOPE_SHA256: ${{ inputs.scope_sha256 }}
+          WORKFLOW_SCOPE_SHA256: ${{ inputs.workflow_scope_sha256 }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+          EXPECTED_PREPARED_SHA256: ${{ inputs.prepared_sha256 }}
+          PREFLIGHT_SHA256: ${{ inputs.preflight_sha256 }}
+        run: |
+          set -euo pipefail
+          run_json="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/$PREPARE_RUN_ID")"
+          test "$(jq -r '.status' <<<"$run_json")" = completed
+          test "$(jq -r '.conclusion' <<<"$run_json")" = success
+          test "$(jq -r '.name' <<<"$run_json")" = "CI / Release"
+          test "$(jq -r '.event' <<<"$run_json")" = workflow_dispatch
+          test "$(jq -r '.head_branch' <<<"$run_json")" = main
+          test "$(jq -r '.display_title' <<<"$run_json")" = "Prepare $RELEASE_TAG"
+          workflow_sha="$(jq -r '.head_sha' <<<"$run_json")"
+          python3 scripts/release_prepared_assets.py \
+            --root prepared/dist --manifest prepared/dist/PREPARED_ASSETS.json \
+            --source-sha "$SOURCE_SHA" --workflow-sha "$workflow_sha" \
+            --version "${RELEASE_TAG#v}" --scope-sha256 "$SCOPE_SHA256" \
+            --workflow-scope-sha256 "$WORKFLOW_SCOPE_SHA256" \
+            --preflight-sha256 "$PREFLIGHT_SHA256"
+          expected="$(awk '{print $1}' prepared/PREPARED_ASSETS.sha256)"
+          actual="$(sha256sum prepared/dist/PREPARED_ASSETS.json | awk '{print $1}')"
+          test "$expected" = "$actual"
+          test "$actual" = "$EXPECTED_PREPARED_SHA256"
+          test "$(sha256sum prepared/dist/scope/release-scope.json | awk '{print $1}')" = "$WORKFLOW_SCOPE_SHA256"
+          echo "sha256=$actual" >> "$GITHUB_OUTPUT"
+          echo "workflow_sha=$workflow_sha" >> "$GITHUB_OUTPUT"
+
+  publish-approved:
+    name: PUBLISH approved prepared bytes
+    if: github.event_name == 'workflow_dispatch' && inputs.verification_only != true && inputs.release_phase == 'publish'
+    needs: [release-admission, verify-prepared]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: rillml-release-publish
+    permissions:
+      contents: write
+      actions: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      is_prerelease: ${{ steps.version.outputs.is_prerelease }}
+      channel: ${{ steps.version.outputs.channel }}
+      index_file: ${{ steps.version.outputs.index_file }}
+      pointer_release: ${{ steps.version.outputs.pointer_release }}
+      pointer_title: ${{ steps.version.outputs.pointer_title }}
+      prepared_sha256: ${{ needs.verify-prepared.outputs.prepared_sha256 }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.prepare_run_id }}
+          name: prepared-release-${{ inputs.source_sha }}
+          path: prepared
+      - name: Reverify bytes and approved manifest digest after environment approval
+        env:
+          SCOPE_SHA256: ${{ inputs.scope_sha256 }}
+          WORKFLOW_SCOPE_SHA256: ${{ inputs.workflow_scope_sha256 }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+          EXPECTED_PREPARED_SHA256: ${{ needs.verify-prepared.outputs.prepared_sha256 }}
+          EXPECTED_WORKFLOW_SHA: ${{ needs.verify-prepared.outputs.workflow_sha }}
+          PREFLIGHT_SHA256: ${{ inputs.preflight_sha256 }}
+        run: |
+          set -euo pipefail
+          actual="$(sha256sum prepared/dist/PREPARED_ASSETS.json | awk '{print $1}')"
+          test "$actual" = "$EXPECTED_PREPARED_SHA256"
+          test "$(sha256sum prepared/dist/scope/release-scope.json | awk '{print $1}')" = "$WORKFLOW_SCOPE_SHA256"
+          python3 scripts/release_prepared_assets.py \
+            --root prepared/dist --manifest prepared/dist/PREPARED_ASSETS.json \
+            --source-sha "$SOURCE_SHA" --workflow-sha "$EXPECTED_WORKFLOW_SHA" \
+            --version "${RELEASE_TAG#v}" --scope-sha256 "$SCOPE_SHA256" \
+            --workflow-scope-sha256 "$WORKFLOW_SCOPE_SHA256" \
+            --preflight-sha256 "$PREFLIGHT_SHA256"
+      - name: Resolve release channel from the approved version
+        id: version
+        run: |
+          set -euo pipefail
+          version="${RELEASE_TAG#v}"
+          if [[ "$version" == *-* ]]; then
+            {
+              echo is_prerelease=true
+              echo channel=candidate
+              echo index_file=candidate-index.json
+              echo pointer_release=local-ai-candidate
+              echo pointer_title="Rill Local AI candidate index"
+            } >> "$GITHUB_OUTPUT"
+          else
+            {
+              echo is_prerelease=false
+              echo channel=stable
+              echo index_file=stable-index.json
+              echo pointer_release=local-ai-stable
+              echo pointer_title="Rill Local AI stable index"
+            } >> "$GITHUB_OUTPUT"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Install the exact packaging toolchain used by PREPARE
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.96.0
+      - name: Rebuild and compare every crate before any public side effect
+        run: |
+          set -euo pipefail
+          rustc --version
+          cargo --version
+          mapfile -t stable_crates < <(python3 scripts/parse_release_plan.py --list-stable --tag "$RELEASE_TAG")
+          mapfile -t stable_paths < <(python3 scripts/parse_release_plan.py --list-stable-paths --tag "$RELEASE_TAG")
+          patch_args=()
+          for record in "${stable_paths[@]}"; do
+            IFS=$'\t' read -r crate relative_path <<< "$record"
+            patch_args+=(--config "patch.crates-io.${crate}.path=\"${GITHUB_WORKSPACE}/${relative_path}\"")
+          done
+          version="${RELEASE_TAG#v}"
+          mkdir -p /tmp/registry-existing
+          for crate in "${stable_crates[@]}"; do
+            archive="prepared/dist/crates/${crate}-${version}.crate"
+            test -f "$archive"
+            # Cargo re-packages from the exact checked-out source. Require the
+            # rebuilt bytes to equal the accepted PREPARE archive BEFORE tag
+            # creation or the first registry upload.
+            cargo package --locked --all-features -p "$crate" "${patch_args[@]}"
+            rebuilt="target/package/${crate}-${version}.crate"
+            cmp "$archive" "$rebuilt"
+            # A partial earlier attempt may already have published this exact
+            # version. Different public bytes are never acceptable.
+            existing="/tmp/registry-existing/${crate}-${version}.crate"
+            status="$(curl -sSL --retry 3 --connect-timeout 15 --max-time 120 \
+              -o "$existing" -w '%{http_code}' \
+              "https://static.crates.io/crates/$crate/$crate-$version.crate")"
+            if [[ "$status" == "200" ]]; then
+              cmp "$archive" "$existing"
+              echo "$crate $version already exists with identical bytes"
+            elif [[ "$status" != "404" ]]; then
+              echo "::error::Unable to verify registry occupancy for $crate $version (HTTP $status)" >&2
+              exit 1
+            else
+              rm -f "$existing"
+            fi
+          done
+      - name: Create or verify the immutable tag only after PUBLISH approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+        run: |
+          set -euo pipefail
+          main_sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq .object.sha)"
+          test "$main_sha" = "$SOURCE_SHA"
+          test "$GITHUB_SHA" = "$SOURCE_SHA"
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Release $RELEASE_TAG already exists; only same-SHA idempotent asset retry is allowed"
+          elif gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Tag exists; admission already verified same source SHA"
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "$RELEASE_TAG" "$SOURCE_SHA" -m "Release $RELEASE_TAG"
+            git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "refs/tags/$RELEASE_TAG"
+          fi
+      - name: Publish prepared crates in dependency order
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: |
+          set -euo pipefail
+          mapfile -t stable_crates < <(python3 scripts/parse_release_plan.py --list-stable --tag "$RELEASE_TAG")
+          mapfile -t stable_paths < <(python3 scripts/parse_release_plan.py --list-stable-paths --tag "$RELEASE_TAG")
+          patch_args=()
+          for record in "${stable_paths[@]}"; do
+            IFS=$'\t' read -r crate relative_path <<< "$record"
+            patch_args+=(--config "patch.crates-io.${crate}.path=\"${GITHUB_WORKSPACE}/${relative_path}\"")
+          done
+          version="${RELEASE_TAG#v}"
+          for crate in "${stable_crates[@]}"; do
+            archive="prepared/dist/crates/${crate}-${version}.crate"
+            for attempt in {1..10}; do
+              if output=$(cargo publish --locked --all-features --no-verify --allow-dirty -p "$crate" "${patch_args[@]}" 2>&1); then
+                echo "$output"
+                break
+              elif grep -q "already exists" <<<"$output"; then
+                echo "$crate $version already exists; downloading registry bytes for exact digest verification"
+                mkdir -p /tmp/registry-existing
+                curl -fL --retry 3 --connect-timeout 15 --max-time 120 \
+                  "https://static.crates.io/crates/$crate/$crate-$version.crate" \
+                  -o "/tmp/registry-existing/$crate-$version.crate"
+                expected_sha="$(sha256sum "$archive" | awk '{print $1}')"
+                actual_sha="$(sha256sum "/tmp/registry-existing/$crate-$version.crate" | awk '{print $1}')"
+                test "$expected_sha" = "$actual_sha"
+                cmp "$archive" "/tmp/registry-existing/$crate-$version.crate"
+                echo "$crate $version registry bytes match PREPARED_ASSETS ($actual_sha)"
+                break
+              elif grep -Eq "failed to select a version|no matching package named" <<<"$output" && [ "$attempt" -lt 10 ]; then
+                sleep 15
+              else
+                echo "$output"; exit 1
+              fi
+            done
+          done
+      - name: Upload only the verified prepared files to GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           INDEX_FILE: ${{ steps.version.outputs.index_file }}
           IS_PRERELEASE: ${{ steps.version.outputs.is_prerelease }}
-        shell: bash
         run: |
           set -euo pipefail
+          cd prepared/dist
           prerelease_args=()
-          if [ "$IS_PRERELEASE" = "true" ]; then
-            prerelease_args+=(--prerelease)
-          fi
+          [[ "$IS_PRERELEASE" == true ]] && prerelease_args+=(--prerelease)
+          assets=(rill-runtime-* *.rillpack *.rillhandler "$INDEX_FILE" ohos-index.json *.cdx.json *.spdx.json)
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            # Release already exists — overwrite all assets.
-            gh release upload "$RELEASE_TAG" \
-              dist/rill-runtime-* dist/*.rillpack dist/*.rillhandler "dist/$INDEX_FILE" dist/ohos-index.json dist/*.cdx.json dist/*.spdx.json \
-              --clobber
-            gh release edit "$RELEASE_TAG" \
-              --title "Rill ML ${{ steps.version.outputs.version }}" \
-              "${prerelease_args[@]}"
+            gh release upload "$RELEASE_TAG" "${assets[@]}" --clobber
           else
-            gh release create "$RELEASE_TAG" dist/rill-runtime-* dist/*.rillpack dist/*.rillhandler "dist/$INDEX_FILE" dist/ohos-index.json dist/*.cdx.json dist/*.spdx.json \
-              --verify-tag \
-              --title "Rill ML ${{ steps.version.outputs.version }}" \
-              --notes "macOS aarch64 runtime policy: the official asset is published without Apple Developer ID signing or notarization when signing credentials are absent. This is an accepted, non-blocking policy; the accompanying .unsigned.json sidecar records the exact status. Users can authorize first launch through Finder → Open or System Settings → Privacy & Security." \
-              --generate-notes \
+            gh release create "$RELEASE_TAG" "${assets[@]}" --verify-tag \
+              --title "Rill ML ${RELEASE_TAG#v}" --generate-notes \
+              --notes "macOS aarch64 runtime is unsigned under the accepted project policy; signed model, handler and release-index assets are independently verified." \
               "${prerelease_args[@]}"
           fi
   notify-feed:
@@ -1497,9 +1797,9 @@ jobs:
     # tag dispatch retries the notification as well.
     if: >-
       github.event_name == 'workflow_dispatch' &&
-      needs.publish.result == 'success' &&
-      needs.publish.outputs.is_prerelease == 'false'
-    needs: publish
+      needs.publish-approved.result == 'success' &&
+      needs.publish-approved.outputs.is_prerelease == 'false'
+    needs: publish-approved
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -1525,7 +1825,7 @@ jobs:
   post-release-verify-sbom:
     name: Post-release verify SBOM identity
     if: github.event_name == 'workflow_dispatch' && inputs.verification_only != true
-    needs: publish
+    needs: publish-approved
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -1534,7 +1834,6 @@ jobs:
       - uses: actions/checkout@v7 # v7
         with:
           persist-credentials: false
-          ref: ${{ env.RELEASE_TAG }}
       - name: Download published SBOMs
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1545,8 +1844,8 @@ jobs:
           gh release download "$RELEASE_TAG" --pattern 'rill-ml-*.spdx.json' --dir dist
       - name: Verify published SBOM identity and checksums
         env:
-          VERSION: ${{ needs.publish.outputs.version }}
-          INDEX_FILE: ${{ needs.publish.outputs.index_file }}
+          VERSION: ${{ needs.publish-approved.outputs.version }}
+          INDEX_FILE: ${{ needs.publish-approved.outputs.index_file }}
         run: |
           set -euo pipefail
           python3 scripts/verify_sbom.py \
@@ -1566,7 +1865,7 @@ jobs:
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - name: Validate published SBOMs against standards
         env:
-          VERSION: ${{ needs.publish.outputs.version }}
+          VERSION: ${{ needs.publish-approved.outputs.version }}
         run: |
           set -euo pipefail
           cyclonedx validate \
@@ -1578,7 +1877,7 @@ jobs:
   release-host-smoke:
     name: Independent released-asset host smoke
     if: github.event_name == 'workflow_dispatch' && inputs.verification_only != true
-    needs: publish
+    needs: publish-approved
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -1587,7 +1886,6 @@ jobs:
       - uses: actions/checkout@v7 # v7
         with:
           persist-credentials: false
-          ref: ${{ env.RELEASE_TAG }}
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: 1.96.0
@@ -1598,15 +1896,15 @@ jobs:
         run: |
           set -euo pipefail
           python3 smoke-test/host_smoke.py \
-            --index-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}/${{ needs.publish.outputs.index_file }}" \
-            --expected-version "${{ needs.publish.outputs.version }}" \
-            --expected-channel "${{ needs.publish.outputs.channel }}" \
+            --index-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}/${{ needs.publish-approved.outputs.index_file }}" \
+            --expected-version "${{ needs.publish-approved.outputs.version }}" \
+            --expected-channel "${{ needs.publish-approved.outputs.channel }}" \
             --rill-pack-bin "$PACK_RUST_BIN" \
             --log smoke-test/smoke-result.json
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: released-asset-host-smoke-${{ needs.publish.outputs.version }}
+          name: released-asset-host-smoke-${{ needs.publish-approved.outputs.version }}
           path: smoke-test/smoke-result.json
           if-no-files-found: error
 
@@ -1622,7 +1920,7 @@ jobs:
     # are re-verified under DIRECT user-mode QEMU instead by
     # post-release-verify-direct-qemu (no container-manifest dependency).
     if: github.event_name == 'workflow_dispatch' && inputs.verification_only != true
-    needs: publish
+    needs: publish-approved
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -1647,7 +1945,6 @@ jobs:
       - uses: actions/checkout@v7 # v7
         with:
           persist-credentials: false
-          ref: ${{ env.RELEASE_TAG }}
       - name: Set up QEMU / binfmt_misc
         if: matrix.platform != 'linux/amd64'
         uses: docker/setup-qemu-action@v4
@@ -1660,9 +1957,9 @@ jobs:
         uses: docker/setup-buildx-action@v4
       - name: Build verifier and re-verify the real published asset
         env:
-          INDEX_FILE: ${{ needs.publish.outputs.index_file }}
-          VERSION: ${{ needs.publish.outputs.version }}
-          CHANNEL: ${{ needs.publish.outputs.channel }}
+          INDEX_FILE: ${{ needs.publish-approved.outputs.index_file }}
+          VERSION: ${{ needs.publish-approved.outputs.version }}
+          CHANNEL: ${{ needs.publish-approved.outputs.channel }}
           PLATFORM: ${{ matrix.platform }}
           RUNTIME_ID: ${{ matrix.runtime_id }}
         shell: bash
@@ -1712,7 +2009,7 @@ jobs:
   post-release-verify-freebsd:
     name: Post-release verify FreeBSD (native VM)
     if: github.event_name == 'workflow_dispatch' && inputs.verification_only != true
-    needs: publish
+    needs: publish-approved
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:
@@ -1721,7 +2018,6 @@ jobs:
       - uses: actions/checkout@v7 # v7
         with:
           persist-credentials: false
-          ref: ${{ env.RELEASE_TAG }}
       - name: Re-verify the published FreeBSD runtime in a native FreeBSD VM
         uses: vmactions/freebsd-vm@v1
         with:
@@ -1734,12 +2030,12 @@ jobs:
           # time on the host so the VM script is self-contained.
           run: |
             set -euo pipefail
-            index_url="https://github.com/${{ github.repository }}/releases/download/${{ env.RELEASE_TAG }}/${{ needs.publish.outputs.index_file }}"
+            index_url="https://github.com/${{ github.repository }}/releases/download/${{ env.RELEASE_TAG }}/${{ needs.publish-approved.outputs.index_file }}"
             cargo build --locked --release -p rill-runtime --bin rill-pack
             python3 smoke-test/host_smoke.py \
               --index-url "$index_url" \
-              --expected-version "${{ needs.publish.outputs.version }}" \
-              --expected-channel "${{ needs.publish.outputs.channel }}" \
+              --expected-version "${{ needs.publish-approved.outputs.version }}" \
+              --expected-channel "${{ needs.publish-approved.outputs.channel }}" \
               --runtime-id rill-runtime \
               --rill-pack-bin target/release/rill-pack \
               --log smoke-test/post-release-freebsd.json
@@ -1762,7 +2058,7 @@ jobs:
   post-release-verify-direct-qemu:
     name: Post-release verify direct QEMU (${{ matrix.target }})
     if: github.event_name == 'workflow_dispatch' && inputs.verification_only != true
-    needs: publish
+    needs: publish-approved
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
@@ -1796,9 +2092,9 @@ jobs:
         run: cargo build --locked --release -p rill-runtime --bin rill-pack --no-default-features
       - name: Re-verify the published ${{ matrix.target }} asset under direct QEMU
         env:
-          INDEX_FILE: ${{ needs.publish.outputs.index_file }}
-          VERSION: ${{ needs.publish.outputs.version }}
-          CHANNEL: ${{ needs.publish.outputs.channel }}
+          INDEX_FILE: ${{ needs.publish-approved.outputs.index_file }}
+          VERSION: ${{ needs.publish-approved.outputs.version }}
+          CHANNEL: ${{ needs.publish-approved.outputs.channel }}
         shell: bash
         run: |
           set -euo pipefail
@@ -1828,7 +2124,7 @@ jobs:
     # IPC host smoke (handshake / health / invoke / invalid JSON / graceful
     # shutdown) via the same host_smoke.py used by the other platforms.
     if: github.event_name == 'workflow_dispatch' && inputs.verification_only != true
-    needs: publish
+    needs: publish-approved
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
@@ -1845,7 +2141,6 @@ jobs:
       - uses: actions/checkout@v7 # v7
         with:
           persist-credentials: false
-          ref: ${{ env.RELEASE_TAG }}
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: 1.94.0
@@ -1861,9 +2156,9 @@ jobs:
       - name: Re-verify the published native runtime asset
         shell: bash
         env:
-          INDEX_FILE: ${{ needs.publish.outputs.index_file }}
-          VERSION: ${{ needs.publish.outputs.version }}
-          CHANNEL: ${{ needs.publish.outputs.channel }}
+          INDEX_FILE: ${{ needs.publish-approved.outputs.index_file }}
+          VERSION: ${{ needs.publish-approved.outputs.version }}
+          CHANNEL: ${{ needs.publish-approved.outputs.channel }}
           PACK_RUST_BIN: target/release/rill-pack.exe
         run: |
           set -euo pipefail
@@ -1887,7 +2182,7 @@ jobs:
   post-release-verify-ohos:
     name: Post-release verify OHOS ARM64 artifact identity
     if: github.event_name == 'workflow_dispatch' && inputs.verification_only != true
-    needs: publish
+    needs: publish-approved
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -1900,7 +2195,7 @@ jobs:
       - name: Download the exact published OHOS artifact
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.publish.outputs.version }}
+          VERSION: ${{ needs.publish-approved.outputs.version }}
         shell: bash
         run: |
           set -euo pipefail
@@ -1919,10 +2214,10 @@ jobs:
       - name: Build the public release-index verifier
         run: cargo build --locked --release -p rill-runtime --bin rill-pack --no-default-features
       - name: Verify downloaded OHOS ELF identity
-        run: bash scripts/ohos-release-verify.sh "dist/rill-runtime-${{ needs.publish.outputs.version }}-ohos-aarch64"
+        run: bash scripts/ohos-release-verify.sh "dist/rill-runtime-${{ needs.publish-approved.outputs.version }}-ohos-aarch64"
       - name: Verify signed OHOS release-only index and selector identity
         env:
-          VERSION: ${{ needs.publish.outputs.version }}
+          VERSION: ${{ needs.publish-approved.outputs.version }}
         shell: bash
         run: |
           set -euo pipefail
@@ -1960,7 +2255,7 @@ jobs:
   move-index-pointer:
     name: Promote verified signed index pointer
     if: github.event_name == 'workflow_dispatch' && inputs.verification_only != true
-    needs: [publish, release-host-smoke, post-release-verify, post-release-verify-sbom, post-release-verify-direct-qemu, post-release-verify-freebsd, post-release-verify-native, post-release-verify-ohos]
+    needs: [publish-approved, release-host-smoke, post-release-verify, post-release-verify-sbom, post-release-verify-direct-qemu, post-release-verify-freebsd, post-release-verify-native, post-release-verify-ohos]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -1969,7 +2264,6 @@ jobs:
       - uses: actions/checkout@v7 # v7
         with:
           persist-credentials: false
-          ref: ${{ env.RELEASE_TAG }}
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: 1.96.0
@@ -1978,7 +2272,7 @@ jobs:
       - name: Download and verify immutable release index
         env:
           GH_TOKEN: ${{ github.token }}
-          INDEX_FILE: ${{ needs.publish.outputs.index_file }}
+          INDEX_FILE: ${{ needs.publish-approved.outputs.index_file }}
         shell: bash
         run: |
           set -euo pipefail
@@ -1991,10 +2285,10 @@ jobs:
       - name: Move signed index pointer after released-asset smoke
         env:
           GH_TOKEN: ${{ github.token }}
-          POINTER_RELEASE: ${{ needs.publish.outputs.pointer_release }}
-          POINTER_TITLE: ${{ needs.publish.outputs.pointer_title }}
-          INDEX_FILE: ${{ needs.publish.outputs.index_file }}
-          IS_PRERELEASE: ${{ needs.publish.outputs.is_prerelease }}
+          POINTER_RELEASE: ${{ needs.publish-approved.outputs.pointer_release }}
+          POINTER_TITLE: ${{ needs.publish-approved.outputs.pointer_title }}
+          INDEX_FILE: ${{ needs.publish-approved.outputs.index_file }}
+          IS_PRERELEASE: ${{ needs.publish-approved.outputs.is_prerelease }}
         shell: bash
         run: |
           set -euo pipefail
@@ -2020,7 +2314,6 @@ jobs:
       - uses: actions/checkout@v7 # v7
         with:
           persist-credentials: false
-          ref: ${{ env.RELEASE_TAG }}
       - name: Check whether Python version matches the release tag
         id: python_version_check
         shell: bash
@@ -2109,7 +2402,6 @@ jobs:
       - uses: actions/checkout@v7 # v7
         with:
           persist-credentials: false
-          ref: ${{ env.RELEASE_TAG }}
       - name: Check whether WASM version matches the release tag
         id: wasm_version_check
         shell: bash

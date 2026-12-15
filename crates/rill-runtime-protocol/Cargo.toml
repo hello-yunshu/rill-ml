@@ -5,6 +5,10 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+include = [
+  "/src/**", "/tests/**", "/Cargo.toml", "/Cargo.lock",
+  "/LICENSE-MIT", "/THIRD_PARTY_NOTICES.md",
+]
 description = "Versioned IPC and package contracts for the RillML local runtime."
 
 [dependencies]

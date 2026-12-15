@@ -5,6 +5,10 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+include = [
+  "/src/**", "/tests/**", "/wit/**", "/wit-v2/**", "/Cargo.toml",
+  "/Cargo.lock", "/LICENSE-MIT", "/THIRD_PARTY_NOTICES.md",
+]
 description = "Signed-model local runtime and IPC server for RillML."
 
 [lib]

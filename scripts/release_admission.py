@@ -200,15 +200,17 @@ def main() -> int:
     ]
 
     # Prior Release runs for this tag (immutability / concurrency checks).
+    release_titles = {f"Release {args.tag}", f"Prepare {args.tag}"}
     release_runs = [
         r for r in _gh_run_list(
             "CI / Release", ["displayTitle", "status", "conclusion", "databaseId"]
         )
-        if r["displayTitle"] == f"Release {args.tag}"
+        if r.get("displayTitle") in release_titles
     ]
     current_run_id = args.current_run_id
     successful_release = any(
-        r["conclusion"] == "success"
+        r.get("displayTitle") == f"Release {args.tag}"
+        and r["conclusion"] == "success"
         and (current_run_id is None or str(r.get("databaseId")) != current_run_id)
         for r in release_runs
     )

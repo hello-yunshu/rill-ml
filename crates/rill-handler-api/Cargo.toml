@@ -5,6 +5,10 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+include = [
+  "/src/**", "/wit/**", "/wit-v2/**", "/Cargo.toml",
+  "/LICENSE-MIT", "/THIRD_PARTY_NOTICES.md",
+]
 description = "Versioned WIT ABI and guest SDK for RillML Runtime handlers."
 
 [lib]
