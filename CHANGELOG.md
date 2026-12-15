@@ -1083,7 +1083,7 @@ exhaustive `match` arms and therefore require a minor bump.
 This release lands the full code audit across core correctness, the runtime
 trust boundary, release reliability,
 and documentation. Full report:
-[`docs/audits/RILL_ML_LATEST_AUDIT_AND_OPTIMIZATION.md`](docs/audits/RILL_ML_LATEST_AUDIT_AND_OPTIMIZATION.md).
+[`docs/audits/RILL_ML_LATEST_AUDIT_AND_OPTIMIZATION.md`](https://github.com/hello-yunshu/rill-ml/blob/main/docs/audits/RILL_ML_LATEST_AUDIT_AND_OPTIMIZATION.md).
 
 ### Changed — Breaking: serde state format
 

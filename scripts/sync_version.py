@@ -257,15 +257,37 @@ def sync_version_stamp(path: pathlib.Path, version: str) -> int:
     return 1
 
 
-def sync_roadmap(roadmap: pathlib.Path, version: str) -> int:
-    """Update the ``状态：当前（vX.Y.Z，YYYY-MM-DD）`` status line."""
+def sync_roadmap(roadmap: pathlib.Path, version: str, preview: str) -> int:
+    """Update either supported ROADMAP baseline header, failing on drift."""
     text = roadmap.read_text(encoding="utf-8")
     today = datetime.date.today().isoformat()
-    pattern = re.compile(
-        r"(> 状态：当前（v)\d+\.\d+\.\d+(，)\d{4}-\d{2}-\d{2}(）)"
-    )
-    new_text, count = _replace(pattern, rf"\g<1>{version}\g<2>{today}\g<3>", text)
-    if count:
+    semver = r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?"
+    patterns = [
+        re.compile(r"(> 状态：当前（v)" + semver + r"(，)\d{4}-\d{2}-\d{2}(）)"),
+        re.compile(
+            r"(> 当前基线（)\d{4}-\d{2}-\d{2}(）：Stable `)"
+            + semver
+            + r"(`，Preview `)"
+            + semver
+            + r"(`)"
+        ),
+    ]
+    count = 0
+    new_text = text
+    for pattern in patterns:
+        if pattern.search(new_text):
+            if pattern is patterns[0]:
+                replacement = rf"\g<1>{version}\g<2>{today}\g<3>"
+            else:
+                replacement = (
+                    rf"\g<1>{today}\g<2>{version}\g<3>{preview}\g<4>"
+                )
+            new_text, replacements = _replace(pattern, replacement, new_text)
+            count += replacements
+    for line in text.splitlines():
+        if "> 当前基线" in line and not patterns[1].search(line):
+            raise RuntimeError(f"ROADMAP current-baseline header was not recognized: {line}")
+    if new_text != text:
         roadmap.write_text(new_text, encoding="utf-8")
     return count
 
@@ -300,13 +322,14 @@ def sync_security(security: pathlib.Path, version: str) -> int:
 def sync_readme_versions(readme: pathlib.Path, stable: str, preview: str) -> int:
     """Keep the prose Stable/Preview group versions aligned with Cargo."""
     text = readme.read_text(encoding="utf-8")
+    semver = r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?"
     updated = re.sub(
-        r"(当前 Stable 组版本为 `)\d+\.\d+\.\d+(`，Preview 组为 `)\d+\.\d+\.\d+(`)",
+        r"(当前 Stable 组版本为 `)" + semver + r"(`，Preview 组为 `)" + semver + r"(`)",
         rf"\g<1>{stable}\g<2>{preview}\g<3>",
         text,
     )
     updated = re.sub(
-        r"(The Stable group is currently at `)\d+\.\d+\.\d+(`;\s*\nthe Preview group remains at `)\d+\.\d+\.\d+(`)",
+        r"(The Stable group is currently at `)" + semver + r"(`;\s*\nthe Preview group remains at `)" + semver + r"(`)",
         rf"\g<1>{stable}\g<2>{preview}\g<3>",
         updated,
     )
@@ -488,7 +511,7 @@ def main() -> int:
     targets.append((
         "ROADMAP.md",
         root / "ROADMAP.md",
-        sync_roadmap(root / "ROADMAP.md", stable),
+        sync_roadmap(root / "ROADMAP.md", stable, preview),
     ))
     targets.append((
         "SECURITY.md",

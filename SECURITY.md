@@ -98,7 +98,7 @@ platform matrix and first-launch authorization guidance.
 
 `rill-runtime` with the `wasm` feature (the default) depends on
 `wasmtime`. A Wasmtime security advisory triggers an out-of-band release
-of the affected Stable release lines (`1.5.x`, `1.3.x`, `1.1.x`).
+of the current `1.9.x` line and supported backport lines (`1.3.x`, `1.1.x`).
 Patch upgrades within the same wasmtime minor line are applied via
 Dependabot PRs and reviewed by maintainers. Minor upgrades require a
 maintainer review of the changelog before merge; the review note is
