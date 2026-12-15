@@ -8,7 +8,7 @@
 
 use std::{
     collections::{BTreeMap, BTreeSet},
-    io::{Cursor, Read, Seek, Write},
+    io::{Cursor, Read, Seek, SeekFrom, Write},
 };
 
 use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
@@ -112,6 +112,197 @@ pub(crate) const DEFAULT_PATHS: PackPaths = PackPaths {
     signature: SIGNATURE_PATH,
 };
 
+const ZIP_EOCD_SIGNATURE: u32 = 0x0605_4b50;
+const ZIP_CENTRAL_SIGNATURE: u32 = 0x0201_4b50;
+const ZIP_LOCAL_SIGNATURE: u32 = 0x0403_4b50;
+const ZIP_EOCD_LEN: usize = 22;
+const ZIP_CENTRAL_LEN: usize = 46;
+const ZIP_LOCAL_LEN: usize = 30;
+const ZIP_MAX_COMMENT_LEN: usize = u16::MAX as usize;
+const ZIP_FLAG_DATA_DESCRIPTOR: u16 = 0x0008;
+
+fn invalid_zip(message: &'static str) -> ArchiveError {
+    ArchiveError::Zip(zip::result::ZipError::InvalidArchive(message.into()))
+}
+
+fn read_u16(bytes: &[u8], offset: usize) -> Result<u16, ArchiveError> {
+    let slice = bytes
+        .get(offset..offset + 2)
+        .ok_or_else(|| invalid_zip("truncated ZIP field"))?;
+    Ok(u16::from_le_bytes([slice[0], slice[1]]))
+}
+
+fn read_u32(bytes: &[u8], offset: usize) -> Result<u32, ArchiveError> {
+    let slice = bytes
+        .get(offset..offset + 4)
+        .ok_or_else(|| invalid_zip("truncated ZIP field"))?;
+    Ok(u32::from_le_bytes([slice[0], slice[1], slice[2], slice[3]]))
+}
+
+struct StrictZipEntry {
+    name: String,
+    method: u16,
+    crc32: u32,
+    compressed_size: u32,
+    uncompressed_size: u32,
+    local_offset: u32,
+}
+
+/// Reject ambiguous ZIP structures before the `zip` crate applies its
+/// permissive trailing-data and duplicate-name handling.
+///
+/// Only the EOCD tail and the bounded central directory are buffered. Entry
+/// payloads remain streaming reads. The checks mirror the Zig reader: exact
+/// EOCD comment termination, single-disk/non-Zip64 records, exact central
+/// directory consumption, unique UTF-8 names and matching local/central
+/// metadata. Data descriptors remain supported; their local sizes are not
+/// authoritative.
+fn validate_zip_structure<R: Read + Seek>(
+    reader: &mut R,
+    max_entries: usize,
+) -> Result<(), ArchiveError> {
+    let archive_len = reader.seek(SeekFrom::End(0))?;
+    if archive_len < ZIP_EOCD_LEN as u64 {
+        return Err(invalid_zip("truncated ZIP end record"));
+    }
+    let tail_len = archive_len.min((ZIP_EOCD_LEN + ZIP_MAX_COMMENT_LEN) as u64);
+    let tail_start = archive_len - tail_len;
+    reader.seek(SeekFrom::Start(tail_start))?;
+    let mut tail = vec![0u8; tail_len as usize];
+    reader.read_exact(&mut tail)?;
+
+    let mut eocd = None;
+    for relative in (0..=tail.len() - ZIP_EOCD_LEN).rev() {
+        if read_u32(&tail, relative)? != ZIP_EOCD_SIGNATURE {
+            continue;
+        }
+        let comment_len = read_u16(&tail, relative + 20)? as usize;
+        if relative + ZIP_EOCD_LEN + comment_len == tail.len() {
+            eocd = Some(relative);
+            break;
+        }
+    }
+    let eocd = eocd.ok_or_else(|| invalid_zip("no exact ZIP end record"))?;
+    let eocd_offset = tail_start + eocd as u64;
+
+    if read_u16(&tail, eocd + 4)? != 0
+        || read_u16(&tail, eocd + 6)? != 0
+        || read_u16(&tail, eocd + 8)? != read_u16(&tail, eocd + 10)?
+    {
+        return Err(invalid_zip("multi-disk ZIP archives are unsupported"));
+    }
+    let entry_count = read_u16(&tail, eocd + 10)?;
+    if entry_count == u16::MAX
+        || read_u32(&tail, eocd + 12)? == u32::MAX
+        || read_u32(&tail, eocd + 16)? == u32::MAX
+    {
+        return Err(invalid_zip("Zip64 end records are unsupported"));
+    }
+    if entry_count as usize > max_entries {
+        return Err(ArchiveError::Limit("file count"));
+    }
+
+    let central_size = read_u32(&tail, eocd + 12)? as u64;
+    let central_offset = read_u32(&tail, eocd + 16)? as u64;
+    let central_end = central_offset
+        .checked_add(central_size)
+        .ok_or_else(|| invalid_zip("ZIP central directory overflow"))?;
+    if central_end != eocd_offset {
+        return Err(invalid_zip("ZIP central directory does not end at EOCD"));
+    }
+    // Each central record has one name, extra and comment field, all u16.
+    let max_central_size = entry_count as u64 * (ZIP_CENTRAL_LEN + 3 * u16::MAX as usize) as u64;
+    if central_size > max_central_size {
+        return Err(invalid_zip(
+            "ZIP central directory exceeds its entry budget",
+        ));
+    }
+    let central_size = usize::try_from(central_size)
+        .map_err(|_| invalid_zip("ZIP central directory is too large"))?;
+    reader.seek(SeekFrom::Start(central_offset))?;
+    let mut central = vec![0u8; central_size];
+    reader.read_exact(&mut central)?;
+
+    let mut entries = Vec::with_capacity(entry_count as usize);
+    let mut names = BTreeSet::new();
+    let mut cursor = 0usize;
+    for _ in 0..entry_count {
+        let header_end = cursor
+            .checked_add(ZIP_CENTRAL_LEN)
+            .ok_or_else(|| invalid_zip("ZIP central header overflow"))?;
+        if header_end > central.len() || read_u32(&central, cursor)? != ZIP_CENTRAL_SIGNATURE {
+            return Err(invalid_zip("truncated or invalid ZIP central header"));
+        }
+        let name_len = read_u16(&central, cursor + 28)? as usize;
+        let extra_len = read_u16(&central, cursor + 30)? as usize;
+        let comment_len = read_u16(&central, cursor + 32)? as usize;
+        let record_end = header_end
+            .checked_add(name_len)
+            .and_then(|end| end.checked_add(extra_len))
+            .and_then(|end| end.checked_add(comment_len))
+            .ok_or_else(|| invalid_zip("ZIP central record overflow"))?;
+        if record_end > central.len() {
+            return Err(invalid_zip("truncated ZIP central record"));
+        }
+        let name_bytes = &central[header_end..header_end + name_len];
+        let name = std::str::from_utf8(name_bytes)
+            .map_err(|_| invalid_zip("ZIP entry name is not UTF-8"))?
+            .to_owned();
+        if !names.insert(name.clone()) {
+            return Err(ArchiveError::Duplicate(name));
+        }
+        entries.push(StrictZipEntry {
+            name,
+            method: read_u16(&central, cursor + 10)?,
+            crc32: read_u32(&central, cursor + 16)?,
+            compressed_size: read_u32(&central, cursor + 20)?,
+            uncompressed_size: read_u32(&central, cursor + 24)?,
+            local_offset: read_u32(&central, cursor + 42)?,
+        });
+        cursor = record_end;
+    }
+    if cursor != central.len() {
+        return Err(invalid_zip("ZIP central directory has trailing records"));
+    }
+
+    for entry in entries {
+        let local_offset = entry.local_offset as u64;
+        reader.seek(SeekFrom::Start(local_offset))?;
+        let mut local = [0u8; ZIP_LOCAL_LEN];
+        reader
+            .read_exact(&mut local)
+            .map_err(|_| invalid_zip("ZIP local header lies outside the archive"))?;
+        if read_u32(&local, 0)? != ZIP_LOCAL_SIGNATURE {
+            return Err(invalid_zip("invalid ZIP local header signature"));
+        }
+        let flags = read_u16(&local, 6)?;
+        if read_u16(&local, 8)? != entry.method {
+            return Err(invalid_zip("ZIP local/central method mismatch"));
+        }
+        let name_len = read_u16(&local, 26)? as usize;
+        let mut local_name = vec![0u8; name_len];
+        reader.read_exact(&mut local_name)?;
+        if local_name != entry.name.as_bytes() {
+            return Err(invalid_zip("ZIP local/central name mismatch"));
+        }
+        if flags & ZIP_FLAG_DATA_DESCRIPTOR == 0 {
+            if read_u32(&local, 14)? != entry.crc32 {
+                return Err(invalid_zip("ZIP local/central CRC mismatch"));
+            }
+            let local_compressed = read_u32(&local, 18)?;
+            let local_uncompressed = read_u32(&local, 22)?;
+            if (local_compressed != u32::MAX && local_compressed != entry.compressed_size)
+                || (local_uncompressed != u32::MAX && local_uncompressed != entry.uncompressed_size)
+            {
+                return Err(invalid_zip("ZIP local/central size mismatch"));
+            }
+        }
+    }
+
+    reader.seek(SeekFrom::Start(0))?;
+    Ok(())
+}
+
 pub fn canonical_json(bytes: &[u8]) -> Result<Vec<u8>, ArchiveError> {
     fn canonical(value: Value) -> Value {
         match value {
@@ -158,7 +349,7 @@ pub fn verify_release_index(
         .ok_or(ReleaseIndexError::UnknownKey)?;
     let serialized = serde_json::to_vec(&index.payload)?;
     let canonical = canonical_json(&serialized).map_err(ReleaseIndexError::Canonical)?;
-    key.verify(&canonical, &signature)
+    key.verify_strict(&canonical, &signature)
         .map_err(|_| ReleaseIndexError::Signature)
 }
 
@@ -309,10 +500,11 @@ fn validate_release_payload(payload: &ReleaseIndexPayload) -> Result<(), Release
 /// Read a ZIP archive and validate paths, file count, and size limits.
 /// Returns a map of file name → bytes for every non-directory entry.
 pub(crate) fn read_archive<R: Read + Seek>(
-    reader: R,
+    mut reader: R,
     allowed: &[&str],
     limits: ArchiveLimits,
 ) -> Result<BTreeMap<String, Vec<u8>>, ArchiveError> {
+    validate_zip_structure(&mut reader, limits.max_files)?;
     let mut archive = ZipArchive::new(reader)?;
     if archive.len() > limits.max_files {
         return Err(ArchiveError::Limit("file count"));
@@ -374,13 +566,18 @@ pub(crate) fn read_archive<R: Read + Seek>(
 ///
 /// `checksum_files` lists the payload file names that checksums.json must
 /// cover, in canonical order.
+///
+/// Returns the SHA-256 hex digest computed for every covered file. Callers
+/// that also validate a digest declared elsewhere (for example
+/// `moduleSha256` in a handler manifest) must reuse these values instead of
+/// hashing the same payload again.
 pub(crate) fn verify_checksums_and_signature(
     files: &BTreeMap<String, Vec<u8>>,
     paths: &PackPaths,
     checksum_payload_names: &[&str],
     publisher_key_id: &str,
     trust: &TrustStore,
-) -> Result<(), ArchiveError> {
+) -> Result<BTreeMap<String, String>, ArchiveError> {
     let checksum_bytes = files
         .get(paths.checksums)
         .ok_or(ArchiveError::Missing(paths.checksums))?;
@@ -397,6 +594,7 @@ pub(crate) fn verify_checksums_and_signature(
     if actual_names != expected_names {
         return Err(ArchiveError::ChecksumCoverage);
     }
+    let mut digests = BTreeMap::new();
     for (name, expected) in &checksums.files {
         let bytes = files
             .get(name)
@@ -405,6 +603,7 @@ pub(crate) fn verify_checksums_and_signature(
         if &actual != expected {
             return Err(ArchiveError::Digest(name.clone()));
         }
+        digests.insert(name.clone(), actual);
     }
     let raw_signature = files
         .get(paths.signature)
@@ -420,8 +619,9 @@ pub(crate) fn verify_checksums_and_signature(
     let mut message = canonical_json(manifest_bytes)?;
     message.push(b'\n');
     message.extend(canonical_json(checksum_bytes)?);
-    key.verify(&message, &signature)
-        .map_err(|_| ArchiveError::Signature)
+    key.verify_strict(&message, &signature)
+        .map_err(|_| ArchiveError::Signature)?;
+    Ok(digests)
 }
 
 /// Build a signed ZIP archive from manifest bytes, payload bytes, and a
@@ -659,6 +859,100 @@ mod tests {
             matches!(result, Err(ArchiveError::Limit("compression ratio"))),
             "expected overflow rejection, got: {result:?}"
         );
+    }
+
+    fn eocd_offset(bytes: &[u8]) -> usize {
+        bytes
+            .windows(4)
+            .rposition(|window| window == [0x50, 0x4b, 0x05, 0x06])
+            .expect("EOCD")
+    }
+
+    fn patch_u32(bytes: &mut [u8], offset: usize, value: u32) {
+        bytes[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+    }
+
+    #[test]
+    fn strict_zip_rejects_trailing_data_and_local_header_mismatch() {
+        let zip = build_zip_with_sizes("payload.bin", b"payload", 7, 7);
+        let limits = limits_with_ratio(100);
+
+        let mut trailing = zip.clone();
+        trailing.extend_from_slice(b"application-data");
+        assert!(matches!(
+            read_archive(Cursor::new(trailing), &["payload.bin"], limits),
+            Err(ArchiveError::Zip(_))
+        ));
+
+        let mut local_name = zip;
+        local_name[ZIP_LOCAL_LEN] ^= 0x01;
+        assert!(matches!(
+            read_archive(Cursor::new(local_name), &["payload.bin"], limits),
+            Err(ArchiveError::Zip(_))
+        ));
+    }
+
+    #[test]
+    fn strict_zip_rejects_duplicate_central_names_and_bad_directory_range() {
+        let zip = build_zip_with_sizes("payload.bin", b"payload", 7, 7);
+        let eocd = eocd_offset(&zip);
+        let central_offset = read_u32(&zip, eocd + 16).unwrap() as usize;
+        let central_size = read_u32(&zip, eocd + 12).unwrap() as usize;
+        let central_record = zip[central_offset..central_offset + central_size].to_vec();
+        let limits = limits_with_ratio(100);
+
+        let mut duplicate = zip.clone();
+        duplicate.splice(eocd..eocd, central_record.iter().copied());
+        let new_eocd = eocd + central_record.len();
+        let count = read_u16(&duplicate, new_eocd + 10).unwrap() + 1;
+        duplicate[new_eocd + 8..new_eocd + 10].copy_from_slice(&count.to_le_bytes());
+        duplicate[new_eocd + 10..new_eocd + 12].copy_from_slice(&count.to_le_bytes());
+        patch_u32(
+            &mut duplicate,
+            new_eocd + 12,
+            (central_size + central_record.len()) as u32,
+        );
+        assert!(matches!(
+            read_archive(Cursor::new(duplicate), &["payload.bin"], limits),
+            Err(ArchiveError::Duplicate(_))
+        ));
+
+        let mut bad_range = zip;
+        let eocd = eocd_offset(&bad_range);
+        patch_u32(&mut bad_range, eocd + 12, central_size as u32 - 1);
+        assert!(matches!(
+            read_archive(Cursor::new(bad_range), &["payload.bin"], limits),
+            Err(ArchiveError::Zip(_))
+        ));
+    }
+
+    #[test]
+    fn strict_signature_verification_rejects_small_order_key() {
+        // curve25519-dalek EIGHT_TORSION[4], a low-order Edwards point.
+        let weak_public = [
+            236, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+            255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 127,
+        ];
+        let weak_key = VerifyingKey::from_bytes(&weak_public).unwrap();
+        let signature = Signature::from_slice(&[0u8; 64]).unwrap();
+        let trust = TrustStore(BTreeMap::from([("weak".into(), weak_key)]));
+        let manifest = br#"{"formatVersion":1}"#;
+        let checksums = serde_json::to_vec(&Checksums {
+            schema_version: 1,
+            files: BTreeMap::new(),
+        })
+        .unwrap();
+        let mut files = BTreeMap::new();
+        files.insert(DEFAULT_PATHS.manifest.to_owned(), manifest.to_vec());
+        files.insert(DEFAULT_PATHS.checksums.to_owned(), checksums);
+        files.insert(
+            DEFAULT_PATHS.signature.to_owned(),
+            signature.to_bytes().to_vec(),
+        );
+        assert!(matches!(
+            verify_checksums_and_signature(&files, &DEFAULT_PATHS, &[], "weak", &trust,),
+            Err(ArchiveError::Signature)
+        ));
     }
 
     fn lifecycle_payload() -> ReleaseIndexPayload {
