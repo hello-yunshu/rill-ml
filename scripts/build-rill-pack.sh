@@ -176,6 +176,10 @@ if [[ "$IMPL" == "auto" ]]; then
 fi
 
 # ── build ───────────────────────────────────────────────────────────────────
+same_existing_file() {
+  [[ -e "$1" && -e "$2" && "$1" -ef "$2" ]]
+}
+
 build_zig() {
   local zig_target=""
   if [[ -n "$TARGET" && "$TARGET" != "$HOST_TRIPLE" ]]; then
@@ -217,15 +221,12 @@ build_zig() {
   local built_bin="$prefix/bin/rill-pack-zig"
   [[ "$TARGET" == *windows* ]] && built_bin="$built_bin.exe"
   mkdir -p "$(dirname "$OUT")"
-  if [[ "$built_bin" != "$OUT" ]]; then
+  if ! same_existing_file "$built_bin" "$OUT"; then
     # Replace instead of overwriting in place: cargo hardlinks its final
     # binaries to `target/<triple>/release/deps/*`, so writing through an
     # existing link would corrupt the cargo artefact.
     rm -f "$OUT"
     cp "$built_bin" "$OUT"
-  elif [[ "$TARGET" == *windows* && "$OUT" != *.exe ]]; then
-    echo "build-rill-pack: Windows output must use .exe: $OUT" >&2
-    return 2
   fi
 }
 
@@ -238,7 +239,7 @@ build_rust() {
   "$cargo_bin" "${cargo_args[@]}" || return 1
   [[ -z "$OUT" ]] && OUT="$DEFAULT_RUST_OUT"
   mkdir -p "$(dirname "$OUT")"
-  if [[ "$DEFAULT_RUST_OUT" != "$OUT" ]]; then
+  if ! same_existing_file "$DEFAULT_RUST_OUT" "$OUT"; then
     rm -f "$OUT"
     cp "$DEFAULT_RUST_OUT" "$OUT"
   fi
