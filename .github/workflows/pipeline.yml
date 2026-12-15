@@ -662,6 +662,9 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 1
+      - name: Enforce fail-closed source release lock
+        shell: bash
+        run: python3 scripts/release_lock.py
       - name: Resolve the release tag commit SHA
         id: resolve
         env:
