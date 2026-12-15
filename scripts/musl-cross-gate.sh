@@ -127,31 +127,36 @@ if [[ "$RUNTIME_SMOKE" == "1" ]]; then
     cargo build --locked --release --target "$TARGET" \
     -p rill-runtime --bin rill-runtime --features wasm
   BIN="target/${TARGET}/release"
-  # rill-pack: Zig implementation by default, Rust reference as fallback.
+  # Explicit pack implementation; CI opts into Zig, local/default is Rust.
+  RILL_PACK_IMPL="${RILL_PACK_IMPL:-rust}"
+  case "$RILL_PACK_IMPL" in rust|zig) ;; *) echo "RILL_PACK_IMPL must be rust or zig" >&2; exit 2 ;; esac
+  PACK_NAME="rill-pack"
+  [[ "$RILL_PACK_IMPL" == "zig" ]] && PACK_NAME="rill-pack-zig"
+  PACK_BIN="$BIN/$PACK_NAME"
   stage="pack-tool-build"
-  ./scripts/build-rill-pack.sh --impl auto --target "$TARGET" --out "$BIN/rill-pack"
+  ./scripts/build-rill-pack.sh --impl "$RILL_PACK_IMPL" --target "$TARGET" --out "$PACK_BIN"
   stage="runtime-help"
   "${QEMU}" "${QEMU_ARGS[@]}" "$BIN/rill-runtime" --help >/dev/null
   seed="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
   pubkey="$(python3 scripts/derive_ed25519_pubkey.py "$seed")"
   key_id="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["publisherKeyId"])' models/example-default/manifest.json)"
   stage="model-pack-create"
-  RILL_SIGNING_KEY_HEX="$seed" "${QEMU}" "${QEMU_ARGS[@]}" "$BIN/rill-pack" create \
+  RILL_SIGNING_KEY_HEX="$seed" "${QEMU}" "${QEMU_ARGS[@]}" "$PACK_BIN" create \
     --manifest models/example-default/manifest.json \
     --model models/example-default/model.json --output /tmp/example.rillpack
   stage="model-pack-verify"
-  "${QEMU}" "${QEMU_ARGS[@]}" "$BIN/rill-pack" verify \
+  "${QEMU}" "${QEMU_ARGS[@]}" "$PACK_BIN" verify \
     --pack /tmp/example.rillpack --key-id "$key_id" --public-key-hex "$pubkey"
   stage="model-pack-inspect"
   "${QEMU}" "${QEMU_ARGS[@]}" "$BIN/rill-runtime" inspect-pack \
     --pack /tmp/example.rillpack --model-trust-key "$key_id=$pubkey"
   stage="handler-pack-create"
-  RILL_SIGNING_KEY_HEX="$seed" "${QEMU}" "${QEMU_ARGS[@]}" "$BIN/rill-pack" create-handler \
+  RILL_SIGNING_KEY_HEX="$seed" "${QEMU}" "${QEMU_ARGS[@]}" "$PACK_BIN" create-handler \
     --manifest handlers/echo-handler/manifest.json \
     --module "$ECHO_HANDLER_WASM" \
     --output /tmp/echo.rillhandler
   stage="handler-pack-inspect"
-  "${QEMU}" "${QEMU_ARGS[@]}" "$BIN/rill-pack" inspect-handler \
+  "${QEMU}" "${QEMU_ARGS[@]}" "$PACK_BIN" inspect-handler \
     --handler /tmp/echo.rillhandler --key-id "$key_id" --public-key-hex "$pubkey"
   request='{"method":"handshake","requestId":"musl-cross","apiVersion":2,"clientName":"musl-cross","clientVersion":"0.0.0"}'
   health='{"method":"health","requestId":"musl-health","apiVersion":2}'

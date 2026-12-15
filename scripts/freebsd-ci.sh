@@ -78,10 +78,14 @@ cargo build --locked --release -p rill-runtime --bin rill-runtime --features was
 
 bin=target/release
 
-# rill-pack comes from the packaging entry point (Zig by default, Rust
-# reference/fallback). The FreeBSD VM does not install the pinned Zig toolchain,
-# so this normally reports the Rust fallback; set ZIG=... to use the Zig build.
-./scripts/build-rill-pack.sh --impl auto --out "$bin/rill-pack"
+# Rust full CLI is the explicit default. Zig can be selected only when the
+# pinned native toolchain is actually provisioned; there is no auto fallback.
+RILL_PACK_IMPL="${RILL_PACK_IMPL:-rust}"
+case "$RILL_PACK_IMPL" in rust|zig) ;; *) echo "RILL_PACK_IMPL must be rust or zig" >&2; exit 2 ;; esac
+PACK_NAME="rill-pack"
+[[ "$RILL_PACK_IMPL" == "zig" ]] && PACK_NAME="rill-pack-zig"
+PACK_BIN="$bin/$PACK_NAME"
+./scripts/build-rill-pack.sh --impl "$RILL_PACK_IMPL" --out "$PACK_BIN"
 
 echo '-- rill-runtime --help'
 "$bin/rill-runtime" --help >/dev/null
@@ -97,13 +101,13 @@ if command -v python3 >/dev/null 2>&1; then
   echo "  key_id=$key_id"
 
   echo '-- create a signed model pack'
-  RILL_SIGNING_KEY_HEX="$seed" "$bin/rill-pack" create \
+  RILL_SIGNING_KEY_HEX="$seed" "$PACK_BIN" create \
     --manifest models/example-default/manifest.json \
     --model models/example-default/model.json \
     --output /tmp/example.rillpack
 
   echo '-- verify the signed model pack (round-trips pubkey derivation)'
-  "$bin/rill-pack" verify \
+  "$PACK_BIN" verify \
     --pack /tmp/example.rillpack \
     --key-id "$key_id" \
     --public-key-hex "$pubkey"

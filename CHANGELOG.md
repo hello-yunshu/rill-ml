@@ -39,18 +39,19 @@ with the Rust-specific convention that 0.x releases may break the public API.
 
 ### Changed
 
-- `rill-pack` now defaults to the Zig implementation under `tools/rill-pack-zig`
-  for `create` / `verify` / `inspect` / `create-handler` / `inspect-handler`;
-  the Rust binary stays as the reference and the fallback. Package signing,
-  canonical JSON and float formatting are byte-identical to the Rust tool, so
-  signatures and inspection output are unchanged. `sign-index` /
-  `verify-index` remain Rust-only, and the release-index steps keep using the
-  Rust binary. Build with `scripts/build-rill-pack.sh` (`--impl rust` for the
-  reference) and verify parity with `scripts/rill-pack-parity.sh`.
+- The Zig pack-only tool under `tools/rill-pack-zig` is named
+  `rill-pack-zig`; `rill-pack` remains the Rust full CLI and Cargo-install
+  entry point. Both implement `create` / `verify` / `inspect` /
+  `create-handler` / `inspect-handler`, with byte-identical package signing,
+  canonical JSON, float formatting, signatures and inspection output.
+  `sign-index` / `verify-index` remain Rust-only, and release-index steps use
+  the Rust binary. Build with `scripts/build-rill-pack.sh --impl zig` or
+  `--impl rust`; Zig output cannot overwrite the Rust `rill-pack`.
 - The Zig implementation is pinned to Zig 0.17.1, the current official stable
   release; `scripts/install-zig.sh` fetches exactly that release and verifies
   its published SHA-256. `ReleaseSafe` is the default mode and non-Debug builds
-  are stripped, so the shipped `rill-pack` is ~607 KiB instead of ~2.1 MiB.
+  are stripped, so `rill-pack-zig` is ~607 KiB instead of the ~2.1 MiB Rust
+  full CLI.
   `--impl zig` never falls back to Rust, and `<binary>.manifest.json` records
   the implementation, Zig version, optimisation mode, size and digest.
 

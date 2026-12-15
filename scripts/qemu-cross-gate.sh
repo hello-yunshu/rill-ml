@@ -267,11 +267,15 @@ if [[ "$RUNTIME_SMOKE" != "0" ]]; then
 
   BIN="target/${TARGET}/release"
 
-  # `rill-pack` comes from the packaging entry point: Zig by default, Rust
-  # reference/fallback (--impl auto keeps the gate runnable without the pinned
-  # Zig toolchain, e.g. on a host provisioning only the Debian cross gcc).
-  echo "==> Building rill-pack for ${TARGET}"
-  ./scripts/build-rill-pack.sh --impl auto --target "$TARGET" --out "$BIN/rill-pack"
+  # Explicit implementation identity: Rust full CLI by default; CI opts into
+  # Zig only after installing the pinned compiler. No automatic fallback.
+  RILL_PACK_IMPL="${RILL_PACK_IMPL:-rust}"
+  case "$RILL_PACK_IMPL" in rust|zig) ;; *) echo "RILL_PACK_IMPL must be rust or zig" >&2; exit 2 ;; esac
+  PACK_NAME="rill-pack"
+  [[ "$RILL_PACK_IMPL" == "zig" ]] && PACK_NAME="rill-pack-zig"
+  PACK_BIN="$BIN/$PACK_NAME"
+  echo "==> Building $PACK_NAME ($RILL_PACK_IMPL) for ${TARGET}"
+  ./scripts/build-rill-pack.sh --impl "$RILL_PACK_IMPL" --target "$TARGET" --out "$PACK_BIN"
   run_qemu() { # run a target binary through the configured runner
     if [[ -n "$RUNNER" ]]; then
       # shellcheck disable=SC2086
@@ -290,13 +294,13 @@ if [[ "$RUNTIME_SMOKE" != "0" ]]; then
   key_id="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["publisherKeyId"])' models/example-default/manifest.json)"
 
   echo '-- create a signed model pack'
-  RILL_SIGNING_KEY_HEX="$seed" run_qemu rill-pack create \
+  RILL_SIGNING_KEY_HEX="$seed" run_qemu "$PACK_NAME" create \
     --manifest models/example-default/manifest.json \
     --model models/example-default/model.json \
     --output /tmp/example.rillpack
 
   echo '-- verify the signed model pack'
-  run_qemu rill-pack verify \
+  run_qemu "$PACK_NAME" verify \
     --pack /tmp/example.rillpack \
     --key-id "$key_id" \
     --public-key-hex "$pubkey"
@@ -307,11 +311,11 @@ if [[ "$RUNTIME_SMOKE" != "0" ]]; then
     --model-trust-key "$key_id=$pubkey" >/dev/null
 
   echo '-- create and inspect signed WASM handler pack'
-  RILL_SIGNING_KEY_HEX="$seed" run_qemu rill-pack create-handler \
+  RILL_SIGNING_KEY_HEX="$seed" run_qemu "$PACK_NAME" create-handler \
     --manifest handlers/echo-handler/manifest.json \
     --module "$ECHO_HANDLER_WASM" \
     --output /tmp/echo.rillhandler
-  run_qemu rill-pack inspect-handler \
+  run_qemu "$PACK_NAME" inspect-handler \
     --handler /tmp/echo.rillhandler \
     --key-id "$key_id" \
     --public-key-hex "$pubkey" >/dev/null

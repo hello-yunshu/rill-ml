@@ -75,7 +75,11 @@ if [[ ! -s "$archive" ]]; then
   echo "install-zig: downloading $url" >&2
   curl -sSL --retry 5 --retry-delay 2 -o "$archive" "$url"
 fi
-echo "$digest  $archive" | sha256sum -c - >&2
+if command -v sha256sum >/dev/null 2>&1; then
+  echo "$digest  $archive" | sha256sum -c - >&2
+else
+  echo "$digest  $archive" | shasum -a 256 -c - >&2
+fi
 extract_root="$INSTALL_ROOT/extract-${platform}-${ZIG_VERSION}"
 rm -rf "$extract_root" "$target_dir"
 mkdir -p "$extract_root"
