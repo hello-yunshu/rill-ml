@@ -168,7 +168,7 @@ jobs:
           python3 scripts/release_version.py --github-output "$GITHUB_OUTPUT"
           echo "ready=true" >> "$GITHUB_OUTPUT"
 
-      - name: Create tag or select a safe retry
+      - name: Select a safe PREPARE dispatch (never create a tag here)
         if: steps.freshness.outputs.current == 'true' && steps.version.outputs.ready == 'true'
         id: release
         env:
@@ -180,7 +180,7 @@ jobs:
         run: |
           set -euo pipefail
           runs="$(gh run list --workflow pipeline.yml --limit 50 --json displayTitle,status,conclusion)"
-          active="$(jq --arg title "Release $TAG" '[.[] | select(.displayTitle == $title and .status != "completed")] | length' <<<"$runs")"
+          active="$(jq --arg release_title "Release $TAG" --arg prepare_title "Prepare $TAG" '[.[] | select((.displayTitle == $release_title or .displayTitle == $prepare_title) and .status != "completed")] | length' <<<"$runs")"
           successful="$(jq --arg title "Release $TAG" '[.[] | select(.displayTitle == $title and .conclusion == "success")] | length' <<<"$runs")"
 
           tag_exists=false
@@ -220,28 +220,22 @@ jobs:
             if [ -n "$latest_tag" ]; then
               python3 scripts/release_version_compare.py "$VERSION" "${latest_tag#v}"
             fi
-
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git tag -a "$TAG" "$TARGET_SHA" -m "Release $TAG"
-            # The checkout intentionally disables persisted credentials. Use
-            # a one-shot authenticated URL so git's HTTPS transport receives
-            # the workflow token for this tag push without storing credentials
-            # or relying on a credential helper that may be unavailable.
-            git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
-              "refs/tags/$TAG"
-            echo "Created $TAG at $TARGET_SHA"
           fi
-          # Release tags are IMMUTABLE: if the tag already exists it is either
-          # a same-SHA safe retry (policy -> dispatch) or a SHA mismatch (policy
-          # -> hard fail). There is deliberately NO branch here that force-moves
-          # an existing tag (`git tag --force` / `git push --force` is forbidden).
-          # When the tag exists at the same SHA, the policy helper already set
-          # dispatch=true, so the dispatch step below re-runs the Release.
+          # No tag is created in Auto Release. PUBLISH creates it only after
+          # protected approval and PREPARED_ASSETS verification.
 
-      - name: Dispatch Release on the version tag
+      - name: Dispatch protected PREPARE without creating a tag
         if: steps.release.outputs.dispatch == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}
-        run: gh workflow run pipeline.yml --ref main -f tag="$TAG"
+          TARGET_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          test -f release-scope.json
+          scope_sha="$(sha256sum release-scope.json | awk '{print $1}')"
+          gh workflow run pipeline.yml --ref main \
+            -f tag="$TAG" \
+            -f release_phase=prepare \
+            -f source_sha="$TARGET_SHA" \
+            -f scope_sha256="$scope_sha"

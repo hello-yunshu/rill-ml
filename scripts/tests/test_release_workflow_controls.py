@@ -1,0 +1,109 @@
+from __future__ import annotations
+
+from pathlib import Path
+import re
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+PIPELINE = (ROOT / ".github/workflows/pipeline.yml").read_text(encoding="utf-8")
+AUTO = (ROOT / ".github/workflows/auto-release.yml").read_text(encoding="utf-8")
+
+
+def job_block(text: str, name: str) -> str:
+    match = re.search(rf"(?m)^  {re.escape(name)}:\n", text)
+    if not match:
+        raise AssertionError(f"job {name} not found")
+    next_job = re.search(r"(?m)^  [A-Za-z0-9_-]+:\n", text[match.end():])
+    end = match.end() + next_job.start() if next_job else len(text)
+    return text[match.start():end]
+
+
+class ReleaseWorkflowControlTest(unittest.TestCase):
+    def test_prepare_and_publish_are_separate_environments(self) -> None:
+        prepare = job_block(PIPELINE, "prepare-assets")
+        verify = job_block(PIPELINE, "verify-prepared")
+        publish = job_block(PIPELINE, "publish-approved")
+        self.assertIn("environment: rillml-release-prepare", prepare)
+        self.assertIn("environment: rillml-release-publish", publish)
+        self.assertNotIn("environment:", verify)
+        self.assertIn("needs: [release-admission, verify-prepared]", publish)
+        self.assertIn("needs: release-admission", verify)
+
+    def test_prepare_has_no_public_upload_or_registry_publish(self) -> None:
+        prepare = job_block(PIPELINE, "prepare-assets")
+        self.assertNotIn("cargo publish", prepare)
+        self.assertNotIn("gh release create", prepare)
+        self.assertNotIn("gh release upload", prepare)
+        self.assertNotIn("git tag -a", prepare)
+        self.assertIn("Upload controlled PREPARE artifact", prepare)
+        self.assertIn("release_prepared_assets.py", prepare)
+
+    def test_tag_and_public_upload_only_in_approved_publish(self) -> None:
+        publish = job_block(PIPELINE, "publish-approved")
+        self.assertIn("Create or verify the immutable tag only after PUBLISH approval", publish)
+        self.assertIn("cargo publish", publish)
+        self.assertIn("gh release create", publish)
+        self.assertIn("Reverify bytes and approved manifest digest", publish)
+
+    def test_auto_release_never_creates_a_tag(self) -> None:
+        self.assertNotIn("git tag -a", AUTO)
+        self.assertNotIn("git push", AUTO)
+        self.assertIn("release_phase=prepare", AUTO)
+        self.assertIn("source_sha=", AUTO)
+        self.assertIn("scope_sha256=", AUTO)
+        self.assertIn("test -f release-scope.json", AUTO)
+
+    def test_post_release_jobs_use_approved_publish(self) -> None:
+        self.assertNotIn("needs: publish\n", PIPELINE)
+        self.assertNotIn("needs.publish.outputs", PIPELINE)
+        self.assertIn("needs: publish-approved", PIPELINE)
+        self.assertIn("needs.publish-approved.outputs", PIPELINE)
+
+    def test_release_inputs_require_prepare_identity(self) -> None:
+        self.assertIn("release_phase:", PIPELINE)
+        self.assertIn("source_sha:", PIPELINE)
+        self.assertIn("prepare_run_id:", PIPELINE)
+        self.assertIn("scope_sha256:", PIPELINE)
+        self.assertIn("prepared_sha256:", PIPELINE)
+
+    def test_publish_requires_the_exact_approved_manifest_digest(self) -> None:
+        admission = job_block(PIPELINE, "release-admission")
+        verify = job_block(PIPELINE, "verify-prepared")
+        publish = job_block(PIPELINE, "publish-approved")
+        self.assertIn('[[ "$PREPARED_SHA256" =~ ^[0-9a-f]{64}$ ]]', admission)
+        self.assertIn('test "$actual" = "$EXPECTED_PREPARED_SHA256"', verify)
+        self.assertIn('EXPECTED_PREPARED_SHA256: ${{ inputs.prepared_sha256 }}', verify)
+        self.assertIn('test "$actual" = "$EXPECTED_PREPARED_SHA256"', publish)
+        self.assertIn(
+            "EXPECTED_PREPARED_SHA256: ${{ needs.verify-prepared.outputs.prepared_sha256 }}",
+            publish,
+        )
+
+    def test_crate_rebuild_precedes_tag_and_registry_upload(self) -> None:
+        publish = job_block(PIPELINE, "publish-approved")
+        rebuild = publish.index("Rebuild and compare every crate before any public side effect")
+        tag = publish.index("Create or verify the immutable tag only after PUBLISH approval")
+        upload = publish.index("Publish prepared crates in dependency order")
+        self.assertLess(rebuild, tag)
+        self.assertLess(tag, upload)
+        rebuild_block = publish[rebuild:tag]
+        self.assertIn('cmp "$archive" "$rebuilt"', rebuild_block)
+        self.assertNotIn("CARGO_REGISTRY_TOKEN", rebuild_block)
+        self.assertIn("https://static.crates.io/crates/", rebuild_block)
+
+    def test_signing_secret_is_only_in_protected_prepare(self) -> None:
+        prepare = job_block(PIPELINE, "prepare-assets")
+        publish = job_block(PIPELINE, "publish-approved")
+        self.assertIn("secrets.RILL_SIGNING_KEY_HEX", prepare)
+        self.assertNotIn("secrets.RILL_SIGNING_KEY_HEX", publish)
+
+    def test_prepare_builds_from_exact_source_not_dispatch_head(self) -> None:
+        prepare = job_block(PIPELINE, "prepare-assets")
+        self.assertIn("ref: ${{ inputs.source_sha }}", prepare)
+        self.assertNotIn("ref: ${{ github.sha }}", prepare)
+        self.assertIn("RILL_PACK_EXPECTED_SHA: ${{ inputs.source_sha }}", prepare)
+        self.assertIn('RILL_PACK_ZIG_ACCEPTED_SHA" != "$SOURCE_SHA"', prepare)
+
+
+if __name__ == "__main__":
+    unittest.main()
