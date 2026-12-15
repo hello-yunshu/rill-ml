@@ -39,6 +39,8 @@ sha256_for() { # platform-key
     aarch64-linux) echo "a1546d5646eb184437918d6635ca6b762a0e889eac09cef720ee7a1ed3fe7795" ;;
     x86_64-macos) echo "9af07b20319fbd0c92ee46ad23e81d6a782b1aaea2cfb8dcbff35f1d2c7ddbb7" ;;
     aarch64-macos) echo "75f1bc7a1e9852f17ec9a0c1895f767c4ec56d46bc8a834920eece1d0359dd8d" ;;
+    x86_64-windows) echo "b03f477a1943673e02aca0f570e8030dffd536ce1f45cbc4d3326ec31159562e" ;;
+    aarch64-windows) echo "4789895bdb1e312a2ea73b2a7c0a0cc8d2ab62ba6976e834a7c54cf443377c15" ;;
     *) echo "" ;;
   esac
 }
@@ -46,6 +48,7 @@ sha256_for() { # platform-key
 case "$(uname -s)" in
   Linux) os=linux ;;
   Darwin) os=macos ;;
+  MINGW*|MSYS*|CYGWIN*) os=windows ;;
   *) echo "install-zig: unsupported OS $(uname -s) for the pinned Zig toolchain" >&2; exit 1 ;;
 esac
 case "$(uname -m)" in
@@ -63,13 +66,18 @@ fi
 
 target_dir="$INSTALL_ROOT/zig-dist-${platform}-${ZIG_VERSION}"
 zig="$target_dir/zig"
-if [[ -x "$zig" ]] && [[ "$("$zig" version 2>/dev/null)" == "$ZIG_VERSION" ]]; then
+[[ "$os" == "windows" ]] && zig="$zig.exe"
+identity="$target_dir/.rillml-archive-sha256"
+if [[ -x "$zig" ]] && [[ -f "$identity" ]] && [[ "$(cat "$identity")" == "$digest" ]] \
+  && [[ "$("$zig" version 2>/dev/null)" == "$ZIG_VERSION" ]]; then
   if [[ "$EXPORT_MODE" == "1" ]]; then echo "ZIG=$zig"; else echo "$zig"; fi
   exit 0
 fi
 
-url="https://ziglang.org/download/${ZIG_VERSION}/zig-${platform}-${ZIG_VERSION}.tar.xz"
-archive="$INSTALL_ROOT/zig-${platform}-${ZIG_VERSION}.tar.xz"
+extension="tar.xz"
+[[ "$os" == "windows" ]] && extension="zip"
+url="https://ziglang.org/download/${ZIG_VERSION}/zig-${platform}-${ZIG_VERSION}.${extension}"
+archive="$INSTALL_ROOT/zig-${platform}-${ZIG_VERSION}.${extension}"
 mkdir -p "$INSTALL_ROOT"
 if [[ ! -s "$archive" ]]; then
   echo "install-zig: downloading $url" >&2
@@ -83,9 +91,12 @@ fi
 extract_root="$INSTALL_ROOT/extract-${platform}-${ZIG_VERSION}"
 rm -rf "$extract_root" "$target_dir"
 mkdir -p "$extract_root"
+# Windows 10+ ships bsdtar, which extracts both .tar.xz and the official .zip
+# without a third-party unzip dependency in Git Bash.
 tar -xf "$archive" -C "$extract_root"
 mv "$extract_root/zig-${platform}-${ZIG_VERSION}" "$target_dir"
 rm -rf "$extract_root"
+printf '%s\n' "$digest" > "$identity"
 if [[ "$("$zig" version 2>/dev/null)" != "$ZIG_VERSION" ]]; then
   echo "install-zig: $zig does not report version $ZIG_VERSION" >&2
   exit 1
