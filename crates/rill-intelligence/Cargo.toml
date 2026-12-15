@@ -1,0 +1,13 @@
+[package]
+name = "rill-intelligence"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Experimental bounded intelligence primitives for RillML v8.3 research"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true

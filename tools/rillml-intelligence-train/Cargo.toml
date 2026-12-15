@@ -1,0 +1,21 @@
+[package]
+name = "rillml-intelligence-train"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "rillml-intelligence-train"
+path = "src/main.rs"
+
+[dependencies]
+rill-intelligence = { path = "../../crates/rill-intelligence" }
+rill-ml = { path = "../..", features = ["serde"] }
+rill-runtime = { path = "../../crates/rill-runtime", default-features = false }
+clap = { version = "4.5", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+sha2 = "0.10"
+flate2 = "1"
+
+[workspace]

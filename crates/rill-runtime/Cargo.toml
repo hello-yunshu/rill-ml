@@ -19,6 +19,10 @@ path = "src/bin/rill-runtime.rs"
 name = "rill-pack"
 path = "src/bin/rill-pack.rs"
 
+[[bin]]
+name = "rill-adaptive"
+path = "src/bin/rill-adaptive.rs"
+
 [features]
 # WASM handler support is on by default so that `cargo install rill-runtime`
 # matches the official GitHub release binary behaviour. The core runtime
@@ -35,6 +39,7 @@ ed25519-dalek.workspace = true
 fs2.workspace = true
 hex.workspace = true
 rill-handler-api = { workspace = true }
+rill-intelligence = { version = "0.1.0", path = "../rill-intelligence" }
 rill-ml = { workspace = true, features = ["serde"] }
 rill-runtime-protocol = { workspace = true }
 semver.workspace = true
@@ -53,6 +58,12 @@ wasmtime = { workspace = true, optional = true, features = ["cranelift"] }
 
 [target.'cfg(target_env = "ohos")'.dependencies]
 wasmtime = { workspace = true, optional = true, features = ["cranelift", "all-arch"] }
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
 
 [dev-dependencies]
 tempfile = "3"

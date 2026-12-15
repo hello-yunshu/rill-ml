@@ -1,0 +1,38 @@
+{
+  "seed": 830000917,
+  "features": [
+    0.42, -0.17, 0.36, 0.08, 0.63, 0.21, -0.04, 0.77,
+    0.15, -0.31, 0.52, 0.04, 0.29, 0.68, -0.12, 0.47,
+    0.03, 0.84, 0.19, -0.23, 0.58, 0.11, 0.34, 0.06
+  ],
+  "optimizer": {
+    "learning_rate": 0.02,
+    "epsilon": 1e-8,
+    "global_clip_norm": 5.0,
+    "huber_delta": 1.0
+  },
+  "history": {
+    "decision_count": 12,
+    "time_step_ms": 1000,
+    "feedback_indices": [0, 2, 4, 6, 8, 10],
+    "feedback_arrival_ms": 12000,
+    "now_ms": 14500,
+    "ttl_ms": 20000,
+    "query_candidate": "candidate-11",
+    "similar": true
+  },
+  "tiny_target": 0.55,
+  "tiny_weight": 0.8,
+  "multi_targets": {
+    "quality": 0.8,
+    "cost": 0.25,
+    "latency": 0.9,
+    "timeout": true
+  },
+  "multi_weight": 0.7,
+  "online_prior": 0.35,
+  "online_reward": 0.8,
+  "online_weight": 0.9,
+  "temporal_target": 0.48,
+  "temporal_weight": 0.65
+}

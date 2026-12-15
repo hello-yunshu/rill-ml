@@ -2946,6 +2946,15 @@ name = "rill-handler-api"
 version = "1.5.6"
 
 [[package]]
+name = "rill-intelligence"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "rill-ml"
 version = "1.5.6"
 dependencies = [
@@ -3028,7 +3037,9 @@ dependencies = [
  "ed25519-dalek",
  "fs2",
  "hex",
+ "libc",
  "rill-handler-api",
+ "rill-intelligence",
  "rill-ml",
  "rill-runtime-protocol",
  "semver",
@@ -3038,6 +3049,7 @@ dependencies = [
  "tempfile",
  "thiserror 1.0.69",
  "wasmtime",
+ "windows-sys",
  "zip",
 ]
 

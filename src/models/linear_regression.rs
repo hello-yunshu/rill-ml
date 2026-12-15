@@ -101,6 +101,11 @@ impl LinearRegression {
         self.intercept
     }
 
+    #[cfg(feature = "serde")]
+    pub(crate) fn optimizer_samples_seen(&self) -> u64 {
+        self.optimizer.samples_seen()
+    }
+
     /// Compute the prediction `w·x + b` without updating state.
     fn predict_inner(&self, features: &[f64]) -> Result<f64, RillError> {
         validate_features(self.feature_count, features)?;
@@ -237,6 +242,13 @@ impl ValidateState for LinearRegression {
             ensure_finite("weights", w)?;
         }
         self.optimizer.validate_state()?;
+        if self.samples_seen != self.optimizer.samples_seen() {
+            return Err(RillError::InvalidState(format!(
+                "linear regression samples_seen {} differs from optimizer sample count {}",
+                self.samples_seen,
+                self.optimizer.samples_seen()
+            )));
+        }
         Ok(())
     }
 }
