@@ -729,14 +729,12 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
-          if [[ "$PHASE" == "prepare" ]]; then
-            main_sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq .object.sha)"
-            test "$main_sha" = "$SOURCE_SHA"
-          else
-            # PUBLISH binds the approved PREPARE run, not current main. Main
-            # may advance with docs-only/archive commits during approval.
-            gh api "repos/${GITHUB_REPOSITORY}/commits/$SOURCE_SHA" --jq .sha >/dev/null
-          fi
+          # Both phases require a stationary main and the same workflow
+          # revision that was approved. A docs/archive commit during approval
+          # creates a new release identity and needs a fresh review/approval.
+          main_sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq .object.sha)"
+          test "$main_sha" = "$SOURCE_SHA"
+          test "$GITHUB_SHA" = "$SOURCE_SHA"
           # A tag is optional before PUBLISH approval. If a same-SHA retry
           # already created it, verify that immutable identity here.
           if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/$TAG" >/tmp/release-tag-ref.json 2>/dev/null; then
@@ -1709,6 +1707,9 @@ jobs:
           SOURCE_SHA: ${{ inputs.source_sha }}
         run: |
           set -euo pipefail
+          main_sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq .object.sha)"
+          test "$main_sha" = "$SOURCE_SHA"
+          test "$GITHUB_SHA" = "$SOURCE_SHA"
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             echo "Release $RELEASE_TAG already exists; only same-SHA idempotent asset retry is allowed"
           elif gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/$RELEASE_TAG" >/dev/null 2>&1; then

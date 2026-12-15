@@ -117,6 +117,15 @@ class ReleaseWorkflowControlTest(unittest.TestCase):
         self.assertIn("vars.RILLML_PREFLIGHT_SHA256", AUTO)
         self.assertIn("-f preflight_sha256=", AUTO)
 
+    def test_main_and_workflow_sha_are_stationary_through_publish(self) -> None:
+        admission = job_block(PIPELINE, "release-admission")
+        publish = job_block(PIPELINE, "publish-approved")
+        self.assertIn('test "$main_sha" = "$SOURCE_SHA"', admission)
+        self.assertIn('test "$GITHUB_SHA" = "$SOURCE_SHA"', admission)
+        tag_step = publish[publish.index("Create or verify the immutable tag"):]
+        self.assertIn('test "$main_sha" = "$SOURCE_SHA"', tag_step)
+        self.assertIn('test "$GITHUB_SHA" = "$SOURCE_SHA"', tag_step)
+
 
 if __name__ == "__main__":
     unittest.main()
