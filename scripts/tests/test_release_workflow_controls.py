@@ -99,10 +99,11 @@ class ReleaseWorkflowControlTest(unittest.TestCase):
 
     def test_prepare_builds_from_exact_source_not_dispatch_head(self) -> None:
         prepare = job_block(PIPELINE, "prepare-assets")
-        self.assertIn("ref: ${{ inputs.source_sha }}", prepare)
+        self.assertNotIn("ref: ${{ inputs.source_sha }}", PIPELINE)
         self.assertNotIn("ref: ${{ github.sha }}", prepare)
         self.assertIn("RILL_PACK_EXPECTED_SHA: ${{ inputs.source_sha }}", prepare)
         self.assertIn('RILL_PACK_ZIG_ACCEPTED_SHA" != "$SOURCE_SHA"', prepare)
+        self.assertIn('test "$GITHUB_SHA" = "$SOURCE_SHA"', job_block(PIPELINE, "release-admission"))
 
     def test_both_phases_bind_the_same_preflight_snapshot(self) -> None:
         admission = job_block(PIPELINE, "release-admission")
