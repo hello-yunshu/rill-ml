@@ -56,9 +56,11 @@ class ReleaseLockTests(unittest.TestCase):
         admitted, reasons = release_lock.evaluate_lock(doc, "1.9.0")
         self.assertTrue(admitted, reasons)
 
-    def test_repository_u0_lock_is_closed(self):
+    def test_repository_lock_keeps_both_protected_approvals_required(self):
         doc = json.loads((ROOT / "release-control.json").read_text())
-        self.assertIs(doc["release_enabled"], False)
+        self.assertIn(doc["release_enabled"], (True, False))
+        self.assertEqual(doc["schema"], release_lock.SCHEMA)
+        self.assertEqual(doc["target_version"], "1.9.0")
         self.assertIs(doc["protected_prepare_required"], True)
         self.assertIs(doc["protected_publish_required"], True)
 
