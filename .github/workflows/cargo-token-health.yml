@@ -1,0 +1,49 @@
+name: cargo-token-health
+run-name: CARGO_REGISTRY_TOKEN validity check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Validate CARGO_REGISTRY_TOKEN
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: rillml-release-publish
+    steps:
+      - name: Validate CARGO_REGISTRY_TOKEN with crates.io API
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CARGO_REGISTRY_TOKEN:-}" ]; then
+            echo "::error::CARGO_REGISTRY_TOKEN is empty or not available in rillml-release-publish"
+            exit 1
+          fi
+          status="$(curl -sS -o /tmp/me.json -w '%{http_code}' \
+            -H "Authorization: Bearer ${CARGO_REGISTRY_TOKEN}" \
+            https://crates.io/api/v1/me)"
+          echo "crates.io /api/v1/me HTTP status: ${status}"
+          if [ "${status}" != "200" ]; then
+            python3 - <<'PY' || true
+          import json
+          try:
+              d = json.load(open('/tmp/me.json'))
+              print('errors:', d.get('errors'))
+          except Exception as e:
+              print('unparseable response body:', e)
+          PY
+            echo "::error::CARGO_REGISTRY_TOKEN is invalid or expired (HTTP ${status})"
+            exit 1
+          fi
+          python3 - <<'PY'
+          import json
+          d = json.load(open('/tmp/me.json'))
+          u = d.get('user', d)
+          print('CRATES_USER_LOGIN=' + str(u.get('login')))
+          print('API_TOKEN_ENABLED=' + str(u.get('api_token_enabled')))
+          PY
+          echo "CARGO_REGISTRY_TOKEN is valid"
