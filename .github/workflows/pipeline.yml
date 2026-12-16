@@ -1914,6 +1914,10 @@ jobs:
         env:
           VERSION: ${{ needs.publish-approved.outputs.version }}
           INDEX_FILE: ${{ needs.publish-approved.outputs.index_file }}
+          # The SBOM documents the frozen release source commit. On a same-tag
+          # retry the dispatch HEAD is a newer tooling revision, so HEAD is not
+          # a valid release identity here.
+          SOURCE_SHA: ${{ inputs.source_sha }}
         run: |
           set -euo pipefail
           python3 scripts/verify_sbom.py \
@@ -1921,7 +1925,7 @@ jobs:
             --spdx "dist/rill-ml-${VERSION}.spdx.json" \
             --version "$VERSION" \
             --tag "$RELEASE_TAG" \
-            --commit "$(git rev-parse HEAD)"
+            --commit "$SOURCE_SHA"
       - name: Install pinned standard SBOM validators
         run: |
           python3 -m pip install --disable-pip-version-check -r scripts/requirements-sbom.txt
