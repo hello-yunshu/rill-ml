@@ -25,7 +25,7 @@ with the Rust-specific convention that 0.x releases may break the public API.
 - Rotate the release publisher signing key used by PREPARE/PUBLISH. New
   signatures use publisher key id `rillml-examples-2026-002` with the new
   Ed25519 public key
-  `bf16964512fd575fbf35ba8bd4fd2e9a97fd9334b3d2cae6ec2d59d0d366f049`;
+  `20ca447b4659b7f7fd8ae1eb3f74f4f6320c51b6c192857d6c54d921186eaf31`;
   the previous key id `rillml-examples-2026-001`
   (`29fd1fc2f22bd7e405aec167ff0a0d8de791f011c415075d4c5f9f64fd93fc2e`)
   remains trusted only for verifying the existing channel-index merge base

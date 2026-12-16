@@ -41,8 +41,8 @@ DEFAULT_INDEX_URL = (
     "local-ai-candidate/candidate-index.json"
 )
 DEFAULT_PUBLIC_KEY = (
-    "bf16964512fd575fbf35ba8bd4fd2e9a"
-    "97fd9334b3d2cae6ec2d59d0d366f049"
+    "20ca447b4659b7f7fd8ae1eb3f74f4f6"
+    "320c51b6c192857d6c54d921186eaf31"
 )
 DEFAULT_KEY_ID = "rillml-examples-2026-002"
 
