@@ -61,7 +61,7 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   RUSTFLAGS: "-D warnings"
-  PUBLISHER_KEY_ID: rillml-examples-2026-001
+  PUBLISHER_KEY_ID: rillml-examples-2026-002
   RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
   RELEASE_PHASE: ${{ inputs.release_phase || 'publish' }}
   RILL_PUBLIC_KEY_HEX: bf16964512fd575fbf35ba8bd4fd2e9a97fd9334b3d2cae6ec2d59d0d366f049
@@ -1299,6 +1299,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           POINTER_RELEASE: ${{ steps.version.outputs.pointer_release }}
           INDEX_FILE: ${{ steps.version.outputs.index_file }}
+          # The previous publisher key remains trusted only for verifying the
+          # existing channel index so its artifacts can seed the new merge
+          # base. New indexes are always signed with PUBLISHER_KEY_ID.
+          PREVIOUS_PUBLISHER_KEY_ID: rillml-examples-2026-001
+          PREVIOUS_RILL_PUBLIC_KEY_HEX: 29fd1fc2f22bd7e405aec167ff0a0d8de791f011c415075d4c5f9f64fd93fc2e
         shell: bash
         run: |
           set -euo pipefail
@@ -1314,8 +1319,15 @@ jobs:
               --index dist/current-index.json \
               --key-id "$PUBLISHER_KEY_ID" \
               --public-key-hex "$RILL_PUBLIC_KEY_HEX"; then
-              echo "::warning::Existing $INDEX_FILE could not be verified (possibly incompatible schema). Treating as fresh release."
-              rm -f dist/current-index.json
+              if "$PACK_RUST_BIN" verify-index \
+                --index dist/current-index.json \
+                --key-id "$PREVIOUS_PUBLISHER_KEY_ID" \
+                --public-key-hex "$PREVIOUS_RILL_PUBLIC_KEY_HEX"; then
+                echo "::notice::Existing $INDEX_FILE is signed by previous publisher key $PREVIOUS_PUBLISHER_KEY_ID; retaining it as merge base."
+              else
+                echo "::warning::Existing $INDEX_FILE could not be verified (possibly incompatible schema). Treating as fresh release."
+                rm -f dist/current-index.json
+              fi
             fi
           fi
       - name: Create signed model package

@@ -44,7 +44,7 @@ DEFAULT_PUBLIC_KEY = (
     "bf16964512fd575fbf35ba8bd4fd2e9a"
     "97fd9334b3d2cae6ec2d59d0d366f049"
 )
-DEFAULT_KEY_ID = "rillml-examples-2026-001"
+DEFAULT_KEY_ID = "rillml-examples-2026-002"
 
 
 @dataclass

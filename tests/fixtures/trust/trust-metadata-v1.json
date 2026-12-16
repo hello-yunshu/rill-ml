@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "metadataGeneration": 1,
+  "metadataGeneration": 2,
   "minimumReleaseGeneration": 1,
   "keys": [
     {
       "keyId": "rillml-examples-2026-001",
-      "publicKeyHex": "bf16964512fd575fbf35ba8bd4fd2e9a97fd9334b3d2cae6ec2d59d0d366f049",
+      "publicKeyHex": "29fd1fc2f22bd7e405aec167ff0a0d8de791f011c415075d4c5f9f64fd93fc2e",
       "role": "current",
       "notBeforeUnixMs": 0,
       "notAfterUnixMs": null,
@@ -13,10 +13,10 @@
       "emergencyRevoked": false
     },
     {
-      "keyId": "example-next-key",
-      "publicKeyHex": "1111111111111111111111111111111111111111111111111111111111111111",
+      "keyId": "rillml-examples-2026-002",
+      "publicKeyHex": "bf16964512fd575fbf35ba8bd4fd2e9a97fd9334b3d2cae6ec2d59d0d366f049",
       "role": "next",
-      "notBeforeUnixMs": 4102444800000,
+      "notBeforeUnixMs": 0,
       "notAfterUnixMs": null,
       "revokedAtUnixMs": null,
       "emergencyRevoked": false

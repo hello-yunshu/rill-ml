@@ -22,12 +22,14 @@ with the Rust-specific convention that 0.x releases may break the public API.
 
 ### Security
 
-- Rotate the release publisher signing key used by PREPARE/PUBLISH. The
-  pipeline now pins the new Ed25519 public key
-  `bf16964512fd575fbf35ba8bd4fd2e9a97fd9334b3d2cae6ec2d59d0d366f049`
-  (`PUBLISHER_KEY_ID` `rillml-examples-2026-001`) for signature creation and
-  verification; the previous key material is retired and historical 1.5.x
-  assets remain verifiable with their recorded keys.
+- Rotate the release publisher signing key used by PREPARE/PUBLISH. New
+  signatures use publisher key id `rillml-examples-2026-002` with the new
+  Ed25519 public key
+  `bf16964512fd575fbf35ba8bd4fd2e9a97fd9334b3d2cae6ec2d59d0d366f049`;
+  the previous key id `rillml-examples-2026-001`
+  (`29fd1fc2f22bd7e405aec167ff0a0d8de791f011c415075d4c5f9f64fd93fc2e`)
+  remains trusted only for verifying the existing channel-index merge base
+  and historical 1.5.x assets.
 
 ## [1.9.0] - 2026-12-15
 

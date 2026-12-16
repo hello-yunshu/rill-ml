@@ -55,7 +55,7 @@ RillML, referred to as Rill where context is unambiguous
 | Tokio adapter | `rill-ml-tokio` |
 | C FFI crate | `rill-ml-ffi`（`rill_ml.h` / `rill_ml_*`） |
 | Inspector CLI | `rillml-inspect` |
-| 签名身份 | `rillml-examples-2026-001` |
+| 签名身份 | `rillml-examples-2026-002`（历史 `rillml-examples-2026-001` 仅用于验签旧发布） |
 
 ## 正式展示名
 

@@ -188,7 +188,7 @@ export RILL_SIGNING_KEY_HEX='<32-byte Ed25519 seed as hex>'
 
 发布前必须配置：
 
-- `RILL_SIGNING_KEY_HEX`：必须对应发布者内置的 Ed25519 公钥；RillML 示例使用 `rillml-examples-2026-001` 密钥对，生产部署应使用独立密钥对；
+- `RILL_SIGNING_KEY_HEX`：必须对应发布者内置的 Ed25519 公钥；RillML 示例使用 `rillml-examples-2026-002` 密钥对（历史 `rillml-examples-2026-001` 只用于验证既有发布），生产部署应使用独立密钥对；
 - `CARGO_REGISTRY_TOKEN`：crates.io 发布令牌；
 - `APPLE_CERTIFICATE_P12_BASE64`、`APPLE_CERTIFICATE_PASSWORD`、`APPLE_SIGNING_IDENTITY`：可选的 macOS Developer ID 代码签名（未配置时 macOS 二进制照常构建并以 unsigned、未 notarize 形态发布）；
 - 模型 manifest、workspace 版本与标签版本必须完全一致。
