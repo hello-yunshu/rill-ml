@@ -1,0 +1,184 @@
+{
+  "acceptedSteps": 133066,
+  "dataHashScope": "concatenated exact bytes of --input only; --weights is additional join metadata and is included in inputSha256",
+  "dataSha256": "5c123f5f99668c9a014827dd58fc152f637057bd801740e003345b3ad8846ee3",
+  "data_sha256": "5c123f5f99668c9a014827dd58fc152f637057bd801740e003345b3ad8846ee3",
+  "diagnosticMaxSamples": null,
+  "effectiveWeight": 133066.0,
+  "effectiveWeightRead": 133066.0,
+  "effective_weight": 133066.0,
+  "epochs": 1,
+  "formalTrainingEligibility": "caller must verify full intended input set, epochs and preregistered budget; absence of --max-samples alone does not establish a formal run",
+  "historyPooling": null,
+  "initialState": {
+    "file": "initialState.json",
+    "fileSha256": "be6b992991536fba3bddd171e4d9c013d8e5babb408b1ee2a33e782b4223f08d",
+    "semantics": "initial state for subsequent Runtime evaluation, containing post-offline-fit parameters and optimizer state; not the pre-training seed"
+  },
+  "inputHashAlgorithm": "sha256(concatenated exact compressed/file bytes in CLI order: all --input then all --weights); per-file sha256 values are in inputs[]",
+  "inputSha256": "5c123f5f99668c9a014827dd58fc152f637057bd801740e003345b3ad8846ee3",
+  "input_sha256": "5c123f5f99668c9a014827dd58fc152f637057bd801740e003345b3ad8846ee3",
+  "inputs": [
+    {
+      "path": "/tmp/pk/RillML_1.9_Unified_Mainline_Final_Release_Pack_v9.1/reference/RillML_1.9_Intelligence_Correction_Pack_v8.4/reference/RillML_1.9_Intelligence_Expansion_Pack_v8.3/neural_data/behavior-train.jsonl.gz",
+      "role": "training",
+      "sha256": "8690a58c07a4eb741f448e87f8858a75b8f19de8401207ef09f2edcab485fe7d"
+    },
+    {
+      "path": "/tmp/pk/RillML_1.9_Unified_Mainline_Final_Release_Pack_v9.1/reference/RillML_1.9_Intelligence_Correction_Pack_v8.4/reference/RillML_1.9_Intelligence_Expansion_Pack_v8.3/neural_data/diverse-train.jsonl.gz",
+      "role": "training",
+      "sha256": "7317615300a2622821046c4d62eb128adbae94ff321eb95ec0613f566589b6b5"
+    },
+    {
+      "path": "/tmp/pk/RillML_1.9_Unified_Mainline_Final_Release_Pack_v9.1/reference/RillML_1.9_Intelligence_Correction_Pack_v8.4/reference/RillML_1.9_Intelligence_Expansion_Pack_v8.3/neural_data/memory-train.jsonl.gz",
+      "role": "training",
+      "sha256": "501101bf66f9045439ed7ec7e6c37b744b379c5d1f5067f69b16109053c1015c"
+    },
+    {
+      "path": "/tmp/pk/RillML_1.9_Unified_Mainline_Final_Release_Pack_v9.1/reference/RillML_1.9_Intelligence_Correction_Pack_v8.4/reference/RillML_1.9_Intelligence_Expansion_Pack_v8.3/neural_data/recovery-train.jsonl.gz",
+      "role": "training",
+      "sha256": "dafba7f1857adc1626f3f0b29ffa5aed70c16d6a533f12642e4399bf75971db6"
+    },
+    {
+      "path": "/tmp/pk/RillML_1.9_Unified_Mainline_Final_Release_Pack_v9.1/reference/RillML_1.9_Intelligence_Correction_Pack_v8.4/reference/RillML_1.9_Intelligence_Expansion_Pack_v8.3/neural_data/transfer-train.jsonl.gz",
+      "role": "training",
+      "sha256": "721de724fd53856f398c38130ebf6db7a6c213ee3f998aad6fb06d357d8e1086"
+    },
+    {
+      "path": "/tmp/pk/RillML_1.9_Unified_Mainline_Final_Release_Pack_v9.1/reference/RillML_1.9_Intelligence_Correction_Pack_v8.4/reference/RillML_1.9_Intelligence_Expansion_Pack_v8.3/focus_data/long_reject.jsonl.gz",
+      "role": "training",
+      "sha256": "93e210740332e680ccfaf40ad0dad1c2ba8383d777d820f5e1998e290e40d190"
+    },
+    {
+      "path": "/tmp/pk/RillML_1.9_Unified_Mainline_Final_Release_Pack_v9.1/reference/RillML_1.9_Intelligence_Correction_Pack_v8.4/reference/RillML_1.9_Intelligence_Expansion_Pack_v8.3/focus_data/memory_conflict.jsonl.gz",
+      "role": "training",
+      "sha256": "e84763149e6563a3b48329c5bf082789722b9157d256973d9efa6a3d5b4b0804"
+    },
+    {
+      "path": "/tmp/pk/RillML_1.9_Unified_Mainline_Final_Release_Pack_v9.1/reference/RillML_1.9_Intelligence_Correction_Pack_v8.4/reference/RillML_1.9_Intelligence_Expansion_Pack_v8.3/focus_data/online_transfer.jsonl.gz",
+      "role": "training",
+      "sha256": "aed327aab659d5b5e6911c566d4cc954e7e9733b9f9711f455328106589805f4"
+    }
+  ],
+  "kind": "temporal",
+  "label": "temporal-t0-direct-v84",
+  "maxSamplesApplied": false,
+  "maxSamplesDiagnosticOnly": true,
+  "maxSamplesWarning": "no max_samples truncation; this still does not independently certify a formal/full study run",
+  "max_samples": null,
+  "modelDigest": "e962ac145facf8f13b42032eeb1eebffe2fcab4327840030fb0f8691a59b14f4",
+  "optimizer": {
+    "contract": "rill_intelligence temporal full-model per-sample AdaGrad; head slice preserved",
+    "coreAdaGrad": false,
+    "epsilon": 1e-8,
+    "globalClipNorm": 5.0,
+    "huberDelta": 1.0,
+    "l2": 0.0,
+    "learningRate": 0.01,
+    "stateFile": "optimizer.json",
+    "stateSha256": "effd75e66403985f10cf40fc238fdaf5f7bc85217f83ec40523a7e014a810d9a"
+  },
+  "optimizerDigest": "effd75e66403985f10cf40fc238fdaf5f7bc85217f83ec40523a7e014a810d9a",
+  "optimizerFileSha256": "fa7445215429e5323739d95faeaad62fbcb80cc8af5ee60b56ca48e11431e99f",
+  "optimizerSha256": "effd75e66403985f10cf40fc238fdaf5f7bc85217f83ec40523a7e014a810d9a",
+  "optimizerSteps": 133066,
+  "optimizerStepsPerEpochBudget": 133066,
+  "optimizer_sha256": "effd75e66403985f10cf40fc238fdaf5f7bc85217f83ec40523a7e014a810d9a",
+  "optimizer_steps": 133066,
+  "parameters": {
+    "count": 2833,
+    "epochs": 1,
+    "file": "parameters.json",
+    "fileSha256": "4ecc017d6041f85928c7b4f3690fad011f7711104477ba15d6fe0b8d6b5e3338",
+    "layout": "2833 TemporalTinyTransformer parameters; encoder [0,2816), head [2816,2833)",
+    "sha256": "1940c4104c3ff3c694cb9a820303dbe39160eb12517c94587df4798d1d5b170c"
+  },
+  "parametersFileSha256": "4ecc017d6041f85928c7b4f3690fad011f7711104477ba15d6fe0b8d6b5e3338",
+  "parametersSha256": "1940c4104c3ff3c694cb9a820303dbe39160eb12517c94587df4798d1d5b170c",
+  "parameters_sha256": "1940c4104c3ff3c694cb9a820303dbe39160eb12517c94587df4798d1d5b170c",
+  "qualification": "real Rust offline optimization and Runtime typed injection check; not independent holdout evidence",
+  "reports": [
+    {
+      "epoch": 0,
+      "report": {
+        "accepted_samples": 133066,
+        "accepted_steps": 133066,
+        "mean_loss": 0.02148199169521986,
+        "no_target_samples": 0,
+        "rejected_samples": 0,
+        "samples": 133066,
+        "steps_this_epoch": 133066,
+        "zero_weight_samples": 0
+      }
+    }
+  ],
+  "residual": {
+    "definition": "ability=clamp(0.67+0.75*f7-0.67*f0+0.44*f4*(f8-0.5),0,1); ability*f11-f5*f9-f6*f10-0.7*max(0,f1-raw)",
+    "directAndResidualMixed": false,
+    "enabled": false,
+    "scalarTargetsTransformed": 0,
+    "source": "rill_runtime::routing_heuristic_v4",
+    "targetTransform": "target = observed utility; no heuristic subtraction"
+  },
+  "residualHeuristic": false,
+  "restore": {
+    "evidence": {
+      "durableSha256": "a2ea4364afd54013599abb97f95524d72cce1b6d482a9203027100a04d3d2f35",
+      "encoderSha256": "992000052395058ef72723ed5756967f5cd66ea540eea41694e69f0ba5005a17",
+      "encoderUpdates": 0,
+      "headSha256": "fca76d58e7af07c92a524ed1551d3f83dfb10ade8c76690618976652b513b5c8",
+      "headUpdates": 133066,
+      "historyRevision": 0,
+      "historySha256": "a6aeecc987381d84c2f34e089dbf76d8de689065861105679122529c72f7329e",
+      "mlpSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "mlpUpdates": 0,
+      "optimizerSha256": "eec18ea06810503c43607dabab6b2c1c041479a3fbc70e2c250528f6882edcb0",
+      "poolingSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "poolingUpdates": 0
+    },
+    "path": "AdaptiveRuntimeEngineV1::new + initial_neural_evidence",
+    "validated": true,
+    "valueMode": "temporalT2"
+  },
+  "rows": 1350,
+  "rowsRead": 1350,
+  "samples": 133066,
+  "samplesBeforeDiagnosticLimit": 133066,
+  "samplesHashScope": "canonical JSON of exactly the post-limit samples passed to the model, including transformed targets and weights",
+  "samplesSha256": "e46630772c7b2a5b0476e0e4cb13489d94a83d43890960a67aecc23571598636",
+  "samplesUsed": 133066,
+  "samples_sha256": "e46630772c7b2a5b0476e0e4cb13489d94a83d43890960a67aecc23571598636",
+  "schema": "rillml-intelligence-training-manifest-v83",
+  "seed": 840000001,
+  "sourceSha256": "15efa5574a412f2674c657bef9d7eccdd02722ec",
+  "sourceShaContract": "optional caller-declared source revision; not derived from the working tree",
+  "targetMapping": {
+    "scalar": "numeric target, or target.utility for a structured object",
+    "temporal": "only feedback for the current selected step's real outcome; target.utility"
+  },
+  "temporal": {
+    "eventOrder": "drain ordered feedback with step < current step and arrival_ms <= now before current decision; record current decision after example",
+    "historyImplementation": "rill_intelligence::neural::HistorySelection",
+    "interactionRounding": "Python round(x,8), ties-to-even",
+    "mode": "dual16",
+    "reference": "pack/tools/neural_v82.py examples(ep, mode='dual16')",
+    "selection": "last 8 recent events + up to 7 additional observed events; same candidate first, then newest serial; chronological output",
+    "targetSource": "feedback at the current step only; no unselected/oracle outcomes",
+    "tokens": "36 fields: 24 expanded features; quality,cost,latency/1.5,timeout,utility/2,age,lag,sameCandidate,observed,query,actionPresent,probe"
+  },
+  "trainingInputSha256": "5c123f5f99668c9a014827dd58fc152f637057bd801740e003345b3ad8846ee3",
+  "weightEntries": 0,
+  "weightInputFiles": 0,
+  "weightInputSha256": null,
+  "weightJoin": {
+    "conflictingDuplicatePolicy": "error for unequal duplicate weights",
+    "externalWeightSamples": 0,
+    "key": [
+      "scenario_id",
+      "action_id"
+    ],
+    "missingWeightPolicy": "error; absent row weight is never silently treated as 1",
+    "rowWeightSamples": 0
+  },
+  "weightRowsRead": 0
+}

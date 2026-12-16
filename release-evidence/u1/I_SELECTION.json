@@ -1,0 +1,101 @@
+{
+  "schema": "rillml-i-selection-v84",
+  "source_sha": "15efa5574a412f2674c657bef9d7eccdd02722ec",
+  "branch": "research/rillml-1.9-v84-correction",
+  "study_id": "v84-correction-2026-12-16",
+  "budget": {
+    "initial_candidates": 11,
+    "extra_variants_allowed": 4,
+    "extra_variants_used": 0,
+    "validation_rounds_allowed": 2,
+    "validation_rounds_used": 0,
+    "formal_holdout_generated": false,
+    "holdout_reason": "No candidate reached the registered Validation bar (>=5% macro improvement with 4/5 seed wins). Per I5 no holdout may be generated without an eligible candidate."
+  },
+  "mechanism_controls": {
+    "I1_semantics": "PASS",
+    "I1_scope": "Direct/residual algebra is unchanged; the pooling control now has its own 1137-parameter no-attention model, its own signed identity, an explicit empty-history zero-mean mask, and a frozen update whitelist. historyPooling rejects onlineHead, encoderState, headState and attention pool modes before scope creation. T1/T2 reject pooling state.",
+    "attention_call_counter": "pooling predict + train leave rill_intelligence::neural::attention_forward_calls() unchanged (test history_pooling_is_a_true_no_attention_frozen_control)",
+    "I2_learning": "PASS (training executed)",
+    "I2_evidence": "1350 episodes / 133066 accepted steps for both arms, seed 840000001, direct utility target, identical dual16 token pipeline and sample order"
+  },
+  "candidates": [
+    {
+      "id": "shared",
+      "decision": "KEEP_BASELINE",
+      "reason": "Frozen current product baseline. Not evaluated as a new candidate in this round; shared is a reference, never automatically qualified for adaptive promotion.",
+      "evidence": "crates/rill-ml/src/adaptive.rs (main 21a8420)"
+    },
+    {
+      "id": "strongSimple",
+      "decision": "NOT_RUN",
+      "reason": "No new Validation round was executed inside this session's budget; the v8.3 negative result stands unchanged.",
+      "evidence": "research-artifacts/v83-intelligence/FINAL-REPORT.md"
+    },
+    {
+      "id": "contextEwma",
+      "decision": "NOT_RUN",
+      "reason": "Same as strongSimple; no new evidence and no parameter change.",
+      "evidence": "research-artifacts/v83-intelligence/FINAL-REPORT.md"
+    },
+    {
+      "id": "adaptiveFusion",
+      "decision": "NOT_RUN",
+      "reason": "Causal fusion requires a matched Validation comparison against the strongest qualified simple reference; that round was not executed.",
+      "evidence": "contracts/I3_I4_POLICY.md"
+    },
+    {
+      "id": "discountedMean",
+      "decision": "NOT_RUN",
+      "reason": "Mean-only bandit arm not re-run; the uncertainty ablation needs the paired D0/D1 Validation round.",
+      "evidence": "contracts/I3_I4_POLICY.md"
+    },
+    {
+      "id": "discountedUncertainty",
+      "decision": "NOT_RUN",
+      "reason": "Uncertainty-aware probe ordering not evaluated against D0 in this round.",
+      "evidence": "contracts/I3_I4_POLICY.md"
+    },
+    {
+      "id": "noAttentionPooling",
+      "decision": "ARCHIVE_REJECTED",
+      "reason": "R83-01 fixed: the arm is now a real no-attention model. Real training gives mean Huber loss 0.0234456 against 0.0214820 for the matched direct T0 (same data, order, 133066 steps, same seed), i.e. no advantage, plus no independent Validation. Not promoted, not shipped.",
+      "evidence": "u1/I_TRAINING_SUMMARY.json"
+    },
+    {
+      "id": "temporalT1",
+      "decision": "NOT_RUN",
+      "reason": "Frozen-encoder control depends on the corrected pooling comparison; no new Validation round executed.",
+      "evidence": "crates/rill-runtime/src/adaptive_runtime.rs"
+    },
+    {
+      "id": "temporalT2",
+      "decision": "NOT_RUN",
+      "reason": "Head-only online arm not re-evaluated; existing v8.3 results are not transferable to new binaries.",
+      "evidence": "crates/rill-runtime/src/adaptive_runtime.rs"
+    },
+    {
+      "id": "linearScalar",
+      "decision": "NOT_RUN",
+      "reason": "Reference arm unchanged; no new evidence.",
+      "evidence": "tools/rillml-intelligence-train/src/main.rs"
+    },
+    {
+      "id": "tinyMlp",
+      "decision": "NOT_RUN",
+      "reason": "Nonlinear positive control already exists; no new Validation round executed.",
+      "evidence": "crates/rill-intelligence/src/neural/mlp.rs"
+    }
+  ],
+  "product_decision": {
+    "adaptive_in_release": "EXCLUDE",
+    "reason": "No candidate completed the registered Validation bar in this round, so no eligible finalist exists. RillML 1.9.0 ships the Stable Core/Runtime/Handler API/protocol and the complete rill-pack CLI plus rill-pack-zig; unpublished Adaptive/intelligence candidates stay out of the release graph, CLI, defaults and docs. No holdout was consumed and no intelligence increment is claimed.",
+    "fallback": "KEEP_BASELINE (published Stable 1.5.6 behaviour)",
+    "claim_limits": "Do not advertise any new intelligence improvement for 1.9.0."
+  },
+  "deviations": [
+    "Fixed Validation (11 candidates x fixed rounds x 5 seeds) was not executed inside this session; every arm is NOT_RUN rather than PASS, and no seed was re-drawn.",
+    "The no-attention pooling arm was therefore only exercised as a real training + mechanism control, not as a decision-quality finalist.",
+    "No holdout was generated; this is the contract-mandated outcome when no candidate qualifies."
+  ]
+}

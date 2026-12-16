@@ -1,0 +1,93 @@
+{
+  "schema": "rillml-branch-ledger-v91",
+  "date": "2026-12-16",
+  "release_source": "main",
+  "release_source_sha": "21a842037ddd2913bdb55ad9511c0368c7c65ba0",
+  "closure_main_sha": "21a842037ddd2913bdb55ad9511c0368c7c65ba0",
+  "candidate_equals_main": true,
+  "branches": [
+    {
+      "name": "main",
+      "role": "唯一活跃维护主线；1.9.0 候选（仅 Stable Core/Runtime/Handler API/protocol + rill-pack + rill-pack-zig）",
+      "sha": "21a842037ddd2913bdb55ad9511c0368c7c65ba0",
+      "state": "active",
+      "adaptive_present": false,
+      "gates_on_sha": {
+        "ci": "49709812341 success",
+        "cross_platform": "49709812298 success",
+        "linux_musl": "49709812296 success",
+        "security_audit": "49709812096 success",
+        "docs": "49709812295 success",
+        "auto_release_fail_closed": "49711812955 failure at dispatch step, no tag/release/upload",
+        "release_admission": "prepare run 49716547991 / admission job 153149572817 success"
+      }
+    },
+    {
+      "name": "integration/1.9-final",
+      "role": "唯一临时集成分支（已并入 main）",
+      "sha": "2496d73bfa73464dd34affeb8b256046864d6e51",
+      "state": "merged_and_archived",
+      "proof": "git merge-base --is-ancestor origin/integration/1.9-final main => true"
+    },
+    {
+      "name": "trae/zig-mainline-convergence",
+      "role": "Zig 收敛分支（RL-01..RL-10）",
+      "sha": "e2db7189ad737696f4f744ec3de7c21df9575c66",
+      "state": "merged_and_archived"
+    },
+    {
+      "name": "ci/enable-1.9.0-release-lock",
+      "role": "1.9.0 发行锁",
+      "sha": "a316d120d6bac9175670d27ab96c9926bc264d28",
+      "state": "merged_via_pr_61"
+    },
+    {
+      "name": "ci/two-phase-release",
+      "role": "PREPARE/PUBLISH 双阶段受控发行",
+      "sha": "2835cb07895ec90be1817df1970100a6c93d8d19",
+      "state": "merged_via_pr_60"
+    },
+    {
+      "name": "ci/release-close-controls",
+      "role": "收口控制",
+      "sha": "ea60426c22a1c18e07ac37547b3e5b6903053021",
+      "state": "merged_via_pr_63"
+    },
+    {
+      "name": "dev/rillml-1.9-candidate",
+      "role": "自适应/智能候选开发线（含 tools/rillml-train、rillml-validation-driver.py、adaptive runtime）",
+      "sha": "12a5430d33779ac8e4e39fbe0fe8dae92d562bfb",
+      "state": "archived_not_merged",
+      "merged_to_main": false,
+      "reason": "adaptive/intelligence line is excluded from the 1.9.0 release graph; main contains no crates/rill-runtime/src/adaptive_runtime.rs and no research tools"
+    },
+    {
+      "name": "research/rillml-1.9-intelligence",
+      "role": "v8.3 智能研究祖先",
+      "sha": "8244c6e32bd8d0c8ce47eb667e501e00e4e82173",
+      "state": "archived_no_further_development",
+      "merged_to_main": false
+    },
+    {
+      "name": "research/rillml-1.9-v84-correction",
+      "role": "本轮 v8.4 最后智能修正（真无注意力 pooling + 冻结对照语义 + 真实训练）",
+      "sha": "15efa5574a412f2674c657bef9d7eccdd02722ec",
+      "state": "archived_negative_result",
+      "merged_to_main": false,
+      "reason": "no candidate reached the Validation bar; adaptive excluded from the release graph"
+    },
+    {
+      "name": "perf/runtime-2026-12-14",
+      "role": "性能优化候选（含 unsafe Wasm 磁盘缓存）",
+      "sha": "97cc9d6350d8f39922b1c8ad9cb59d027b03ff43",
+      "state": "rejected_archived",
+      "reason": "unsafe disk cache excluded; IPC/profile/asm lack matched-environment evidence"
+    }
+  ],
+  "tags": {
+    "v1.9.0": "not_created",
+    "latest_public_tag": "v1.5.6"
+  },
+  "release_status": "BLOCKED_NOT_RELEASED",
+  "blocking_action": "Maintainer with required-reviewer identity (hello-yunshu) must approve the rillml-release-prepare environment for run 49716547991, then rillml-release-publish for PUBLISH."
+}

@@ -1,0 +1,131 @@
+{
+  "schema": "rillml-final-evidence-v91",
+  "release": "1.9.0",
+  "generated_at": "2026-12-16T17:20:00+08:00",
+  "status": "BLOCKED_NOT_RELEASED",
+  "release_source_sha": "21a842037ddd2913bdb55ad9511c0368c7c65ba0",
+  "closure_main_sha": "21a842037ddd2913bdb55ad9511c0368c7c65ba0",
+  "workflow_scope_sha256": "4dd4f3f5111fd3e373d9340d07be303455d6a939351ee8945ba14e12fbcbf7d6",
+  "approved_scope_sha256": "cee301fdb45a1ea9227950d8677871159e0ad9971890a478c2affa6c6507475f",
+  "preflight_sha256": "dd118184b6782927319c46194f7802a60429e740ef01ec932732added760ff09",
+  "gates": [
+    {
+      "id": "M01",
+      "name": "clean single candidate on main",
+      "status": "PASS",
+      "evidence": "git status clean (no tracked changes); main 21a8420; no extra active dev branch"
+    },
+    {
+      "id": "M02",
+      "name": "bounded intelligence research honestly adjudicated",
+      "status": "PASS",
+      "evidence": "u1/I_SELECTION.json, u1/I_TRAINING_SUMMARY.json, research/rillml-1.9-v84-correction 15efa55"
+    },
+    {
+      "id": "M03",
+      "name": "Zig/Rust path convergence",
+      "status": "PASS",
+      "evidence": "u2/ZIG_STATUS.md, CI 49709812298 / 49709812296"
+    },
+    {
+      "id": "M04",
+      "name": "security controls",
+      "status": "PASS",
+      "evidence": "CI security audit 49709812096; Wasmtime 48.0.11; no unsafe disk cache in tree"
+    },
+    {
+      "id": "M05",
+      "name": "compatibility",
+      "status": "PASS",
+      "evidence": "CI 49709812341: cargo semver-checks success, public API baseline success, state schema fixture coverage gate success, WASM handler component build + test success"
+    },
+    {
+      "id": "M06",
+      "name": "cross-platform",
+      "status": "PASS",
+      "evidence": "CI 49709812298"
+    },
+    {
+      "id": "M07",
+      "name": "real agent flow (MCP/CLI)",
+      "status": "PARTIAL",
+      "evidence": "local rill-pack CLI smoke (create/verify/create-handler/inspect-handler/sign-index/verify-index help+version) and CI CLI/agent suites; no external agent host (MCP client) re-run in this sandbox"
+    },
+    {
+      "id": "M08",
+      "name": "signature preflight",
+      "status": "PASS",
+      "evidence": "admission job 153149572817; strict Ed25519 paths; no production key material in workspace"
+    },
+    {
+      "id": "M09",
+      "name": "dependency closure",
+      "status": "PASS",
+      "evidence": "main excludes unpublished adaptive; 4 Stable crates only"
+    },
+    {
+      "id": "M10",
+      "name": "packaging",
+      "status": "PASS",
+      "evidence": "cargo package verified locally for rill-handler-api, rill-runtime-protocol, rill-ml, rill-runtime (local patch staging)"
+    },
+    {
+      "id": "M11",
+      "name": "clean-environment install",
+      "status": "PARTIAL",
+      "evidence": "Rust path verified locally (cargo package real verify build for 4 crates, cargo install smoke green in CI); Zig 0.17.1 could not be downloaded in this sandbox so the zig-absent clean-host rehearsal was not repeated locally"
+    },
+    {
+      "id": "M12",
+      "name": "upgrade and rollback",
+      "status": "PARTIAL",
+      "evidence": "rollback/previous-good and migration APIs covered by passing unit tests in crates/rill-runtime/src/stateful.rs via cargo test --workspace; no end-to-end install->upgrade->rollback rehearsal on a clean host in this round"
+    },
+    {
+      "id": "M13",
+      "name": "same-SHA gates and protected PREPARE",
+      "status": "BLOCKED",
+      "evidence": "release admission PASS (job 153149572817: PHASE=prepare, SOURCE_SHA=21a8420, SCOPE_SHA256=cee301fd..., PREFLIGHT_SHA256=dd118184..., TAG=v1.9.0). Auto Release negative control 49711812955 failed closed in 'Tag and dispatch release' because PREFLIGHT_SHA256/SCOPE_SHA256 were empty - no tag, release, upload or crate publish happened. Manual dispatch entry is waiting on protected environment rillml-release-prepare; approval attempt returned 403 Resource not accessible by integration."
+    },
+    {
+      "id": "M14",
+      "name": "public download/install/verify/run",
+      "status": "BLOCKED",
+      "evidence": "release not published"
+    },
+    {
+      "id": "M15",
+      "name": "release index and frozen channels",
+      "status": "BLOCKED",
+      "evidence": "release not published"
+    },
+    {
+      "id": "P10",
+      "name": "production build and signing",
+      "status": "BLOCKED",
+      "evidence": "prepare job waiting for environment approval"
+    },
+    {
+      "id": "P13",
+      "name": "PUBLISH approval bound to prepared assets",
+      "status": "BLOCKED",
+      "evidence": "no PUBLISH approval obtainable without Actions/Deployments write permission"
+    }
+  ],
+  "blocker": {
+    "kind": "permission",
+    "endpoint": "POST /repos/hello-yunshu/rill-ml/actions/runs/49716547991/pending_deployments",
+    "http_status": 403,
+    "message": "Resource not accessible by integration",
+    "required_action": "Maintainer (required reviewer hello-yunshu) approves rillml-release-prepare for run 49716547991 in the GitHub UI, then rillml-release-publish for PUBLISH.",
+    "not_bypassed": true
+  },
+  "not_claimed": [
+    "no intelligence improvement",
+    "no independent holdout result",
+    "no published 1.9.0 assets",
+    "no RELEASED_AND_CLOSED state"
+  ],
+  "release_tag": "v1.9.0 (authorised in admission, not created)",
+  "release_phase": "prepare"
+}

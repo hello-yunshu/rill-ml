@@ -1,0 +1,32 @@
+{
+  "train-pooling": {
+    "accepted_steps": 133066,
+    "effective_weight": 133066.0,
+    "kind": "historyPooling",
+    "manifest_sha256": "c582553e9d5e33859f33718899aa6a4afae97247f07d3cf9d14120c4056e6313",
+    "mean_loss": 0.02344561690256425,
+    "model_digest": "ea8691ad482da09134fbc861803e0edfc8dbbda335babd7a5f2393b3d47739b9",
+    "parameter_count": 1137,
+    "parameters_sha256": "b49662e58250555465fd3cae54f409b7e2ccf62dd5ec1a203f9dcc5b375ae6a1",
+    "representation": "noAttentionPool",
+    "rows": 1350,
+    "runtime_evidence_durable_sha256": "3718055950436c4a5bc44623be8edf23c28b4223c90ad78d485dbde323a7c6a0",
+    "samples": 133066,
+    "source_sha": "15efa5574a412f2674c657bef9d7eccdd02722ec"
+  },
+  "train-temporal-t0": {
+    "accepted_steps": 133066,
+    "effective_weight": 133066.0,
+    "kind": "temporal",
+    "manifest_sha256": "dca4543c466b7487b97b3ca0228c623f8e666203f855c19df54d9492d6a3ff70",
+    "mean_loss": 0.02148199169521986,
+    "model_digest": "e962ac145facf8f13b42032eeb1eebffe2fcab4327840030fb0f8691a59b14f4",
+    "parameter_count": 2833,
+    "parameters_sha256": "1940c4104c3ff3c694cb9a820303dbe39160eb12517c94587df4798d1d5b170c",
+    "representation": null,
+    "rows": 1350,
+    "runtime_evidence_durable_sha256": "a2ea4364afd54013599abb97f95524d72cce1b6d482a9203027100a04d3d2f35",
+    "samples": 133066,
+    "source_sha": "15efa5574a412f2674c657bef9d7eccdd02722ec"
+  }
+}
