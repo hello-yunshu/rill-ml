@@ -744,12 +744,25 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
-          # Both phases require a stationary main and the same workflow
-          # revision that was approved. A docs/archive commit during approval
-          # creates a new release identity and needs a fresh review/approval.
+          # The release identity is frozen at SOURCE_SHA: the immutable tag, the
+          # PREPARED_ASSETS bytes and the tag admission are all bound to it. The
+          # revision that executes release tooling must be the current main tip.
+          # It may be NEWER than SOURCE_SHA only for a recorded same-tag retry
+          # (a reviewed verifier fix behind an already-published immutable tag);
+          # every other phase still requires tooling revision == release source,
+          # and no release byte ever comes from the newer revision.
           main_sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq .object.sha)"
-          test "$main_sha" = "$SOURCE_SHA"
-          test "$GITHUB_SHA" = "$SOURCE_SHA"
+          test "$main_sha" = "$GITHUB_SHA"
+          tooling_ahead=false
+          if [[ "$GITHUB_SHA" != "$SOURCE_SHA" ]]; then
+            tooling_ahead=true
+            test -n "$RETRY_REASON"
+            compare_status="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${SOURCE_SHA}...${GITHUB_SHA}" --jq .status)"
+            if [[ "$compare_status" != "ahead" ]]; then
+              echo "::error::retry tooling revision must be a descendant of the release source SHA (compare status: ${compare_status})" >&2
+              exit 1
+            fi
+          fi
           # A tag is optional before PUBLISH approval. If a same-SHA retry
           # already created it, verify that immutable identity and require an
           # explicit partial-failure reason for the new controlled dispatch.
@@ -764,6 +777,10 @@ jobs:
               tag_sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/$TAG" --jq .object.sha)"
             fi
             test "$tag_sha" = "$SOURCE_SHA"
+          fi
+          if [[ "$tooling_ahead" == true && "$tag_exists" != true ]]; then
+            echo "::error::a newer tooling revision is only allowed for a same-tag retry of an existing immutable tag" >&2
+            exit 1
           fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             test -n "$RETRY_REASON"
@@ -1727,11 +1744,25 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_SHA: ${{ inputs.source_sha }}
+          RETRY_REASON: ${{ inputs.retry_reason }}
         run: |
           set -euo pipefail
+          # Same rule as release-admission: the executing revision is the current
+          # main tip and may be newer than the frozen release source only for a
+          # recorded same-tag retry against an already-published immutable tag.
           main_sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq .object.sha)"
-          test "$main_sha" = "$SOURCE_SHA"
-          test "$GITHUB_SHA" = "$SOURCE_SHA"
+          test "$main_sha" = "$GITHUB_SHA"
+          if [[ "$GITHUB_SHA" != "$SOURCE_SHA" ]]; then
+            test -n "$RETRY_REASON"
+            compare_status="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${SOURCE_SHA}...${GITHUB_SHA}" --jq .status)"
+            if [[ "$compare_status" != "ahead" ]]; then
+              echo "::error::retry tooling revision must be a descendant of the release source SHA (compare status: ${compare_status})" >&2
+              exit 1
+            fi
+            # A newer tooling revision never creates a tag or a Release.
+            gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/$RELEASE_TAG" >/dev/null 2>&1
+            gh release view "$RELEASE_TAG" >/dev/null 2>&1
+          fi
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             echo "Release $RELEASE_TAG already exists; only same-SHA idempotent asset retry is allowed"
           elif gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/$RELEASE_TAG" >/dev/null 2>&1; then

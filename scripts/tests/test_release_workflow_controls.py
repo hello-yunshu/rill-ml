@@ -103,7 +103,7 @@ class ReleaseWorkflowControlTest(unittest.TestCase):
         self.assertNotIn("ref: ${{ github.sha }}", prepare)
         self.assertIn("RILL_PACK_EXPECTED_SHA: ${{ inputs.source_sha }}", prepare)
         self.assertIn('RILL_PACK_ZIG_ACCEPTED_SHA" != "$SOURCE_SHA"', prepare)
-        self.assertIn('test "$GITHUB_SHA" = "$SOURCE_SHA"', job_block(PIPELINE, "release-admission"))
+        self.assertIn('test "$main_sha" = "$GITHUB_SHA"', job_block(PIPELINE, "release-admission"))
 
     def test_both_phases_bind_the_same_preflight_snapshot(self) -> None:
         admission = job_block(PIPELINE, "release-admission")
@@ -160,11 +160,22 @@ class ReleaseWorkflowControlTest(unittest.TestCase):
     def test_main_and_workflow_sha_are_stationary_through_publish(self) -> None:
         admission = job_block(PIPELINE, "release-admission")
         publish = job_block(PIPELINE, "publish-approved")
-        self.assertIn('test "$main_sha" = "$SOURCE_SHA"', admission)
-        self.assertIn('test "$GITHUB_SHA" = "$SOURCE_SHA"', admission)
+        # Release tooling always executes from the current main tip.
+        self.assertIn('test "$main_sha" = "$GITHUB_SHA"', admission)
         tag_step = publish[publish.index("Create or verify the immutable tag"):]
-        self.assertIn('test "$main_sha" = "$SOURCE_SHA"', tag_step)
-        self.assertIn('test "$GITHUB_SHA" = "$SOURCE_SHA"', tag_step)
+        self.assertIn('test "$main_sha" = "$GITHUB_SHA"', tag_step)
+        # It may be newer than the frozen release source ONLY for a recorded
+        # same-tag retry: explicit retry_reason, provable descent from the
+        # release source SHA, and an already existing immutable tag/Release.
+        # No release byte is ever taken from the newer revision.
+        for block in (admission, tag_step):
+            self.assertIn('if [[ "$GITHUB_SHA" != "$SOURCE_SHA" ]]', block)
+            self.assertIn('test -n "$RETRY_REASON"', block)
+            self.assertIn("compare/${SOURCE_SHA}...${GITHUB_SHA}", block)
+            self.assertIn('!= "ahead"', block)
+        self.assertIn('"$tooling_ahead" == true && "$tag_exists" != true', admission)
+        self.assertIn('gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/$RELEASE_TAG" >/dev/null 2>&1', tag_step)
+        self.assertIn('gh release view "$RELEASE_TAG" >/dev/null 2>&1', tag_step)
         gitignore = (ROOT / ".gitignore").read_text(encoding="utf-8")
         self.assertIn("/prepared/", gitignore)
 
