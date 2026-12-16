@@ -77,6 +77,15 @@ def classify_cross_platform_relevance(changed_files: list[str]) -> bool:
 # exact SHA; "missing" when no run exists at all; "failed" when only failed /
 # cancelled / timed_out runs exist; "in_progress" when a queued/in_progress run
 # exists but nothing has completed yet (success or failure).
+def is_main_push_run(run: dict, tag_sha: str) -> bool:
+    """Accept only an actual main-branch push at the exact release SHA."""
+    return (
+        run.get("event") == "push"
+        and run.get("headBranch") == "main"
+        and run.get("headSha") == tag_sha
+    )
+
+
 def _aggregate_run_status(runs: list[dict]) -> str:
     if not runs:
         return "missing"
@@ -96,14 +105,16 @@ def evaluate_admission(
     security_status: str,
     has_successful_release: bool,
     has_active_release: bool,
+    has_successful_publish_attempt: bool = False,
 ) -> AdmissionDecision:
     """Apply the admission policy and return the resulting decision."""
     reasons: list[str] = []
 
-    if has_successful_release:
+    if has_successful_release or has_successful_publish_attempt:
         reasons.append(
-            "a successful Release already exists for this tag; successful release "
-            "assets are immutable and must not be mutated — use a new version"
+            "a successful Release/PUBLISH attempt already exists for this tag; "
+            "successful release assets are immutable and must not be mutated — "
+            "a partial-failure retry requires a new controlled dispatch"
         )
     if has_active_release:
         reasons.append(
@@ -186,17 +197,27 @@ def main() -> int:
     cross_relevant = classify_cross_platform_relevance(files)
 
     # Same-SHA runs for the three mandatory gates.
+    # Only real main-branch push runs are same-SHA release evidence. A PR
+    # merge-ref, workflow_dispatch verification run or fork must never satisfy
+    # the final main admission gate even when its head SHA text matches.
     ci_runs = [
-        r for r in _gh_run_list("CI / Release", ["headSha", "event", "status", "conclusion"])
-        if r.get("event") == "push" and r["headSha"] == args.tag_sha
+        r for r in _gh_run_list(
+            "CI / Release", ["headSha", "headBranch", "event", "status", "conclusion"]
+        )
+        if is_main_push_run(r, args.tag_sha)
     ]
     cross_runs = [
-        r for r in _gh_run_list("Cross-Platform Verification", ["headSha", "status", "conclusion"])
-        if r["headSha"] == args.tag_sha
+        r for r in _gh_run_list(
+            "Cross-Platform Verification",
+            ["headSha", "headBranch", "event", "status", "conclusion"],
+        )
+        if is_main_push_run(r, args.tag_sha)
     ]
     security_runs = [
-        r for r in _gh_run_list("Security audit", ["headSha", "status", "conclusion"])
-        if r["headSha"] == args.tag_sha
+        r for r in _gh_run_list(
+            "Security audit", ["headSha", "headBranch", "event", "status", "conclusion"]
+        )
+        if is_main_push_run(r, args.tag_sha)
     ]
 
     # Prior Release runs for this tag (immutability / concurrency checks).
@@ -211,9 +232,23 @@ def main() -> int:
     successful_release = any(
         r.get("displayTitle") == f"Release {args.tag}"
         and r["conclusion"] == "success"
-        and (current_run_id is None or str(r.get("databaseId")) != current_run_id)
         for r in release_runs
     )
+    # Re-running a successful PUBLISH job inside the same workflow run starts
+    # a new attempt but keeps the same run ID. Explicitly query the job API so
+    # excluding the current run from concurrency checks cannot hide that prior
+    # successful public side effects already happened.
+    publish_job_success = False
+    if current_run_id is not None:
+        jobs = json.loads(subprocess.check_output(
+            ["gh", "api", f"repos/{repo}/actions/runs/{current_run_id}/jobs?per_page=100"],
+            text=True,
+        )).get("jobs", [])
+        publish_job_success = any(
+            j.get("name") == "PUBLISH approved prepared bytes"
+            and j.get("conclusion") == "success"
+            for j in jobs
+        )
     active_release = any(
         r["status"] in ("queued", "in_progress")
         and (current_run_id is None or str(r.get("databaseId")) != current_run_id)
@@ -228,6 +263,7 @@ def main() -> int:
         security_status=_aggregate_run_status(security_runs),
         has_successful_release=successful_release,
         has_active_release=active_release,
+        has_successful_publish_attempt=publish_job_success,
     )
 
     if args.json:

@@ -129,6 +129,34 @@ class ReleaseWorkflowControlTest(unittest.TestCase):
         self.assertIn("runner: macos-15", build)
         self.assertNotIn("macos-14", PIPELINE)
 
+    def test_publish_same_run_rerun_is_fail_closed(self) -> None:
+        admission = job_block(PIPELINE, "release-admission")
+        self.assertIn('"${GITHUB_RUN_ATTEMPT:-1}" != "1"', admission)
+        self.assertIn("PUBLISH cannot be rerun inside the same workflow run", admission)
+        self.assertIn("retry_reason:", PIPELINE)
+
+    def test_frozen_file_scope_is_verified_and_used_for_upload(self) -> None:
+        prepare = job_block(PIPELINE, "prepare-assets")
+        verify = job_block(PIPELINE, "verify-prepared")
+        publish = job_block(PIPELINE, "publish-approved")
+        for block in (prepare, verify, publish):
+            self.assertIn("--verify-prepared", block)
+        self.assertIn("--prepared-manifest prepared/dist/PREPARED_ASSETS.json", verify)
+        self.assertIn("--github-upload-list", publish)
+        self.assertNotIn('gh release upload "$RELEASE_TAG" "${assets[@]}" --clobber', publish)
+        self.assertIn("test -n \"$RETRY_REASON\"", publish)
+
+    def test_feed_waits_for_pointer_and_all_public_verification(self) -> None:
+        feed = job_block(PIPELINE, "notify-feed")
+        self.assertIn("needs: [publish-approved, move-index-pointer]", feed)
+        self.assertIn("needs.move-index-pointer.result == 'success'", feed)
+
+    def test_unprotected_runtime_build_never_reads_apple_secrets(self) -> None:
+        build = job_block(PIPELINE, "build-runtime")
+        self.assertNotIn("APPLE_CERTIFICATE", build)
+        self.assertNotIn("APPLE_SIGNING_IDENTITY", build)
+        self.assertIn("unsigned/notarized=false", build)
+
     def test_main_and_workflow_sha_are_stationary_through_publish(self) -> None:
         admission = job_block(PIPELINE, "release-admission")
         publish = job_block(PIPELINE, "publish-approved")

@@ -19,10 +19,34 @@ class ReleaseScopeTest(unittest.TestCase):
         actual = json.loads((ROOT / "release-scope.json").read_text(encoding="utf-8"))
         self.assertEqual(actual, expected)
         self.assertEqual(len(actual["stable_crates"]), 4)
-        self.assertEqual(len(actual["runtime_targets"]), 13)
+        self.assertEqual(len(actual["runtime_targets"]), 14)
+        self.assertEqual(len(actual["release_files"]), 26)
+        paths = {item["path"] for item in actual["release_files"]}
+        self.assertIn("rill-runtime-1.9.0-ohos-aarch64", paths)
+        self.assertIn("ohos-index.json", paths)
+        self.assertIn("rill-runtime-1.9.0-macos-aarch64.unsigned.json", paths)
+        self.assertEqual(sum(item["github_release"] for item in actual["release_files"]), 22)
+        ohos = next(item for item in actual["runtime_targets"] if item["triple"] == "aarch64-unknown-linux-ohos")
+        self.assertFalse(ohos["stable_runtime"])
+        self.assertTrue(ohos["published_asset"])
+        self.assertEqual(actual["macos_runtime_signing"], "unsigned_not_notarized_frozen_policy")
         self.assertEqual(actual["zig"]["production_pack_impl"], "rust")
         self.assertFalse(actual["zig"]["public_binary_assets"])
         self.assertIn("EXCLUDE_ALL_UNPUBLISHED_ADAPTIVE", actual["adaptive"]["decision"])
+
+    def test_prepared_file_set_is_exact(self) -> None:
+        import tempfile
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / "dist"
+            for item in scope_module.generate("1.9.0")["release_files"]:
+                path = root / item["path"]
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(item["path"].encode())
+            scope = scope_module.generate("1.9.0")
+            scope_module.verify_prepared_files(scope, root)
+            (root / "unexpected-index-payload.json").write_bytes(b"stray")
+            with self.assertRaisesRegex(ValueError, "unexpected files"):
+                scope_module.verify_prepared_files(scope, root)
 
     def test_wrong_version_fails(self) -> None:
         with self.assertRaises(ValueError):

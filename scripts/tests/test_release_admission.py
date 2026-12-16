@@ -38,6 +38,7 @@ def _admit(**overrides):
         "security_status": "success",
         "has_successful_release": False,
         "has_active_release": False,
+        "has_successful_publish_attempt": False,
     }
     defaults.update(overrides)
     return admission.evaluate_admission(**defaults)
@@ -122,10 +123,32 @@ class EvaluateAdmissionTest(unittest.TestCase):
         self.assertFalse(decision.admitted)
         self.assertTrue(any("immutable" in r for r in decision.reasons))
 
+    def test_successful_publish_attempt_blocks_same_run_rerun(self) -> None:
+        decision = _admit(has_successful_publish_attempt=True)
+        self.assertFalse(decision.admitted)
+        self.assertTrue(any("PUBLISH" in r and "immutable" in r for r in decision.reasons))
+
     def test_active_release_blocks_concurrent_release(self) -> None:
         decision = _admit(has_active_release=True)
         self.assertFalse(decision.admitted)
         self.assertTrue(any("active" in r for r in decision.reasons))
+
+
+class MainPushRunFilterTest(unittest.TestCase):
+    def test_main_push_exact_sha_is_accepted(self) -> None:
+        run = {"event": "push", "headBranch": "main", "headSha": "abc123"}
+        self.assertTrue(admission.is_main_push_run(run, "abc123"))
+
+    def test_pr_merge_ref_verification_and_other_branch_are_rejected(self) -> None:
+        base = {"headSha": "abc123", "status": "completed", "conclusion": "success"}
+        for run in (
+            {**base, "event": "pull_request", "headBranch": "main"},
+            {**base, "event": "workflow_dispatch", "headBranch": "main"},
+            {**base, "event": "push", "headBranch": "feature/release"},
+            {**base, "event": "push", "headBranch": "master"},
+            {**base, "event": "push", "headBranch": "main", "headSha": "other"},
+        ):
+            self.assertFalse(admission.is_main_push_run(run, "abc123"), run)
 
 
 class AggregateRunStatusTest(unittest.TestCase):

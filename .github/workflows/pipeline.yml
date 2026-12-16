@@ -25,6 +25,10 @@ on:
         description: Completed PREPARE run ID whose artifact is promoted (required for publish)
         required: false
         type: string
+      retry_reason:
+        description: Existing same-SHA tag/Release only; record the failed partial-publication reason for an idempotent new dispatch
+        required: false
+        type: string
       scope_sha256:
         description: Frozen independent FINAL_SCOPE.json SHA-256 (contract scope ledger)
         required: false
@@ -707,6 +711,10 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$PHASE" == prepare || "$PHASE" == publish ]]
+          if [[ "$PHASE" == publish && "${GITHUB_RUN_ATTEMPT:-1}" != "1" ]]; then
+            echo "::error::PUBLISH cannot be rerun inside the same workflow run; dispatch a new controlled run with an explicit retry_reason for a partial failure." >&2
+            exit 1
+          fi
           [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$SCOPE_SHA256" =~ ^[0-9a-f]{64}$ ]]
           [[ "$WORKFLOW_SCOPE_SHA256" =~ ^[0-9a-f]{64}$ ]]
@@ -731,6 +739,7 @@ jobs:
           SCOPE_SHA256: ${{ inputs.scope_sha256 }}
           WORKFLOW_SCOPE_SHA256: ${{ inputs.workflow_scope_sha256 }}
           PHASE: ${{ inputs.release_phase }}
+          RETRY_REASON: ${{ inputs.retry_reason }}
         shell: bash
         run: |
           set -euo pipefail
@@ -742,8 +751,12 @@ jobs:
           test "$main_sha" = "$SOURCE_SHA"
           test "$GITHUB_SHA" = "$SOURCE_SHA"
           # A tag is optional before PUBLISH approval. If a same-SHA retry
-          # already created it, verify that immutable identity here.
+          # already created it, verify that immutable identity and require an
+          # explicit partial-failure reason for the new controlled dispatch.
+          tag_exists=false
           if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/$TAG" >/tmp/release-tag-ref.json 2>/dev/null; then
+            tag_exists=true
+            test -n "$RETRY_REASON"
             tag_type="$(python3 -c 'import json; print(json.load(open("/tmp/release-tag-ref.json"))["object"]["type"])')"
             if [[ "$tag_type" == "tag" ]]; then
               tag_sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/$TAG" --jq .object.sha | xargs -I{} gh api "repos/${GITHUB_REPOSITORY}/git/tags/{}" --jq .object.sha)"
@@ -751,6 +764,13 @@ jobs:
               tag_sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/$TAG" --jq .object.sha)"
             fi
             test "$tag_sha" = "$SOURCE_SHA"
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            test -n "$RETRY_REASON"
+          fi
+          if [[ "$PHASE" == publish && "$tag_exists" == false && -n "$RETRY_REASON" ]]; then
+            echo "::error::retry_reason is only for an existing same-SHA tag/Release" >&2
+            exit 1
           fi
           test -f release-scope.json
           actual_scope="$(sha256sum release-scope.json | awk '{print $1}')"
@@ -885,59 +905,18 @@ jobs:
       - uses: Swatinem/rust-cache@v2 # v2
         with:
           key: runtime-${{ matrix.rust_target }}
-      - name: Check Apple signing secrets
+      - name: Record frozen macOS unsigned policy
         if: matrix.target_os == 'macos'
-        id: apple_secrets
         shell: bash
-        env:
-          APPLE_CERTIFICATE_P12_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
         run: |
-          if [ -n "${APPLE_CERTIFICATE_P12_BASE64:-}" ] && [ -n "${APPLE_CERTIFICATE_PASSWORD:-}" ] && [ -n "${APPLE_SIGNING_IDENTITY:-}" ]; then
-            echo "has_secrets=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "NOTICE: Apple Developer ID secrets are not configured. macOS aarch64 runtime will still be built and uploaded, but the binary will be unsigned and not notarized. This is the accepted permanent project policy (see STABILITY.md § macOS unsigned policy). Configure APPLE_CERTIFICATE_P12_BASE64, APPLE_CERTIFICATE_PASSWORD and APPLE_SIGNING_IDENTITY in the repository secrets to enable optional codesign."
-            echo "has_secrets=false" >> "$GITHUB_OUTPUT"
-          fi
+          echo "macOS aarch64 follows the frozen 1.9.0 unsigned/notarized=false policy; no Apple secret is read by this unprotected build job."
       - name: Build runtime (with wasm feature for handler support)
         run: cargo build --locked --release --target ${{ matrix.rust_target }} -p rill-runtime --bin rill-runtime --features wasm
-      - name: Import Apple Developer ID certificate
-        if: matrix.target_os == 'macos' && steps.apple_secrets.outputs.has_secrets == 'true'
-        shell: bash
-        env:
-          APPLE_CERTIFICATE_P12_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          import base64, os, pathlib
-          pathlib.Path("certificate.p12").write_bytes(base64.b64decode(os.environ["APPLE_CERTIFICATE_P12_BASE64"]))
-          PY
-          security create-keychain -p "${RUNNER_TEMP}" rill-signing.keychain-db
-          security set-keychain-settings -lut 21600 rill-signing.keychain-db
-          security unlock-keychain -p "${RUNNER_TEMP}" rill-signing.keychain-db
-          security import certificate.p12 -k rill-signing.keychain-db -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
-          security list-keychains -d user -s rill-signing.keychain-db
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "${RUNNER_TEMP}" rill-signing.keychain-db
-      - name: Code-sign macOS runtime
-        if: matrix.target_os == 'macos' && steps.apple_secrets.outputs.has_secrets == 'true'
-        shell: bash
-        env:
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-        run: |
-          set -euo pipefail
-          codesign --force --timestamp --options runtime --sign "$APPLE_SIGNING_IDENTITY" "target/${{ matrix.rust_target }}/release/rill-runtime"
-          codesign --verify --strict --verbose=2 "target/${{ matrix.rust_target }}/release/rill-runtime"
       - name: Mark unsigned macOS asset
-        # Permanent project policy: macOS aarch64 runtime is always built
-        # and uploaded. When Apple Developer ID secrets are absent, the
-        # binary is unsigned and not notarized. This step writes a
-        # sidecar metadata file so the release index and release notes
-        # can accurately reflect the unsigned status without modifying
-        # the frozen release-index schema.
-        if: matrix.target_os == 'macos' && steps.apple_secrets.outputs.has_secrets == 'false'
+        # The 1.9.0 frozen scope contains the unsigned sidecar. Apple signing
+        # would be a new asset identity/scope and must not depend on whether a
+        # repository secret happens to be visible to this unprotected job.
+        if: matrix.target_os == 'macos'
         shell: bash
         env:
           VERSION: ${{ env.RELEASE_TAG }}
@@ -1512,6 +1491,11 @@ jobs:
             --commit "${{ steps.release_identity.outputs.commit }}" \
             --output-dir dist \
             "${artifact_args[@]}"
+      - name: Remove non-release intermediates from staging
+        run: |
+          set -euo pipefail
+          rm -rf dist/runtime-licenses
+          rm -f dist/index-payload.json dist/ohos-index-payload.json dist/current-index.json
       - name: Bind every prepared file into PREPARED_ASSETS
         env:
           SCOPE_SHA256: ${{ inputs.scope_sha256 }}
@@ -1524,7 +1508,10 @@ jobs:
           mkdir -p dist/scope
           cp release-scope.json dist/scope/release-scope.json
           test "$(sha256sum dist/scope/release-scope.json | awk '{print $1}')" = "$WORKFLOW_SCOPE_SHA256"
-          mapfile -t files < <(find dist -type f ! -name PREPARED_ASSETS.json -print | sort)
+          python3 scripts/release_scope.py --version "${RELEASE_TAG#v}" \
+            --output /tmp/release-scope.prepared-generated.json \
+            --verify-prepared dist
+          mapfile -t files < <(find dist -type f ! -name PREPARED_ASSETS.json ! -path 'dist/scope/*' -print | sort)
           python3 scripts/release_prepared_assets.py \
             --root dist --manifest dist/PREPARED_ASSETS.json --write \
             --version "${{ steps.version.outputs.version }}" \
@@ -1598,6 +1585,10 @@ jobs:
           test "$expected" = "$actual"
           test "$actual" = "$EXPECTED_PREPARED_SHA256"
           test "$(sha256sum prepared/dist/scope/release-scope.json | awk '{print $1}')" = "$WORKFLOW_SCOPE_SHA256"
+          python3 scripts/release_scope.py --version "${RELEASE_TAG#v}" \
+            --output /tmp/release-scope.verify-generated.json \
+            --verify-prepared prepared/dist \
+            --prepared-manifest prepared/dist/PREPARED_ASSETS.json
           echo "sha256=$actual" >> "$GITHUB_OUTPUT"
           echo "workflow_sha=$workflow_sha" >> "$GITHUB_OUTPUT"
 
@@ -1648,6 +1639,10 @@ jobs:
             --version "${RELEASE_TAG#v}" --scope-sha256 "$SCOPE_SHA256" \
             --workflow-scope-sha256 "$WORKFLOW_SCOPE_SHA256" \
             --preflight-sha256 "$PREFLIGHT_SHA256"
+          python3 scripts/release_scope.py --version "${RELEASE_TAG#v}" \
+            --output /tmp/release-scope.publish-generated.json \
+            --verify-prepared prepared/dist \
+            --prepared-manifest prepared/dist/PREPARED_ASSETS.json
       - name: Resolve release channel from the approved version
         id: version
         run: |
@@ -1771,25 +1766,44 @@ jobs:
               fi
             done
           done
-      - name: Upload only the verified prepared files to GitHub Release
+      - name: Upload only the frozen prepared files without replacing bytes
         env:
           GH_TOKEN: ${{ github.token }}
-          INDEX_FILE: ${{ steps.version.outputs.index_file }}
           IS_PRERELEASE: ${{ steps.version.outputs.is_prerelease }}
+          RETRY_REASON: ${{ inputs.retry_reason }}
         run: |
           set -euo pipefail
           cd prepared/dist
+          mapfile -t assets < <(python3 "$GITHUB_WORKSPACE/scripts/release_scope.py" \
+            --version "${RELEASE_TAG#v}" --output /tmp/release-scope.upload.json \
+            --github-upload-list)
+          test "${#assets[@]}" -eq 22
           prerelease_args=()
           [[ "$IS_PRERELEASE" == true ]] && prerelease_args+=(--prerelease)
-          assets=(rill-runtime-* *.rillpack *.rillhandler "$INDEX_FILE" ohos-index.json *.cdx.json *.spdx.json)
-          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" "${assets[@]}" --clobber
-          else
+          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release create "$RELEASE_TAG" "${assets[@]}" --verify-tag \
               --title "Rill ML ${RELEASE_TAG#v}" --generate-notes \
-              --notes "macOS aarch64 runtime is unsigned under the accepted project policy; signed model, handler and release-index assets are independently verified." \
+              --notes "macOS aarch64 runtime is unsigned under the frozen 1.9.0 policy; signed model, handler and release-index assets are independently verified." \
               "${prerelease_args[@]}"
           fi
+          # Existing assets are never replaced. A controlled partial-failure
+          # dispatch may add only a missing file; an existing name must be the
+          # exact approved bytes after a real public download.
+          mkdir -p /tmp/release-existing-assets
+          for asset in "${assets[@]}"; do
+            expected_sha="$(sha256sum "$asset" | awk '{print $1}')"
+            if gh release download "$RELEASE_TAG" --pattern "$asset" \
+                 --dir /tmp/release-existing-assets --clobber >/dev/null 2>&1; then
+              actual_sha="$(sha256sum "/tmp/release-existing-assets/$asset" | awk '{print $1}')"
+              test "$actual_sha" = "$expected_sha"
+              cmp "$asset" "/tmp/release-existing-assets/$asset"
+              echo "Release asset already matches PREPARED bytes: $asset"
+            else
+              test -n "$RETRY_REASON"
+              gh release upload "$RELEASE_TAG" "$asset"
+              echo "Uploaded missing asset after recorded partial-failure retry: $asset"
+            fi
+          done
   notify-feed:
     name: Notify OpenWrt feed
     # A release created with GITHUB_TOKEN does not trigger a `release: published`
@@ -1798,8 +1812,12 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' &&
       needs.publish-approved.result == 'success' &&
+      needs.move-index-pointer.result == 'success' &&
       needs.publish-approved.outputs.is_prerelease == 'false'
-    needs: publish-approved
+    # The pointer job itself depends on every public download/signature/SBOM/
+    # platform smoke. Never notify an external feed while those checks are
+    # still running or after one of them has failed.
+    needs: [publish-approved, move-index-pointer]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
