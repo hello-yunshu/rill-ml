@@ -124,6 +124,11 @@ class ReleaseWorkflowControlTest(unittest.TestCase):
         self.assertIn("-f scope_sha256=", AUTO)
         self.assertIn("-f workflow_scope_sha256=", AUTO)
 
+    def test_release_runtime_macos_runner_is_supported(self) -> None:
+        build = job_block(PIPELINE, "build-runtime")
+        self.assertIn("runner: macos-15", build)
+        self.assertNotIn("macos-14", PIPELINE)
+
     def test_main_and_workflow_sha_are_stationary_through_publish(self) -> None:
         admission = job_block(PIPELINE, "release-admission")
         publish = job_block(PIPELINE, "publish-approved")
