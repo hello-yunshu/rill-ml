@@ -1,0 +1,75 @@
+{
+  "schema": "rillml-u7-public-verification-v91",
+  "release": "1.9.0",
+  "tag": "v1.9.0",
+  "tag_object": "02d6de4355b9b9e634bf9d7456255e40ca1eac83",
+  "tag_target_sha": "b870180477371b887e5a209e8270a9d3b642b351",
+  "main_sha_at_release": "b870180477371b887e5a209e8270a9d3b642b351",
+  "release_url": "https://github.com/hello-yunshu/rill-ml/releases/tag/v1.9.0",
+  "published_at_utc": "2026-12-16T14:59:03Z",
+  "release_assets_count": 22,
+  "prepared_manifest": {
+    "sha256": "a56316973b83dbd321180090faa3113acafca2a3ba73ba4e58515a956ab267cc",
+    "file_entries": 26,
+    "independent_check": "PREPARE artifact re-downloaded in a separate sandbox and re-hashed; digest equals the value PUBLISH was approved with"
+  },
+  "download_and_hash": {
+    "method": "gh release download v1.9.0 (public assets only)",
+    "assets_downloaded": 9,
+    "assets_matched_manifest": 9,
+    "assets_mismatched": 0,
+    "verified": [
+      "echo-handler-1.9.0.rillhandler",
+      "example-default-1.9.0.rillpack",
+      "ohos-index.json",
+      "rill-ml-1.9.0.cdx.json",
+      "rill-ml-1.9.0.spdx.json",
+      "rill-runtime-1.9.0-licenses.tar.gz",
+      "rill-runtime-1.9.0-linux-x86_64",
+      "rill-runtime-1.9.0-macos-aarch64.unsigned.json",
+      "stable-index.json"
+    ]
+  },
+  "run_check": {
+    "asset": "rill-runtime-1.9.0-linux-x86_64",
+    "command": "./rill-runtime-1.9.0-linux-x86_64 --version",
+    "output": "rill-runtime 1.9.0",
+    "sha256": "23db478d6cf961a93b214ae73c86dcf112740c102df914f65f5f7441fdb617a0",
+    "size": 20070552,
+    "sha256_note": "same digest in PREPARED_ASSETS.json and in the signed stable index record"
+  },
+  "index_verification": {
+    "asset": "stable-index.json",
+    "channel": "stable",
+    "publisher_key_id": "rillml-examples-2026-002",
+    "artifacts": 15,
+    "signature_check": "PASS",
+    "method": "re-implemented the exact rill-pack verify-index path: canonical_json(payload) = recursively key-sorted compact JSON of the payload object, Ed25519 verify_strict against RILL_PUBLIC_KEY_HEX 20ca447b4659b7f7fd8ae1eb3f74f4f6320c51b6c192857d6c54d921186eaf31",
+    "artifacts_checked_against_index": "rill-runtime-1.9.0-linux-x86_64 sha256 equals the index record for id=rill-runtime target=x86_64 libc=gnu"
+  },
+  "crates_io": {
+    "published": {
+      "rill-handler-api": "1.9.0",
+      "rill-runtime-protocol": "1.9.0",
+      "rill-ml": "1.9.0",
+      "rill-runtime": "1.9.0"
+    },
+    "check": "https://static.crates.io/crates/<crate>/<crate>-1.9.0.crate -> HTTP 200 for all four",
+    "local_cargo_install": "NOT VERIFIED IN THIS SANDBOX: no native C toolchain (no gcc/cc/clang, not root, apt unavailable); the zig-cc linker workaround fails while compiling rill-runtime, so cargo install rill-runtime@1.9.0 could not complete locally. CI already ran the default-feature cargo install smoke on the same SHA and PUBLISH rebuilt every crate and compared the archive bytes with PREPARED_ASSETS before upload."
+  },
+  "stable_channel_pointer": {
+    "release": "local-ai-stable",
+    "promoted": false,
+    "current_published_at": "2026-07-14T11:00:35Z",
+    "reason": "Promote verified signed index pointer is gated on every post-release host smoke job. Post-release verify direct QEMU (riscv64gc-unknown-linux-gnu) failed reproducibly (two attempts, run 49825669831 attempt 1 and 2), so the job was skipped by fail-closed design and the pinned stable channel still serves the previous index.",
+    "index_remains_valid": "The v1.9.0 stable-index.json is published and signature-valid; only the convenience pointer release was not moved."
+  },
+  "riscv64gc_gnu_host_smoke": {
+    "job": "Post-release verify direct QEMU (riscv64gc-unknown-linux-gnu)",
+    "result": "7/8 checks passed",
+    "failure": "[FAIL] unhandled_exception: runtime closed stdout after request {'method': 'handshake', 'requestId': 'smoke-handshake-001', 'apiVersion': 2, 'clientName': 'external-host-smoke', 'clientVersion': '1.0.0'}; stderr=''",
+    "reproduced": true,
+    "attempts": 2,
+    "impact": "Published riscv64gc-unknown-linux-gnu runtime does not complete the JSON handshake under the runner's QEMU user-mode emulation; the other targets' host smokes passed."
+  }
+}

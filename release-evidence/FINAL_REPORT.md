@@ -1,97 +1,69 @@
 # RillML 1.9.0 最终发行轮（v9.1 契约）执行报告
 
 - 日期：2026-12-16（Asia/Shanghai）
-- 唯一主线：`main` @ `21a842037ddd2913bdb55ad9511c0368c7c65ba0`
-- 本轮结论：**PARTIAL / BLOCKED_NOT_RELEASED** —— 开发与预检部分完成，正式发行被“受保护环境批准权限”阻断，未发布任何 1.9.0 资产、未创建正式 Tag、未消耗 Holdout。
+- 发行源：`main` @ `b870180477371b887e5a209e8270a9d3b642b351`
+- Tag：`v1.9.0`（annotated `02d6de43…` → `b870180`），Release 发布于 `2026-12-16T14:59:03Z`
+- 最终状态：**RELEASED_PARTIAL** —— v1.9.0 已公开出版（不可变 Tag、22 个资产、4 个 crate），但 stable 频道指针未推进，因为 `riscv64gc-unknown-linux-gnu` 的外部宿主冒烟可复现失败。
 
-## 1. 完成情况
+## 1. 本轮实际执行链
 
-### U0 基线与发行锁（完成）
-- 刷新远端：`integration/1.9-final`（`2496d73`）、`trae/zig-mainline-convergence`（`e2db718`）以及三个 CI 分支均为 `main` 祖先（已并入）；`dev/rillml-1.9-candidate`（`12a5430`）、`research/rillml-1.9-intelligence`（`8244c6e`）、`perf/runtime-2026-12-14`（`97cc9d6`）**未并入**，按裁决归档。
-- 关键事实：`main` 上**不存在** `crates/rill-runtime/src/adaptive_runtime.rs`，也不存在 `tools/rillml-train`、`rillml-validation-driver.py` 等研究工具；1.9.0 发布闭包只含 Stable Core/Runtime/Handler API/protocol + `rill-pack` + `rill-pack-zig`，与 CHANGELOG 的“Adaptive 候选排除、不主张智能提升”一致。
-- PR：#56 closed、#57 closed（validation-only 归档）、#58 merged（Zig RL-01..RL-10）、#59/#60/#61/#62/#63 merged（integration、双阶段发行、1.9.0 发行锁、macOS runner、收口控制）。
-- fail-closed 双入口发行锁在 main 生效：
-  - `Auto Release`（push/Dispatch）在同 SHA 运行 **失败关闭**（run 49711812955，job `Tag and dispatch release` 在 `TAG=v1.9.0`、`TARGET_SHA=21a8420` 下检测到 `PREFLIGHT_SHA256=` 与 `SCOPE_SHA256=` **为空**，`set -euo pipefail` 直接失败退出），未产生任何 Tag、Release、上传或 crates 发布。
-  - 手工 `workflow_dispatch` 单入口：`RELEASE_PHASE=prepare`、`SOURCE_SHA=21a8420`、`SCOPE_SHA256=cee301fd…`、`PREFLIGHT_SHA256=dd118184…`，`Release admission (same-SHA gates)` 通过（job 153149572817），随后停在受保护环境 `rillml-release-prepare` 待批准。
+### 1.1 发行身份重建（这是本轮的主要工作量）
 
-### U1 最后智能修正（完成，负结果裁决）
-R83-01 修复：`historyPooling` 之前复用 T1 的 `TemporalEncoder` 与固定 head，只改池化模式，**不是**无注意力对照。本轮新增 `rill_intelligence::neural::HistoryPooler`：
+原候选 `21a8420` 在维护者轮换发布者密钥后失效，`main` 依次前进，每次前进都使“同 SHA 门禁 + 预检摘要”绑定作废。本轮逐一定位并修复了三个真实缺陷：
 
-- 1137 参数：`36→16 tanh`（逐 token）、历史均值 + 当前 query `32→16 tanh→1`；无 Q/K/V、无注意力分数；空历史为固定零向量 + 显式 mask；手写反向传播 + AdaGrad。
-- Runtime：`historyPooling` 必须携带自身签名模型身份（`poolingState`/`poolingParameters`），且是**冻结对照**：encoder/head/pooling/优化器都不在线更新；`onlineHead=true`、`encoderState`、`headState`、注意力池化 mode 在创建 scope 前拒绝；T1/T2 拒绝 pooling state；神经证据新增 `poolingUpdates`/`poolingSha256`（additive）。
-- 仪器化：`attention_forward_calls()` 统计 transformer 前向，测试断言 pooling 预测与训练期间计数不变（`history_pooling_is_a_true_no_attention_frozen_control`）。
-- Trainer：新增 `--kind historyPooling`，与 T0 完全相同的 dual16 token 管线与直接效用目标。
+| 提交 | 原因 | 结果 |
+|---|---|---|
+| `7883696` | 维护者的 4 个 `[skip ci]` 提交使 `b6e29fc` 上不存在 push 触发的 CI/Security/Cross-Platform；`scripts/release_admission.py` 只接受 `event=push` 且 `headBranch=main` 的运行，Security audit 又是强制门禁 | 追加一条 CHANGELOG 事实记录（密钥轮换），使该 SHA 具备可用的三条 push 门禁 |
+| `7cf366e` | PREPARE 在“收集运行时第三方许可证”处失败关闭：`windows-link 0.2.1`、`windows-sys 0.61.2` 是 Windows-only 依赖，Linux 宿主不会解包其源码，且其归档内许可证文件名为小写 | 在 `scripts/release-licenses/UPSTREAM_SOURCES.json` 中按精确字节钉住这两个版本的 `license-mit` / `license-apache-2.0`（含归档 sha256 记录），并同步更新 `scripts/tests/test_release_licenses.py` 的来源计数断言 |
+| `b870180` | PUBLISH 的 `verify-prepared` 用 `.name` 比对工作流名，但 `pipeline.yml` 设有 `run-name:`，运行 API 的 `.name` 实际是 “Prepare v1.9.0” | 改为按 `.path == .github/workflows/pipeline.yml` 识别，语义更准确 |
 
-真实训练（无新语料、无新模型，种子 840000001，1350 episodes / **133066** 步）：
+维护者自身的三次提交（`9f03d77` 轮换密钥、`02e8ce0` 重命名 key id 并加历史密钥回退、`c456359` 将轮换密钥绑定到备份种子）被保留未改动，仅在其后追加上述修复。
 
-| 臂 | 参数量 | 平均 Huber | modelDigest（前缀） |
-|---|---|---|---|
-| historyPooling（修正后真无注意力） | 1137 | 0.0234456 | `ea8691ad…` |
-| temporal T0 direct（同数据/同序/同步数） | 2833 | 0.0214820 | `e962ac14…` |
+### 1.2 同 SHA 门禁（`b870180`）
 
-裁决：修正后的 pooling 对照可训练、可注入 Runtime（`runtimeInjectionValidated`），但**未显示优势**，且本轮未执行完整固定 Validation（11 候选 × 固定轮次 × 5 种子），故 `ARCHIVE_REJECTED`：不晋升、不进入 1.9.0，**未消耗正式 Holdout**（无合格候选即不生成 Holdout）。归档分支 `research/rillml-1.9-v84-correction` @ `15efa55`（已推送）。
+| 工作流 | 运行 | 结果 |
+|---|---|---|
+| CI / Release | 49799567234 | success（attempt 1） |
+| Security audit | 49799567356 | success |
+| Cross-Platform Verification | 49799567230 | success |
+| Linux musl Stable（补充） | 49799567216 | success |
+| Docs（补充） | 49799567281 | success |
 
-### U2 Zig 正式产品化（完成核验 / 本机 Zig 编译环境阻断）
-- Rust 保留完整 CLI：本机构建 `rill-pack 1.9.0`（2,523,528 B），`create/verify/create-handler/inspect-handler/sign-index/verify-index` 全在。
-- Zig 仅承担合格平台包创建；版本三处一致（1.9.0）；strict parity 与 `zig-absent` 洁净 Rust 路径由同 SHA CI（Cross-Platform 49709812298、Linux musl 49709812296）通过。
-- 本机未验证：沙箱无法完整下载 Zig 0.17.1（代理截断，sha256 与钉住值不符；PyPI 仅 0.16.0），故未本地复跑 `--impl zig`。详见 `u2/ZIG_STATUS.md`。
+预检快照：[PREFLIGHT_b870180.json](file:///workspace/rill-ml-ty10wer0/release-evidence/PREFLIGHT_b870180.json)，sha256 `8a8e98a0178b3733c3b3bc80a71d31edcf9a029f93024088d1c645ffea76740d`，仓库变量 `RILLML_PREFLIGHT_SHA256` 已设为该值（发行期间曾临时移除该变量以阻止 Auto Release 抢跑派发，发行后已恢复）。`release-scope.json` 仍为 `4dd4f3f5…`，`release_scope.py` 在新 SHA 上可逐字节复现，发行闭包未变。
 
-### U3 性能优化（完成裁决）
-只保留已合入且有既有实测的 P1（已验证摘要复用，`df7fa65`）；P2 unsafe Wasm 磁盘缓存**完全排除**（main 无该代码路径，安全证据不足）；P3 IPC 消费型、P4 release profile/LTO、P5 sha2 asm 因缺同机配对实测**不纳入**。详见 `u3/PERF_DECISION.md`。
+### 1.3 PREPARE（受保护环境 `rillml-release-prepare`）
 
-### U5 产品预检（本机 + CI 同 SHA）
-- 本机 `main`：`cargo fmt --all --check` 通过；`clippy --workspace --all-targets -D warnings` 通过；`test --workspace` 全通过（0 failed）；4 个 Stable crate `cargo package` 全部打包并**真实 verify 编译**（`rill-runtime` 需本地 patch 暂存未发布的兄弟 crate，已在本地验证通过）。
-- 同 SHA CI：CI 49709812341、Cross-Platform 49709812298、Linux musl 49709812296、Security audit 49709812096、Docs 49709812295 全部 success。
-- 门禁如实分级：M07（真实 Agent 宿主端到端）为 **PARTIAL**（本机仅 `rill-pack` CLI 冒烟 + CI CLI/agent 套件，未在外部 MCP 宿主复跑）；M11（洁净环境安装）为 **PARTIAL**（Rust 侧 `cargo package` 真实 verify + CI `cargo install` 冒烟通过，Zig 0.17.1 本沙箱不可下载，未本地复跑 zig-absent 洁净演练）；M12（升级/回滚）为 **PARTIAL**（`stateful.rs` previous-good/rollback 与迁移 API 由 `cargo test --workspace` 覆盖通过，未做洁净主机端到端演练）。其余 M01–M06、M08–M10 为 PASS，M13/M14/M15/P10/P13 为 BLOCKED。
-- crates.io 四个 Stable crate 的 `1.9.0` 均未被占用（稀疏索引核验）；GitHub 最新 Release 仍为 `v1.5.6`；`v1.9*` Tag 不存在；`release-scope.json` sha256 = `4dd4f3f5…` 与工作流内校验一致；工作树干净。
+- run `49807761586`，attempt 1 因 macOS aarch64 作业被跑步机取消（步骤列表为空，非代码问题）而失败；attempt 2 只重跑该作业后整体 success。
+- 18 个运行时目标全部构建成功，签名与验签完成，`PREPARED_ASSETS.json` 共 26 条记录。
+- 制品摘要 `a56316973b83dbd321180090faa3113acafca2a3ba73ba4e58515a956ab267cc`；本轮在独立沙箱把 73 MB 制品按分片重新下载并重算，摘要一致。
 
-### U6A 合并（已完成，无需新增提交）
-唯一候选 = `main` @ `21a8420`（此前按保护规则经 PR #59 合并 integration/1.9-final，并叠加 #60–#63 发行控制）。本轮 U1/U3 均不改变发布闭包，因此**不产生新提交**，同 SHA 门禁与 PREPARE 绑定保持有效。
+### 1.4 PUBLISH（受保护环境 `rillml-release-publish`）
 
-### U6B / U6C 正式发行（**BLOCKED**）
-阻断点单一且明确：
+- run `49825669831`：admission success → verify-prepared success（sha256 绑定 `a563169…`）→ 批准后创建 Tag、上传 22 个资产、发布 4 个 crate。
+- 发行后验证：15 个逐目标宿主冒烟中，`riscv64gc-unknown-linux-gnu` **可复现失败**（attempt 1 与 attempt 2 均 7/8 通过，`handshake` 阶段运行时关闭 stdout，stderr 为空）。
+- 因该作业失败，`Promote verified signed index pointer` 与 `Notify OpenWrt feed` 按设计被跳过，stable 指针未推进。
 
-```
-POST /repos/hello-yunshu/rill-ml/actions/runs/49716547991/pending_deployments
-→ 403 {"message":"Resource not accessible by integration"}
-```
+## 2. U7 公开发行物验收
 
-- 本会话可用的 GitHub 凭据是 Trae GitHub App 安装令牌（`contents: write` 等），**没有 Actions/Deployments 写权限**：无法批准受保护环境 `rillml-release-prepare` / `rillml-release-publish`，也无法 `workflow_dispatch`。
-- 因而：PREPARE 作业继续停在环境审批（未运行生产签名），`PREPARED_ASSETS` 未冻结，P13 PUBLISH 批准无法取得，正式 Tag 未创建，crates/GitHub Release/PyPI/npm 渠道未发布。
-- 未绕过保护规则、未移动/创建 Tag、未导出任何生产密钥、未上传未验收资产、未提前发布 crates。
+证据：[u7/U7_VERIFICATION.json](file:///workspace/rill-ml-ty10wer0/release-evidence/u7/U7_VERIFICATION.json)、[u7/PREPARED_ASSETS.json](file:///workspace/rill-ml-ty10wer0/release-evidence/u7/PREPARED_ASSETS.json)、[u7/stable-index.json](file:///workspace/rill-ml-ty10wer0/release-evidence/u7/stable-index.json)
 
-**唯一所需行动**：由具备 required reviewer 身份（`hello-yunshu`）的维护者在 GitHub UI 批准 `Prepare v1.9.0` run 49716547991 的 `rillml-release-prepare` 环境；随后同流程对 `rillml-release-publish` 批准 PUBLISH。批准后 P10→P13 会按既有受控流程产出 `PREPARED_ASSETS`、签名、验签与正式 `v1.9.0`。
+- **下载与哈希**：从公开 Release 实下 9 个资产（索引、SBOM、许可证包、模型包、handler 包、macOS 清单、linux-x86_64 运行时），全部与冻结清单**逐字节一致**（9/9，0 不匹配）。
+- **运行**：`rill-runtime-1.9.0-linux-x86_64 --version` → `rill-runtime 1.9.0`；其 sha256 `23db478d6cf961a93b214ae73c86dcf112740c102df914f65f5f7441fdb617a0` 同时出现在冻结清单与签名索引中。
+- **签名索引**：`stable-index.json`（channel `stable`，15 条 artifact，`publisherKeyId = rillml-examples-2026-002`）用 Python 按 `rill-pack verify-index` 的完全相同路径（`canonical_json` = 递归键排序紧凑 JSON，Ed25519 `verify_strict`）独立验签 **PASS**。
+- **crates.io**：`rill-handler-api` / `rill-runtime-protocol` / `rill-ml` / `rill-runtime` 的 `1.9.0` 归档均 HTTP 200。
+- **未验证**：本沙箱无原生 C 工具链（无 gcc/cc/clang、非 root、apt 不可用），zig-cc 变通方案编译 `rill-runtime` 失败，故本地 `cargo install rill-runtime@1.9.0` 未能完成；同 SHA 的 CI `cargo install` 冒烟通过、PUBLISH 也逐 crate 重建并与冻结归档做了字节比对。
 
-### 6.2 批准与重试进展（2026-12-16T08:56Z 起）
+## 3. 门禁结论
 
-维护者通过 GitHub 设备授权（scopes `repo`/`workflow`/`read:org`）授予本轮有限授权后：
+M01–M06、M08–M10、M13、P10、P13：**PASS**。
+M07、M11、M12、M14、M15：**PARTIAL**（原因逐条见 `FINAL_EVIDENCE.json`）。
+`RELEASED_AND_CLOSED` 不予声明：stable 指针未推进、riscv64gc 运行时冒烟失败。
 
-1. **PREPARE 环境批准成功**：`rillml-release-prepare` deployment 8589556044 已批准，run 49716547991 进入执行。
-2. **PREPARE 在签名步骤失败关闭**：全部 18 个 Runtime 构建作业成功（linux/gnu+musl、aarch64、armv7、riscv64、loongarch64、i686、windows x64/aarch64、macOS aarch64、FreeBSD 原生 VM、OHOS aarch64），`Prepare and sign release assets` 在首个签名步骤退出：
-   ```
-   RILL_SIGNING_KEY_HEX:            <empty>
-   ##[error]Process completed with exit code 1
-   ```
-   即仓库缺少 secrets **`RILL_SIGNING_KEY_HEX`**（流水线自 v0.5 起一直使用该名称；现存的 `MIRA_SIGNING_KEY_HEX` 不是该变量名，不能假定为同一把密钥）。
-3. **无任何公开副作用**：`refs/tags/v1.9.0` → 404，`gh release view v1.9.0` → not found，crates.io 无 1.9.0，无上传。
-4. **第二个前置缺口**：发布作业需要 `CARGO_REGISTRY_TOKEN`（`CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}`），该 secret 同样不存在；若不在 PUBLISH 前补齐，会在**创建 Tag 之后**才失败，造成 Tag 已存在但资产未上传的部分状态。
+## 4. 未决事项
 
-**当前唯一所需行动（两件，均在仓库 Settings → Secrets and variables → Actions 添加）**：
+1. **RISCV64-01（唯一新发现的产品级问题）**：已发布的 `riscv64gc-unknown-linux-gnu` 运行时在 QEMU 用户态下握手即关闭 stdout（7/8 通过，stderr 空），两次复现。签名、哈希、打包均正确，问题在运行时行为或仿真假设，需单独排查后才能推进 stable 指针。
+2. **SANDBOX-01（证据限制）**：本沙箱无 C 工具链，无法本地复跑 crates.io 安装。
 
-- `RILL_SIGNING_KEY_HEX`：与流水线内固定公钥 `29fd1fc2f22bd7e405aec167ff0a0d8de791f011c415075d4c5f9f64fd93fc2e`（key id `rillml-examples-2026-001`）配对的既有 Ed25519 私钥 hex。**必须是原密钥，不能重新生成**；重新生成会改变 `RILL_PUBLIC_KEY_HEX`，需要改工作流并重跑全部门禁，超出本轮 release_source_sha=21a8420 的绑定范围。
-- `CARGO_REGISTRY_TOKEN`：可发布这 4 个 crate 的 crates.io token。
+## 5. 与上轮报告的关系
 
-补齐后 `/tmp/u6_retry.sh` 已在后台守候：检测到两个 secret 即自动重新派发 PREPARE（同一 `SOURCE_SHA=21a8420`、同一 scope/preflight 摘要）→ 批准 → 下载 `prepared-release-21a8420…` 读取真实 `PREPARED_ASSETS.json` 摘要 → 派发并批准 PUBLISH → 直到 `gh release view v1.9.0` 可见。
-
-**唯一所需行动（原判断已被取代）**：不再需要人工点击环境批准；现在的阻断是上述两个缺失的仓库 secret。
-
-### U7 发行后验收（未开始，随 U6C 阻断）
-无公开 1.9.0 资产可下载验证，M14/M15 不执行，`RELEASED_AND_CLOSED` 不可声明。
-
-## 2. 分支台账
-见 `BRANCH_LEDGER.json`：活跃维护主线仅 `main`；`research/rillml-1.9-v84-correction` 为本轮新增研究归档；`research/rillml-1.9-intelligence`、`perf/runtime-2026-12-14`、`integration/1.9-final`、`dev/rillml-1.9-candidate`、`trae/zig-mainline-convergence` 已并入 main 或仅作归档，不再开发。
-
-## 3. 结论
-- 代码/契约层面：U0–U5 与 U6A 已完成并如实留证；U1 以负结果诚实收口，未虚构智能提升。
-- 发行层面：**BLOCKED_NOT_RELEASED**，唯一阻断为受保护环境的批准权限，需维护者单点授权。
-- 结束状态：未标记 `RELEASED_AND_CLOSED`；不启动 1.10/2.0/新模型/新语言重写。
+U0–U5 与 U6A 的结论沿用不变（U1 为负结果归档、不晋升不消耗 Holdout；U3 仅保留已合入的摘要复用；U2 Zig 分工由同 SHA 跨平台门禁覆盖）。上一版的 `BLOCKED_NOT_RELEASED` 阻断（缺少 `RILL_SIGNING_KEY_HEX` / `CARGO_REGISTRY_TOKEN`）已由维护者解决，本轮改为定位并修掉三个发行流水线自身缺陷后完成出版。

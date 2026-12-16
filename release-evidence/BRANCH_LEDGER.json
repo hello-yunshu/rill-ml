@@ -2,60 +2,61 @@
   "schema": "rillml-branch-ledger-v91",
   "date": "2026-12-16",
   "release_source": "main",
-  "release_source_sha": "21a842037ddd2913bdb55ad9511c0368c7c65ba0",
-  "closure_main_sha": "21a842037ddd2913bdb55ad9511c0368c7c65ba0",
+  "release_source_sha": "b870180477371b887e5a209e8270a9d3b642b351",
+  "closure_main_sha": "b870180477371b887e5a209e8270a9d3b642b351",
   "candidate_equals_main": true,
   "branches": [
     {
       "name": "main",
-      "role": "唯一活跃维护主线；1.9.0 候选（仅 Stable Core/Runtime/Handler API/protocol + rill-pack + rill-pack-zig）",
-      "sha": "21a842037ddd2913bdb55ad9511c0368c7c65ba0",
+      "role": "\u552f\u4e00\u6d3b\u8dc3\u7ef4\u62a4\u4e3b\u7ebf\uff1b1.9.0 \u5019\u9009\uff08\u4ec5 Stable Core/Runtime/Handler API/protocol + rill-pack + rill-pack-zig\uff09",
+      "sha": "b870180477371b887e5a209e8270a9d3b642b351",
       "state": "active",
       "adaptive_present": false,
       "gates_on_sha": {
-        "ci": "49709812341 success",
-        "cross_platform": "49709812298 success",
-        "linux_musl": "49709812296 success",
-        "security_audit": "49709812096 success",
-        "docs": "49709812295 success",
-        "auto_release_fail_closed": "49711812955 failure at dispatch step, no tag/release/upload",
-        "release_admission": "prepare run 49716547991 / admission job 153149572817 success"
+        "ci": "49799567234 success",
+        "cross_platform": "49799567230 success",
+        "security_audit": "49799567356 success",
+        "linux_musl": "49799567216 success",
+        "docs": "49799567281 success",
+        "release_admission": "prepare run 49807761586 admission success",
+        "prepare": "49807761586 attempt 2 success (attempt 1 macOS job cancelled by runner)",
+        "publish": "49825669831: tag + 22 assets + 4 crates published; overall failure at riscv64gc QEMU host smoke; pointer promotion skipped fail-closed"
       }
     },
     {
       "name": "integration/1.9-final",
-      "role": "唯一临时集成分支（已并入 main）",
+      "role": "\u552f\u4e00\u4e34\u65f6\u96c6\u6210\u5206\u652f\uff08\u5df2\u5e76\u5165 main\uff09",
       "sha": "2496d73bfa73464dd34affeb8b256046864d6e51",
       "state": "merged_and_archived",
       "proof": "git merge-base --is-ancestor origin/integration/1.9-final main => true"
     },
     {
       "name": "trae/zig-mainline-convergence",
-      "role": "Zig 收敛分支（RL-01..RL-10）",
+      "role": "Zig \u6536\u655b\u5206\u652f\uff08RL-01..RL-10\uff09",
       "sha": "e2db7189ad737696f4f744ec3de7c21df9575c66",
       "state": "merged_and_archived"
     },
     {
       "name": "ci/enable-1.9.0-release-lock",
-      "role": "1.9.0 发行锁",
+      "role": "1.9.0 \u53d1\u884c\u9501",
       "sha": "a316d120d6bac9175670d27ab96c9926bc264d28",
       "state": "merged_via_pr_61"
     },
     {
       "name": "ci/two-phase-release",
-      "role": "PREPARE/PUBLISH 双阶段受控发行",
+      "role": "PREPARE/PUBLISH \u53cc\u9636\u6bb5\u53d7\u63a7\u53d1\u884c",
       "sha": "2835cb07895ec90be1817df1970100a6c93d8d19",
       "state": "merged_via_pr_60"
     },
     {
       "name": "ci/release-close-controls",
-      "role": "收口控制",
+      "role": "\u6536\u53e3\u63a7\u5236",
       "sha": "ea60426c22a1c18e07ac37547b3e5b6903053021",
       "state": "merged_via_pr_63"
     },
     {
       "name": "dev/rillml-1.9-candidate",
-      "role": "自适应/智能候选开发线（含 tools/rillml-train、rillml-validation-driver.py、adaptive runtime）",
+      "role": "\u81ea\u9002\u5e94/\u667a\u80fd\u5019\u9009\u5f00\u53d1\u7ebf\uff08\u542b tools/rillml-train\u3001rillml-validation-driver.py\u3001adaptive runtime\uff09",
       "sha": "12a5430d33779ac8e4e39fbe0fe8dae92d562bfb",
       "state": "archived_not_merged",
       "merged_to_main": false,
@@ -63,14 +64,14 @@
     },
     {
       "name": "research/rillml-1.9-intelligence",
-      "role": "v8.3 智能研究祖先",
+      "role": "v8.3 \u667a\u80fd\u7814\u7a76\u7956\u5148",
       "sha": "8244c6e32bd8d0c8ce47eb667e501e00e4e82173",
       "state": "archived_no_further_development",
       "merged_to_main": false
     },
     {
       "name": "research/rillml-1.9-v84-correction",
-      "role": "本轮 v8.4 最后智能修正（真无注意力 pooling + 冻结对照语义 + 真实训练）",
+      "role": "\u672c\u8f6e v8.4 \u6700\u540e\u667a\u80fd\u4fee\u6b63\uff08\u771f\u65e0\u6ce8\u610f\u529b pooling + \u51bb\u7ed3\u5bf9\u7167\u8bed\u4e49 + \u771f\u5b9e\u8bad\u7ec3\uff09",
       "sha": "15efa5574a412f2674c657bef9d7eccdd02722ec",
       "state": "archived_negative_result",
       "merged_to_main": false,
@@ -78,16 +79,37 @@
     },
     {
       "name": "perf/runtime-2026-12-14",
-      "role": "性能优化候选（含 unsafe Wasm 磁盘缓存）",
+      "role": "\u6027\u80fd\u4f18\u5316\u5019\u9009\uff08\u542b unsafe Wasm \u78c1\u76d8\u7f13\u5b58\uff09",
       "sha": "97cc9d6350d8f39922b1c8ad9cb59d027b03ff43",
       "state": "rejected_archived",
       "reason": "unsafe disk cache excluded; IPC/profile/asm lack matched-environment evidence"
     }
   ],
   "tags": {
-    "v1.9.0": "not_created",
-    "latest_public_tag": "v1.5.6"
+    "v1.9.0": "created (annotated 02d6de4355b9b9e634bf9d7456255e40ca1eac83) on b870180477371b887e5a209e8270a9d3b642b351",
+    "latest_public_tag": "v1.9.0"
   },
-  "release_status": "BLOCKED_NOT_RELEASED",
-  "blocking_action": "Maintainer with required-reviewer identity (hello-yunshu) must approve the rillml-release-prepare environment for run 49716547991, then rillml-release-publish for PUBLISH."
+  "release_status": "RELEASED_PARTIAL",
+  "publication": {
+    "github_release": "published 2026-12-16T14:59:03Z with 22 assets",
+    "crates_io": "rill-handler-api, rill-runtime-protocol, rill-ml, rill-runtime at 1.9.0",
+    "stable_pointer": "not promoted (local-ai-stable still 2026-07-14) because the riscv64gc-unknown-linux-gnu post-release host smoke fails reproducibly"
+  },
+  "round_commits_on_main": [
+    {
+      "sha": "7883696",
+      "subject": "docs(release): record rotated publisher signing key in CHANGELOG",
+      "purpose": "give the release identity a push-triggered gate set; [skip ci] commits had left b6e29fc without push CI/Security/Cross-Platform runs"
+    },
+    {
+      "sha": "7cf366e",
+      "subject": "fix(release): pin windows-link/windows-sys license texts for the runtime notice bundle",
+      "purpose": "PREPARE failed closed because the two Windows-only crates contribute no notice texts on a Linux host"
+    },
+    {
+      "sha": "b870180",
+      "subject": "fix(release): identify the PREPARE run by workflow path in verify-prepared",
+      "purpose": "verify-prepared compared the run name with the workflow name, but run-name makes .name Prepare v1.9.0"
+    }
+  ]
 }

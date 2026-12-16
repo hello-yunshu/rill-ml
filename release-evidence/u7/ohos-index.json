@@ -1,0 +1,42 @@
+{
+  "payload": {
+    "schemaVersion": 3,
+    "channel": "candidate",
+    "generatedAt": "2026-12-16T14:53:14Z",
+    "publisherKeyId": "rillml-examples-2026-002",
+    "artifacts": [
+      {
+        "kind": "runtime",
+        "id": "rill-runtime",
+        "version": "1.9.0",
+        "runtimeApiVersion": 2,
+        "targetOs": "ohos",
+        "targetArch": "aarch64",
+        "url": "https://github.com/hello-yunshu/rill-ml/releases/download/v1.9.0/rill-runtime-1.9.0-ohos-aarch64",
+        "sha256": "fe3ed6f49e67396d1c7392de4323c3b189626ae4da6e385638bda9ddc30b7988",
+        "size": 23020752
+      },
+      {
+        "kind": "model",
+        "id": "rillml.example.default",
+        "version": "1.9.0",
+        "runtimeApiVersion": 2,
+        "url": "https://github.com/hello-yunshu/rill-ml/releases/download/v1.9.0/example-default-1.9.0.rillpack",
+        "sha256": "e93c17cbca1ec824f2b1d8b38a9234832b28ef8d57305baeafc2c38533d707c1",
+        "size": 928
+      },
+      {
+        "kind": "handler",
+        "id": "rillml.echo.handler",
+        "version": "1.9.0",
+        "runtimeApiVersion": 2,
+        "handlerApiVersion": 1,
+        "minRuntimeVersion": "1.9.0",
+        "url": "https://github.com/hello-yunshu/rill-ml/releases/download/v1.9.0/echo-handler-1.9.0.rillhandler",
+        "sha256": "3bff03d726d045e7af47d4ba0deca82d3df8d28ac76883b0ae45ac8610d68ce1",
+        "size": 10383
+      }
+    ]
+  },
+  "signature": "73d5fe3f626dfcbdf3e60f5aba824e23b2d0198efda12bac25dcd4c21a744d6b2a219ac14d1961fd53bd4cc9af3c5b1c1c4657f52b1e57d083ce1108a5226209"
+}

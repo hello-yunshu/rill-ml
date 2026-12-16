@@ -1,0 +1,183 @@
+{
+  "payload": {
+    "schemaVersion": 3,
+    "channel": "stable",
+    "generatedAt": "2026-12-16T14:53:14Z",
+    "publisherKeyId": "rillml-examples-2026-002",
+    "artifacts": [
+      {
+        "kind": "runtime",
+        "id": "rill-runtime",
+        "version": "1.9.0",
+        "runtimeApiVersion": 2,
+        "targetOs": "linux",
+        "targetArch": "x86_64",
+        "targetLibc": "gnu",
+        "url": "https://github.com/hello-yunshu/rill-ml/releases/download/v1.9.0/rill-runtime-1.9.0-linux-x86_64",
+        "sha256": "23db478d6cf961a93b214ae73c86dcf112740c102df914f65f5f7441fdb617a0",
+        "size": 20070552
+      },
+      {
+        "kind": "runtime",
+        "id": "rill-runtime-musl",
+        "version": "1.9.0",
+        "runtimeApiVersion": 2,
+        "targetOs": "linux",
+        "targetArch": "x86_64",
+        "targetLibc": "musl",
+        "url": "https://github.com/hello-yunshu/rill-ml/releases/download/v1.9.0/rill-runtime-1.9.0-linux-x86_64-musl",
+        "sha256": "bfde0ceae641d5ce233cca3de7d725a6f85ba94d8ecfdcbfd7efc06320c5da39",
+        "size": 14972168
+      },
+      {
+        "kind": "runtime",
+        "id": "rill-runtime",
+        "version": "1.9.0",
+        "runtimeApiVersion": 2,
+        "targetOs": "linux",
+        "targetArch": "aarch64",
+        "targetLibc": "gnu",
+        "url": "https://github.com/hello-yunshu/rill-ml/releases/download/v1.9.0/rill-runtime-1.9.0-linux-aarch64",
+        "sha256": "d4a65c5149a939ff899cc4f28ea906653278da2fb1517839c75a109929eba8e1",
+        "size": 11637896
+      },
+      {
+        "kind": "runtime",
+        "id": "rill-runtime-musl",
+        "version": "1.9.0",
+        "runtimeApiVersion": 2,
+        "targetOs": "linux",
+        "targetArch": "aarch64",
+        "targetLibc": "musl",
+        "url": "https://github.com/hello-yunshu/rill-ml/releases/download/v1.9.0/rill-runtime-1.9.0-linux-aarch64-musl",
+        "sha256": "6cac7cdde0e4ae37fbc546bb9567007826702dbd89f7b914a07fd6950a786dc8",
+        "size": 11304096
+      },
+      {
+        "kind": "runtime",
+        "id": "rill-runtime",
+        "version": "1.9.0",
+        "runtimeApiVersion": 2,
+        "targetOs": "linux",
+        "targetArch": "riscv64",
+        "targetLibc": "gnu",
+        "url": "https://github.com/hello-yunshu/rill-ml/releases/download/v1.9.0/rill-runtime-1.9.0-linux-riscv64",
+        "sha256": "b6e5014a6d5d115c9a7acf03c85417c87c8afbbd9c32abee39dcbbaadfb2ffb3",
+        "size": 11524392
+      },
+      {
+        "kind": "runtime",
+        "id": "rill-runtime-musl",
+        "version": "1.9.0",
+        "runtimeApiVersion": 2,
+        "targetOs": "linux",
+        "targetArch": "riscv64",
+        "targetLibc": "musl",
+        "url": "https://github.com/hello-yunshu/rill-ml/releases/download/v1.9.0/rill-runtime-1.9.0-linux-riscv64-musl",
+        "sha256": "350a25f804e6f3c800b61e471086088530f4009067dd299bc6278d68a784e0cd",
+        "size": 11568080
+      },
+      {
+        "kind": "runtime",
+        "id": "rill-runtime-musl",
+        "version": "1.9.0",
+        "runtimeApiVersion": 2,
+        "targetOs": "linux",
+        "targetArch": "armv7",
+        "targetLibc": "musl",
+        "url": "https://github.com/hello-yunshu/rill-ml/releases/download/v1.9.0/rill-runtime-1.9.0-linux-armv7-musl",
+        "sha256": "ec713b753a0b54b865ee3321365910c119382751a58ad315056aedf06b9012ce",
+        "size": 9853984
+      },
+      {
+        "kind": "runtime",
+        "id": "rill-runtime-musl",
+        "version": "1.9.0",
+        "runtimeApiVersion": 2,
+        "targetOs": "linux",
+        "targetArch": "i686",
+        "targetLibc": "musl",
+        "url": "https://github.com/hello-yunshu/rill-ml/releases/download/v1.9.0/rill-runtime-1.9.0-linux-i686-musl",
+        "sha256": "a037631a5fae5e558b716acb56a4c539e8ca5118dca22c773ff21fdcf6a8d956",
+        "size": 14332456
+      },
+      {
+        "kind": "runtime",
+        "id": "rill-runtime",
+        "version": "1.9.0",
+        "runtimeApiVersion": 2,
+        "targetOs": "linux",
+        "targetArch": "loongarch64",
+        "targetLibc": "gnu",
+        "url": "https://github.com/hello-yunshu/rill-ml/releases/download/v1.9.0/rill-runtime-1.9.0-linux-loongarch64",
+        "sha256": "db7e936c3d17dfa40ffc23cd9e97649179db8bbef1a628ab68f0829c0ad55f40",
+        "size": 14562192
+      },
+      {
+        "kind": "runtime",
+        "id": "rill-runtime",
+        "version": "1.9.0",
+        "runtimeApiVersion": 2,
+        "targetOs": "freebsd",
+        "targetArch": "x86_64",
+        "url": "https://github.com/hello-yunshu/rill-ml/releases/download/v1.9.0/rill-runtime-1.9.0-freebsd-x86_64",
+        "sha256": "594048004430bebaffbb062051a9545be42621dd79f69751081d8f099e044053",
+        "size": 21508400
+      },
+      {
+        "kind": "runtime",
+        "id": "rill-runtime",
+        "version": "1.9.0",
+        "runtimeApiVersion": 2,
+        "targetOs": "macos",
+        "targetArch": "aarch64",
+        "url": "https://github.com/hello-yunshu/rill-ml/releases/download/v1.9.0/rill-runtime-1.9.0-macos-aarch64",
+        "sha256": "a6e6ede7cad5d31c1fcc95bd19ba930e9db64edb5f225098eee8ff2dcbee0d56",
+        "size": 14704432
+      },
+      {
+        "kind": "runtime",
+        "id": "rill-runtime",
+        "version": "1.9.0",
+        "runtimeApiVersion": 2,
+        "targetOs": "windows",
+        "targetArch": "x86_64",
+        "url": "https://github.com/hello-yunshu/rill-ml/releases/download/v1.9.0/rill-runtime-1.9.0-windows-x86_64.exe",
+        "sha256": "55cf36d8da5f558a80bae8f8c83a2cdfacdfd8a6b31833f688aa827795c86371",
+        "size": 15270912
+      },
+      {
+        "kind": "runtime",
+        "id": "rill-runtime",
+        "version": "1.9.0",
+        "runtimeApiVersion": 2,
+        "targetOs": "windows",
+        "targetArch": "aarch64",
+        "url": "https://github.com/hello-yunshu/rill-ml/releases/download/v1.9.0/rill-runtime-1.9.0-windows-aarch64.exe",
+        "sha256": "96b0549246000bfd79f4b4e152f3b425011336d2c11d0abe9d73891335f459ee",
+        "size": 10754048
+      },
+      {
+        "kind": "model",
+        "id": "rillml.example.default",
+        "version": "1.9.0",
+        "runtimeApiVersion": 2,
+        "url": "https://github.com/hello-yunshu/rill-ml/releases/download/v1.9.0/example-default-1.9.0.rillpack",
+        "sha256": "e93c17cbca1ec824f2b1d8b38a9234832b28ef8d57305baeafc2c38533d707c1",
+        "size": 928
+      },
+      {
+        "kind": "handler",
+        "id": "rillml.echo.handler",
+        "version": "1.9.0",
+        "runtimeApiVersion": 2,
+        "handlerApiVersion": 1,
+        "minRuntimeVersion": "1.9.0",
+        "url": "https://github.com/hello-yunshu/rill-ml/releases/download/v1.9.0/echo-handler-1.9.0.rillhandler",
+        "sha256": "3bff03d726d045e7af47d4ba0deca82d3df8d28ac76883b0ae45ac8610d68ce1",
+        "size": 10383
+      }
+    ]
+  },
+  "signature": "e67d4d3669ecc406d30ac13dd1c2b83225e4e981efb143adff0126327d2a88ee3f483e9a490e3b2fee7812d111fae06f9ff85209a669dbb07fef8d5cc2316a04"
+}

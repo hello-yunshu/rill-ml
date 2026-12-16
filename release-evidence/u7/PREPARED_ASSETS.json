@@ -1,0 +1,141 @@
+{
+  "schema": "rillml-prepared-assets-v1",
+  "version": "1.9.0",
+  "release_source_sha": "b870180477371b887e5a209e8270a9d3b642b351",
+  "release_workflow_sha": "b870180477371b887e5a209e8270a9d3b642b351",
+  "scope_sha256": "cee301fdb45a1ea9227950d8677871159e0ad9971890a478c2affa6c6507475f",
+  "workflow_scope_sha256": "4dd4f3f5111fd3e373d9340d07be303455d6a939351ee8945ba14e12fbcbf7d6",
+  "preflight_sha256": "8a8e98a0178b3733c3b3bc80a71d31edcf9a029f93024088d1c645ffea76740d",
+  "assets": [
+    {
+      "path": "crates/rill-handler-api-1.9.0.crate",
+      "bytes": 7058,
+      "sha256": "1507423fc089ddd14cc35a8daba2173d6b0fad58fd7547fe4fea7302def21ad4"
+    },
+    {
+      "path": "crates/rill-ml-1.9.0.crate",
+      "bytes": 407711,
+      "sha256": "c0d08eaa8b6dc0af1113b42686b90c4253d30b1424934f7ae8555830e4b7e4a0"
+    },
+    {
+      "path": "crates/rill-runtime-1.9.0.crate",
+      "bytes": 112063,
+      "sha256": "815a1a7be3a7b9869d4e08970dbb13ea9464906cc7d829522370d92f69af9799"
+    },
+    {
+      "path": "crates/rill-runtime-protocol-1.9.0.crate",
+      "bytes": 24317,
+      "sha256": "02bc7402f916ef4de652cc44ff2428c8b474d09251a1836692ebb3945511d7cd"
+    },
+    {
+      "path": "echo-handler-1.9.0.rillhandler",
+      "bytes": 10383,
+      "sha256": "3bff03d726d045e7af47d4ba0deca82d3df8d28ac76883b0ae45ac8610d68ce1"
+    },
+    {
+      "path": "example-default-1.9.0.rillpack",
+      "bytes": 928,
+      "sha256": "e93c17cbca1ec824f2b1d8b38a9234832b28ef8d57305baeafc2c38533d707c1"
+    },
+    {
+      "path": "ohos-index.json",
+      "bytes": 1554,
+      "sha256": "732dd824c903aee4b788ae5963e514fd5201771eeaf3ff99752d535efb1a3ae5"
+    },
+    {
+      "path": "rill-ml-1.9.0.cdx.json",
+      "bytes": 373081,
+      "sha256": "a2f0213ec41b42341f1837a6d06f7dc3851f8c922f69ddaeedc493c93757ecbc"
+    },
+    {
+      "path": "rill-ml-1.9.0.spdx.json",
+      "bytes": 522843,
+      "sha256": "9edca1891211fdab0e219b3bbd823e1a31cba9b2827567e977d14d39d647df28"
+    },
+    {
+      "path": "rill-runtime-1.9.0-freebsd-x86_64",
+      "bytes": 21508400,
+      "sha256": "594048004430bebaffbb062051a9545be42621dd79f69751081d8f099e044053"
+    },
+    {
+      "path": "rill-runtime-1.9.0-licenses.tar.gz",
+      "bytes": 90094,
+      "sha256": "739318a6a8000ce9144936eac10b93cc0759053b1918bc108147b6bd04bea666"
+    },
+    {
+      "path": "rill-runtime-1.9.0-linux-aarch64",
+      "bytes": 11637896,
+      "sha256": "d4a65c5149a939ff899cc4f28ea906653278da2fb1517839c75a109929eba8e1"
+    },
+    {
+      "path": "rill-runtime-1.9.0-linux-aarch64-musl",
+      "bytes": 11304096,
+      "sha256": "6cac7cdde0e4ae37fbc546bb9567007826702dbd89f7b914a07fd6950a786dc8"
+    },
+    {
+      "path": "rill-runtime-1.9.0-linux-armv7-musl",
+      "bytes": 9853984,
+      "sha256": "ec713b753a0b54b865ee3321365910c119382751a58ad315056aedf06b9012ce"
+    },
+    {
+      "path": "rill-runtime-1.9.0-linux-i686-musl",
+      "bytes": 14332456,
+      "sha256": "a037631a5fae5e558b716acb56a4c539e8ca5118dca22c773ff21fdcf6a8d956"
+    },
+    {
+      "path": "rill-runtime-1.9.0-linux-loongarch64",
+      "bytes": 14562192,
+      "sha256": "db7e936c3d17dfa40ffc23cd9e97649179db8bbef1a628ab68f0829c0ad55f40"
+    },
+    {
+      "path": "rill-runtime-1.9.0-linux-riscv64",
+      "bytes": 11524392,
+      "sha256": "b6e5014a6d5d115c9a7acf03c85417c87c8afbbd9c32abee39dcbbaadfb2ffb3"
+    },
+    {
+      "path": "rill-runtime-1.9.0-linux-riscv64-musl",
+      "bytes": 11568080,
+      "sha256": "350a25f804e6f3c800b61e471086088530f4009067dd299bc6278d68a784e0cd"
+    },
+    {
+      "path": "rill-runtime-1.9.0-linux-x86_64",
+      "bytes": 20070552,
+      "sha256": "23db478d6cf961a93b214ae73c86dcf112740c102df914f65f5f7441fdb617a0"
+    },
+    {
+      "path": "rill-runtime-1.9.0-linux-x86_64-musl",
+      "bytes": 14972168,
+      "sha256": "bfde0ceae641d5ce233cca3de7d725a6f85ba94d8ecfdcbfd7efc06320c5da39"
+    },
+    {
+      "path": "rill-runtime-1.9.0-macos-aarch64",
+      "bytes": 14704432,
+      "sha256": "a6e6ede7cad5d31c1fcc95bd19ba930e9db64edb5f225098eee8ff2dcbee0d56"
+    },
+    {
+      "path": "rill-runtime-1.9.0-macos-aarch64.unsigned.json",
+      "bytes": 500,
+      "sha256": "54c4e3c940f57405a97c160d08171262eb9c109854bc6ad9f0f69d8621864838"
+    },
+    {
+      "path": "rill-runtime-1.9.0-ohos-aarch64",
+      "bytes": 23020752,
+      "sha256": "fe3ed6f49e67396d1c7392de4323c3b189626ae4da6e385638bda9ddc30b7988"
+    },
+    {
+      "path": "rill-runtime-1.9.0-windows-aarch64.exe",
+      "bytes": 10754048,
+      "sha256": "96b0549246000bfd79f4b4e152f3b425011336d2c11d0abe9d73891335f459ee"
+    },
+    {
+      "path": "rill-runtime-1.9.0-windows-x86_64.exe",
+      "bytes": 15270912,
+      "sha256": "55cf36d8da5f558a80bae8f8c83a2cdfacdfd8a6b31833f688aa827795c86371"
+    },
+    {
+      "path": "stable-index.json",
+      "bytes": 6954,
+      "sha256": "025e66f40b8ca37c0774b7b0e0b2db6a058f181a3174fca55b80e4a7d3409f74"
+    }
+  ]
+}

@@ -1,140 +1,100 @@
 {
   "schema": "rillml-final-evidence-v91",
   "release": "1.9.0",
-  "generated_at": "2026-12-16T17:20:00+08:00",
-  "status": "BLOCKED_NOT_RELEASED",
-  "release_source_sha": "21a842037ddd2913bdb55ad9511c0368c7c65ba0",
-  "closure_main_sha": "21a842037ddd2913bdb55ad9511c0368c7c65ba0",
+  "generated_at": "2026-12-16T23:35:00+08:00",
+  "status": "RELEASED_PARTIAL",
+  "status_meaning": "v1.9.0 is publicly published (immutable annotated tag, 22 release assets, 4 crates on crates.io) but the stable channel pointer was not promoted because the riscv64gc-unknown-linux-gnu external host smoke fails reproducibly.",
+  "release_source_sha": "b870180477371b887e5a209e8270a9d3b642b351",
+  "release_tag": "v1.9.0",
+  "tag_object_sha": "02d6de4355b9b9e634bf9d7456255e40ca1eac83",
+  "tag_target_sha": "b870180477371b887e5a209e8270a9d3b642b351",
+  "release_url": "https://github.com/hello-yunshu/rill-ml/releases/tag/v1.9.0",
+  "published_at_utc": "2026-12-16T14:59:03Z",
   "workflow_scope_sha256": "4dd4f3f5111fd3e373d9340d07be303455d6a939351ee8945ba14e12fbcbf7d6",
   "approved_scope_sha256": "cee301fdb45a1ea9227950d8677871159e0ad9971890a478c2affa6c6507475f",
-  "preflight_sha256": "dd118184b6782927319c46194f7802a60429e740ef01ec932732added760ff09",
+  "preflight_sha256": "8a8e98a0178b3733c3b3bc80a71d31edcf9a029f93024088d1c645ffea76740d",
+  "preflight_file": "PREFLIGHT_b870180.json",
+  "publisher_key_id": "rillml-examples-2026-002",
+  "publisher_public_key_hex": "20ca447b4659b7f7fd8ae1eb3f74f4f6320c51b6c192857d6c54d921186eaf31",
+  "historical_key_id": "rillml-examples-2026-001",
+  "historical_public_key_hex": "29fd1fc2f22bd7e405aec167ff0a0d8de791f011c415075d4c5f9f64fd93fc2e",
+  "release_runs": {
+    "prepare": {
+      "id": 49807761586,
+      "attempt_1": "failure: macOS aarch64 runtime job was cancelled by the runner before any step started (empty step list)",
+      "attempt_2": "success: macOS job re-run, all 18 runtime targets built, signing and verification completed",
+      "prepared_assets_sha256": "a56316973b83dbd321180090faa3113acafca2a3ba73ba4e58515a956ab267cc",
+      "prepared_assets_entries": 26,
+      "independent_rehash": "PREPARE artifact downloaded in a separate sandbox and re-hashed; digest matched"
+    },
+    "publish": {
+      "id": 49825669831,
+      "admission": "success",
+      "verify_prepared": "success",
+      "publish_approval": "success (prepared bytes bound to the approved digest)",
+      "tag_created": "v1.9.0 annotated tag on b870180",
+      "assets_uploaded": 22,
+      "crates_published": 4,
+      "overall_conclusion": "failure: Post-release verify direct QEMU (riscv64gc-unknown-linux-gnu) failed after publication; Promote verified signed index pointer and Notify OpenWrt feed were skipped fail-closed"
+    }
+  },
+  "same_sha_gates": {
+    "ci_release_push": "49799567234 success (attempt 1)",
+    "security_audit": "49799567356 success",
+    "cross_platform": "49799567230 success",
+    "linux_musl": "49799567216 success",
+    "docs": "49799567281 success"
+  },
+  "identity_history": [
+    "21a8420: original 1.9.0 candidate; PREPARE 49716547991 failed closed because RILL_SIGNING_KEY_HEX was empty.",
+    "b6e29fc: maintainer rotated the publisher signing key (9f03d77) and added four [skip ci] CI probes; GitHub created no push CI, so scripts/release_admission.py could never accept this SHA.",
+    "7883696: this round added a CHANGELOG record of the rotation so a push-run gate set exists (CI 49767800744 only passed after re-running a cancelled macOS job).",
+    "02e8ce0: maintainer renamed the publisher key id to rillml-examples-2026-002 and added historical-key fallback for the existing channel index.",
+    "c456359: maintainer rebound the rotated key to the backed-up seed (RILL_PUBLIC_KEY_HEX 20ca447b...). PREPARE 49779593688 then failed closed in license collection: windows-link 0.2.1 and windows-sys 0.61.2 ship no notice texts on a Linux host.",
+    "7cf366e: pinned the windows-link/windows-sys license texts in scripts/release-licenses/UPSTREAM_SOURCES.json. PREPARE 49788740469 succeeded, but PUBLISH 49799243576 failed in verify-prepared because it compared the run name against the workflow name.",
+    "b870180: verify-prepared now identifies the PREPARE run by workflow path; this is the released source SHA."
+  ],
   "gates": [
+    {"id": "M01", "name": "clean single candidate on main", "status": "PASS", "evidence": "main == b870180; clean worktree; only main maintained"},
+    {"id": "M02", "name": "bounded intelligence research honestly adjudicated", "status": "PASS", "evidence": "u1/*: historyPooling 0.0234456 vs T0 0.0214820 -> ARCHIVE_REJECTED; holdout not consumed"},
+    {"id": "M03", "name": "Zig/Rust path convergence", "status": "PASS", "evidence": "Cross-Platform 49799567230 success on the released SHA"},
+    {"id": "M04", "name": "security controls", "status": "PASS", "evidence": "Security audit 49799567356 success"},
+    {"id": "M05", "name": "compatibility", "status": "PASS", "evidence": "CI 49799567234: semver-checks, public API baseline, schema fixture gate"},
+    {"id": "M06", "name": "cross-platform", "status": "PASS", "evidence": "Cross-Platform 49799567230 + CI matrix success"},
+    {"id": "M07", "name": "real agent flow (MCP/CLI)", "status": "PARTIAL", "evidence": "CI CLI/agent suites green; no external MCP host re-run locally"},
+    {"id": "M08", "name": "signature preflight", "status": "PASS", "evidence": "trust metadata carries current + historical keys; production key never entered the workspace"},
+    {"id": "M09", "name": "dependency closure", "status": "PASS", "evidence": "4 Stable crates only; adaptive candidates excluded"},
+    {"id": "M10", "name": "packaging", "status": "PASS", "evidence": "PREPARE package-check + PUBLISH rebuilt and byte-compared all four crate archives"},
+    {"id": "M11", "name": "clean-environment install", "status": "PARTIAL", "evidence": "CI cargo install smoke passes on the released SHA; this sandbox has no native C toolchain so the local crates.io install could not be completed"},
+    {"id": "M12", "name": "upgrade and rollback", "status": "PARTIAL", "evidence": "stateful rollback/migration unit tests pass; no clean-host end-to-end rehearsal"},
+    {"id": "M13", "name": "same-SHA gates and protected PREPARE", "status": "PASS", "evidence": "admission success on b870180; PREPARE approved and signed under rillml-release-prepare; PUBLISH approved under rillml-release-publish"},
+    {"id": "M14", "name": "public download/install/verify/run", "status": "PARTIAL", "evidence": "9 public assets download and match the frozen manifest byte-for-byte; linux-x86_64 runtime runs and reports 1.9.0; stable index signature verifies; riscv64gc-unknown-linux-gnu runtime fails the external host smoke"},
+    {"id": "M15", "name": "release index and frozen channels", "status": "PARTIAL", "evidence": "stable-index.json published, signed with rillml-examples-2026-002 and independently verified; local-ai-stable pointer NOT promoted because pointer promotion is gated on the riscv64gc host smoke"},
+    {"id": "P10", "name": "production build and signing", "status": "PASS", "evidence": "PREPARE 49807761586 attempt 2: 18 targets built, signed with the rotated key, verified before upload"},
+    {"id": "P13", "name": "PUBLISH approval bound to prepared assets", "status": "PASS", "evidence": "PUBLISH 49825669831 verify-prepared success, prepared_sha256 a563169... approved, assets uploaded byte-identical to the frozen manifest"}
+  ],
+  "public_side_effects": {
+    "tag_v1.9.0": "created (annotated) on b870180",
+    "github_release": "published with 22 assets",
+    "crates_io": "rill-handler-api/rill-runtime-protocol/rill-ml/rill-runtime 1.9.0 published",
+    "stable_pointer": "not promoted (local-ai-stable still 2026-07-14)"
+  },
+  "open_items": [
     {
-      "id": "M01",
-      "name": "clean single candidate on main",
-      "status": "PASS",
-      "evidence": "git status clean (no tracked changes); main 21a8420; no extra active dev branch"
+      "id": "RISCV64-01",
+      "severity": "release-blocking for the stable pointer only",
+      "detail": "The published riscv64gc-unknown-linux-gnu runtime closes stdout during the JSON handshake under QEMU (7/8 smoke checks pass, stderr empty). Reproduced twice. Signature, hash and packaging for that asset are correct; this is a runtime/emulation behaviour that must be triaged before the stable pointer can move."
     },
     {
-      "id": "M02",
-      "name": "bounded intelligence research honestly adjudicated",
-      "status": "PASS",
-      "evidence": "u1/I_SELECTION.json, u1/I_TRAINING_SUMMARY.json, research/rillml-1.9-v84-correction 15efa55"
-    },
-    {
-      "id": "M03",
-      "name": "Zig/Rust path convergence",
-      "status": "PASS",
-      "evidence": "u2/ZIG_STATUS.md, CI 49709812298 / 49709812296"
-    },
-    {
-      "id": "M04",
-      "name": "security controls",
-      "status": "PASS",
-      "evidence": "CI security audit 49709812096; Wasmtime 48.0.11; no unsafe disk cache in tree"
-    },
-    {
-      "id": "M05",
-      "name": "compatibility",
-      "status": "PASS",
-      "evidence": "CI 49709812341: cargo semver-checks success, public API baseline success, state schema fixture coverage gate success, WASM handler component build + test success"
-    },
-    {
-      "id": "M06",
-      "name": "cross-platform",
-      "status": "PASS",
-      "evidence": "CI 49709812298"
-    },
-    {
-      "id": "M07",
-      "name": "real agent flow (MCP/CLI)",
-      "status": "PARTIAL",
-      "evidence": "local rill-pack CLI smoke (create/verify/create-handler/inspect-handler/sign-index/verify-index help+version) and CI CLI/agent suites; no external agent host (MCP client) re-run in this sandbox"
-    },
-    {
-      "id": "M08",
-      "name": "signature preflight",
-      "status": "PASS",
-      "evidence": "admission job 153149572817; strict Ed25519 paths; no production key material in workspace"
-    },
-    {
-      "id": "M09",
-      "name": "dependency closure",
-      "status": "PASS",
-      "evidence": "main excludes unpublished adaptive; 4 Stable crates only"
-    },
-    {
-      "id": "M10",
-      "name": "packaging",
-      "status": "PASS",
-      "evidence": "cargo package verified locally for rill-handler-api, rill-runtime-protocol, rill-ml, rill-runtime (local patch staging)"
-    },
-    {
-      "id": "M11",
-      "name": "clean-environment install",
-      "status": "PARTIAL",
-      "evidence": "Rust path verified locally (cargo package real verify build for 4 crates, cargo install smoke green in CI); Zig 0.17.1 could not be downloaded in this sandbox so the zig-absent clean-host rehearsal was not repeated locally"
-    },
-    {
-      "id": "M12",
-      "name": "upgrade and rollback",
-      "status": "PARTIAL",
-      "evidence": "rollback/previous-good and migration APIs covered by passing unit tests in crates/rill-runtime/src/stateful.rs via cargo test --workspace; no end-to-end install->upgrade->rollback rehearsal on a clean host in this round"
-    },
-    {
-      "id": "M13",
-      "name": "same-SHA gates and protected PREPARE",
-      "status": "BLOCKED",
-      "evidence": "release admission PASS (job 153149572817: PHASE=prepare, SOURCE_SHA=21a8420, SCOPE_SHA256=cee301fd..., PREFLIGHT_SHA256=dd118184..., TAG=v1.9.0). Auto Release negative control 49711812955 failed closed in 'Tag and dispatch release' because PREFLIGHT_SHA256/SCOPE_SHA256 were empty - no tag, release, upload or crate publish happened. Manual dispatch entry is waiting on protected environment rillml-release-prepare; approval attempt returned 403 Resource not accessible by integration. | PREPARE environment approved (deployment 8589556044) and run 49716547991 executed; failed closed at signing because RILL_SIGNING_KEY_HEX is absent, with no tag/release/upload."
-    },
-    {
-      "id": "M14",
-      "name": "public download/install/verify/run",
-      "status": "BLOCKED",
-      "evidence": "release not published"
-    },
-    {
-      "id": "M15",
-      "name": "release index and frozen channels",
-      "status": "BLOCKED",
-      "evidence": "release not published"
-    },
-    {
-      "id": "P10",
-      "name": "production build and signing",
-      "status": "BLOCKED",
-      "evidence": "BLOCKED: prepare run 49716547991 built all 18 runtime targets successfully but the signing step refused to run without RILL_SIGNING_KEY_HEX (fail-closed, no assets produced)."
-    },
-    {
-      "id": "P13",
-      "name": "PUBLISH approval bound to prepared assets",
-      "status": "BLOCKED",
-      "evidence": "no PUBLISH approval obtainable without Actions/Deployments write permission"
+      "id": "SANDBOX-01",
+      "severity": "evidence limitation",
+      "detail": "This sandbox has no native C toolchain and no root, so cargo install rill-runtime@1.9.0 cannot compile locally; the crates.io publication itself is confirmed by HTTP 200 on all four 1.9.0 archives and by CI's install smoke."
     }
   ],
-  "blocker": {
-    "kind": "missing-repository-secrets",
-    "detail": {
-      "RILL_SIGNING_KEY_HEX": "absent; PREPARE job 153153520941 failed closed at 'test -n $RILL_SIGNING_KEY_HEX' after all 18 runtime builds succeeded",
-      "CARGO_REGISTRY_TOKEN": "absent; publish job would fail after tag creation"
-    },
-    "observed_run": 49716547991,
-    "observed_failure": "Prepare and sign release assets: RILL_SIGNING_KEY_HEX empty -> exit 1",
-    "no_public_side_effects": {
-      "tag_v1.9.0": "404",
-      "release_v1.9.0": "not found",
-      "crates_1.9.0": "not published"
-    },
-    "approval_path": "maintainer device authorization (scopes repo/workflow/read:org); rillml-release-prepare deployment 8589556044 approved successfully",
-    "required_action": "Add RILL_SIGNING_KEY_HEX (existing key pairing public key 29fd1fc2f22bd7e405aec167ff0a0d8de791f011c415075d4c5f9f64fd93fc2e, key id rillml-examples-2026-001) and CARGO_REGISTRY_TOKEN, then the armed retry driver re-dispatches PREPARE -> PUBLISH automatically",
-    "not_bypassed": true
-  },
   "not_claimed": [
     "no intelligence improvement",
     "no independent holdout result",
-    "no published 1.9.0 assets",
-    "no RELEASED_AND_CLOSED state"
-  ],
-  "release_tag": "v1.9.0 (authorised in admission, not created)",
-  "release_phase": "prepare"
+    "no stable-channel promotion",
+    "no claim that the riscv64gc runtime is healthy"
+  ]
 }

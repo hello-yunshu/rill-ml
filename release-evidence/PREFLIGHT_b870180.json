@@ -1,0 +1,170 @@
+{
+  "schema": "rillml-preflight-v91",
+  "release": "1.9.0",
+  "release_tag": "v1.9.0",
+  "release_source_sha": "b870180477371b887e5a209e8270a9d3b642b351",
+  "workflow_scope_sha256": "4dd4f3f5111fd3e373d9340d07be303455d6a939351ee8945ba14e12fbcbf7d6",
+  "approved_scope_sha256": "cee301fdb45a1ea9227950d8677871159e0ad9971890a478c2affa6c6507475f",
+  "same_sha_gates": {
+    "ci_release_push": {
+      "id": 49799567234,
+      "name": "CI",
+      "event": "push",
+      "head_branch": "main",
+      "head_sha": "b870180477371b887e5a209e8270a9d3b642b351",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "url": "https://github.com/hello-yunshu/rill-ml/actions/runs/49799567234"
+    },
+    "security_audit": {
+      "id": 49799567356,
+      "name": "Security audit",
+      "event": "push",
+      "head_branch": "main",
+      "head_sha": "b870180477371b887e5a209e8270a9d3b642b351",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "url": "https://github.com/hello-yunshu/rill-ml/actions/runs/49799567356"
+    },
+    "cross_platform": {
+      "id": 49799567230,
+      "name": "Cross-platform verification (refs/heads/main)",
+      "event": "push",
+      "head_branch": "main",
+      "head_sha": "b870180477371b887e5a209e8270a9d3b642b351",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "url": "https://github.com/hello-yunshu/rill-ml/actions/runs/49799567230"
+    }
+  },
+  "supplementary_runs": {
+    "linux_musl": {
+      "id": 49799567216,
+      "name": "Linux musl Stable",
+      "event": "push",
+      "head_branch": "main",
+      "head_sha": "b870180477371b887e5a209e8270a9d3b642b351",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "url": "https://github.com/hello-yunshu/rill-ml/actions/runs/49799567216"
+    },
+    "docs": {
+      "id": 49799567281,
+      "name": "Docs",
+      "event": "push",
+      "head_branch": "main",
+      "head_sha": "b870180477371b887e5a209e8270a9d3b642b351",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "url": "https://github.com/hello-yunshu/rill-ml/actions/runs/49799567281"
+    }
+  },
+  "supplementary_notes": [
+    "Linux musl Stable and Docs are supplementary to the three admission gates. An earlier identity (7cf366e) hit a transient apt-get 403 from packages.microsoft.com at the riscv64gc stage; on this release identity both supplementary workflows completed successfully (49799567216, 49799567281)."
+  ],
+  "admission_rule": {
+    "script": "scripts/release_admission.py",
+    "accepted_event": "push",
+    "accepted_branch": "main",
+    "accepted_head_sha": "b870180477371b887e5a209e8270a9d3b642b351",
+    "required": [
+      "CI / Release",
+      "Security audit",
+      "Cross-Platform Verification"
+    ]
+  },
+  "identity_notes": [
+    "main advanced 21a8420 -> b6e29fc -> 7883696 -> 02e8ce0 -> c456359 while the maintainer rotated the publisher signing key and rebound its key id.",
+    "Publisher identity for 1.9.0 is key id rillml-examples-2026-002 with RILL_PUBLIC_KEY_HEX 20ca447b4659b7f7fd8ae1eb3f74f4f6320c51b6c192857d6c54d921186eaf31.",
+    "rillml-examples-2026-001 (29fd1fc2...) is retained only as the historical verification key for the already published channel index merge base; it is never used to sign 1.9.0. bf169645... was an interim binding that never signed any public asset.",
+    "release-scope.json is unchanged (sha256 4dd4f3f5...) so the frozen 1.9.0 release closure and the approved contract scope cee301fd... still apply.",
+    "7883696 only added a CHANGELOG entry; 02e8ce0/c456359 only rotate and rebind the publisher key id plus matching manifests/trust metadata/smoke default; 7cf366e only pins the windows-link/windows-sys license texts consumed by the runtime notice bundle (PREPARE previously failed closed on that missing notice); b870180 fixes verify-prepared to identify the PREPARE run by workflow path because the run-name is not the workflow name. No crate, runtime, handler or model source byte changed, so no product gate is re-opened."
+  ],
+  "gates": [
+    {
+      "id": "M01",
+      "name": "clean single candidate on main",
+      "status": "PASS",
+      "evidence": "main == b870180477371b887e5a209e8270a9d3b642b351; worktree clean; only main active"
+    },
+    {
+      "id": "M02",
+      "name": "bounded intelligence research honestly adjudicated",
+      "status": "PASS",
+      "evidence": "u1/*: historyPooling 0.0234456 vs T0 0.0214820 -> ARCHIVE_REJECTED, no holdout consumed"
+    },
+    {
+      "id": "M03",
+      "name": "Zig/Rust path convergence",
+      "status": "PASS",
+      "evidence": "Cross-Platform 49799567230: rill-pack Zig gate strict parity + zig-absent Rust path"
+    },
+    {
+      "id": "M04",
+      "name": "security controls",
+      "status": "PASS",
+      "evidence": "Security audit 49799567356 success on source SHA"
+    },
+    {
+      "id": "M05",
+      "name": "compatibility",
+      "status": "PASS",
+      "evidence": "CI 49799567234: semver-checks, public API baseline, schema fixture gate, WASM component"
+    },
+    {
+      "id": "M06",
+      "name": "cross-platform",
+      "status": "PASS",
+      "evidence": "Cross-Platform 49799567230 + CI matrix (ubuntu/windows/x64-arm/macos) success"
+    },
+    {
+      "id": "M07",
+      "name": "real agent flow (MCP/CLI)",
+      "status": "PARTIAL",
+      "evidence": "CI CLI/agent suites green; no external MCP host re-run in this sandbox"
+    },
+    {
+      "id": "M08",
+      "name": "signature preflight",
+      "status": "PASS",
+      "evidence": "same-SHA admission passes; trust metadata carries current + historical keys; no private key in workspace"
+    },
+    {
+      "id": "M09",
+      "name": "dependency closure",
+      "status": "PASS",
+      "evidence": "4 Stable crates only; adaptive candidates excluded"
+    },
+    {
+      "id": "M10",
+      "name": "packaging",
+      "status": "PASS",
+      "evidence": "cargo package verify + PREPARE package-check job"
+    },
+    {
+      "id": "M11",
+      "name": "clean-environment install",
+      "status": "PARTIAL",
+      "evidence": "cargo install smoke + cargo package real verify; Zig 0.17.1 unavailable locally"
+    },
+    {
+      "id": "M12",
+      "name": "upgrade and rollback",
+      "status": "PARTIAL",
+      "evidence": "stateful rollback/migration unit tests pass; no clean-host end-to-end rehearsal"
+    }
+  ],
+  "release_binding": {
+    "release_source_sha": "b870180477371b887e5a209e8270a9d3b642b351",
+    "approved_scope_sha256": "cee301fdb45a1ea9227950d8677871159e0ad9971890a478c2affa6c6507475f",
+    "workflow_scope_sha256": "4dd4f3f5111fd3e373d9340d07be303455d6a939351ee8945ba14e12fbcbf7d6",
+    "publisher_key_id": "rillml-examples-2026-002",
+    "public_key_hex": "20ca447b4659b7f7fd8ae1eb3f74f4f6320c51b6c192857d6c54d921186eaf31",
+    "prepared_assets": "frozen by PREPARE and reverified before PUBLISH"
+  }
+}
