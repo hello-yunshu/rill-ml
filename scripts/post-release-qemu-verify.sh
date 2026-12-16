@@ -39,10 +39,35 @@ case "$TARGET" in
   riscv64gc-unknown-linux-gnu)
     TARGET_ARCH="riscv64"
     INDEX_ARCH="riscv64"
-    SYSROOT="/usr/riscv64-linux-gnu"
-    echo "==> Installing qemu-user + riscv64 libc sysroot"
+    echo "==> Installing qemu-user"
     sudo apt-get update
-    sudo apt-get install -y --no-install-recommends qemu-user python3 libc6-dev-riscv64-cross
+    sudo apt-get install -y --no-install-recommends qemu-user python3
+    # The published riscv64 gnu asset is built for the RV64GC / RVA20 baseline
+    # (its .riscv.attributes say rv64imafdc_zicsr_zifencei_zmmul), and we execute
+    # it with `-cpu rv64`, which models exactly that baseline. The runner's own
+    # libc6-riscv64-cross follows the current Ubuntu release: on ubuntu-latest
+    # (26.04) that is glibc 2.43, built for RVA23 (V + Zcb + Zba/Zbb/Zbs/Zicond).
+    # Loading that ld.so under `-cpu rv64` traps with SIGILL BEFORE the first
+    # syscall, so the runtime looks like it "closed stdout with empty stderr"
+    # and the smoke fails at handshake. Pin a cross libc with the same RVA20
+    # baseline as the asset (Debian bookworm, glibc 2.36) instead of depending
+    # on whichever glibc the runner image happens to ship.
+    SYSROOT_CACHE="$HOME/.rillml-riscv64-sysroot"
+    LIBC_DEB="libc6-riscv64-cross_2.36-8cross1_all.deb"
+    LIBC_URL="https://deb.debian.org/debian/pool/main/c/cross-toolchain-base-ports/${LIBC_DEB}"
+    LIBC_SHA256="93f10d4bb0f279812121194e7dbdb61b14a70065d9cd6f25de4b08899a878195"
+    SYSROOT="${SYSROOT_CACHE}/usr/riscv64-linux-gnu"
+    if [[ ! -f "${SYSROOT}/lib/ld-linux-riscv64-lp64d.so.1" ]]; then
+      echo "==> Downloading pinned RVA20 riscv64 sysroot (Debian bookworm glibc 2.36)"
+      mkdir -p "$SYSROOT_CACHE"
+      ARCHIVE="$SYSROOT_CACHE/${LIBC_DEB}"
+      if [[ ! -f "$ARCHIVE" ]]; then
+        curl -fL --retry 5 --retry-delay 2 -o "$ARCHIVE" "$LIBC_URL"
+      fi
+      echo "${LIBC_SHA256}  ${ARCHIVE}" | sha256sum -c -
+      dpkg-deb -x "$ARCHIVE" "$SYSROOT_CACHE"
+      rm -f "$ARCHIVE"
+    fi
     ;;
   riscv64gc-unknown-linux-musl)
     TARGET_ARCH="riscv64"
