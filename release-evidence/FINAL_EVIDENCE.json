@@ -85,7 +85,7 @@
       "id": "M13",
       "name": "same-SHA gates and protected PREPARE",
       "status": "BLOCKED",
-      "evidence": "release admission PASS (job 153149572817: PHASE=prepare, SOURCE_SHA=21a8420, SCOPE_SHA256=cee301fd..., PREFLIGHT_SHA256=dd118184..., TAG=v1.9.0). Auto Release negative control 49711812955 failed closed in 'Tag and dispatch release' because PREFLIGHT_SHA256/SCOPE_SHA256 were empty - no tag, release, upload or crate publish happened. Manual dispatch entry is waiting on protected environment rillml-release-prepare; approval attempt returned 403 Resource not accessible by integration."
+      "evidence": "release admission PASS (job 153149572817: PHASE=prepare, SOURCE_SHA=21a8420, SCOPE_SHA256=cee301fd..., PREFLIGHT_SHA256=dd118184..., TAG=v1.9.0). Auto Release negative control 49711812955 failed closed in 'Tag and dispatch release' because PREFLIGHT_SHA256/SCOPE_SHA256 were empty - no tag, release, upload or crate publish happened. Manual dispatch entry is waiting on protected environment rillml-release-prepare; approval attempt returned 403 Resource not accessible by integration. | PREPARE environment approved (deployment 8589556044) and run 49716547991 executed; failed closed at signing because RILL_SIGNING_KEY_HEX is absent, with no tag/release/upload."
     },
     {
       "id": "M14",
@@ -103,7 +103,7 @@
       "id": "P10",
       "name": "production build and signing",
       "status": "BLOCKED",
-      "evidence": "prepare job waiting for environment approval"
+      "evidence": "BLOCKED: prepare run 49716547991 built all 18 runtime targets successfully but the signing step refused to run without RILL_SIGNING_KEY_HEX (fail-closed, no assets produced)."
     },
     {
       "id": "P13",
@@ -113,11 +113,20 @@
     }
   ],
   "blocker": {
-    "kind": "permission",
-    "endpoint": "POST /repos/hello-yunshu/rill-ml/actions/runs/49716547991/pending_deployments",
-    "http_status": 403,
-    "message": "Resource not accessible by integration",
-    "required_action": "Maintainer (required reviewer hello-yunshu) approves rillml-release-prepare for run 49716547991 in the GitHub UI, then rillml-release-publish for PUBLISH.",
+    "kind": "missing-repository-secrets",
+    "detail": {
+      "RILL_SIGNING_KEY_HEX": "absent; PREPARE job 153153520941 failed closed at 'test -n $RILL_SIGNING_KEY_HEX' after all 18 runtime builds succeeded",
+      "CARGO_REGISTRY_TOKEN": "absent; publish job would fail after tag creation"
+    },
+    "observed_run": 49716547991,
+    "observed_failure": "Prepare and sign release assets: RILL_SIGNING_KEY_HEX empty -> exit 1",
+    "no_public_side_effects": {
+      "tag_v1.9.0": "404",
+      "release_v1.9.0": "not found",
+      "crates_1.9.0": "not published"
+    },
+    "approval_path": "maintainer device authorization (scopes repo/workflow/read:org); rillml-release-prepare deployment 8589556044 approved successfully",
+    "required_action": "Add RILL_SIGNING_KEY_HEX (existing key pairing public key 29fd1fc2f22bd7e405aec167ff0a0d8de791f011c415075d4c5f9f64fd93fc2e, key id rillml-examples-2026-001) and CARGO_REGISTRY_TOKEN, then the armed retry driver re-dispatches PREPARE -> PUBLISH automatically",
     "not_bypassed": true
   },
   "not_claimed": [

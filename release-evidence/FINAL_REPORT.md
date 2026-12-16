@@ -62,6 +62,29 @@ POST /repos/hello-yunshu/rill-ml/actions/runs/49716547991/pending_deployments
 
 **唯一所需行动**：由具备 required reviewer 身份（`hello-yunshu`）的维护者在 GitHub UI 批准 `Prepare v1.9.0` run 49716547991 的 `rillml-release-prepare` 环境；随后同流程对 `rillml-release-publish` 批准 PUBLISH。批准后 P10→P13 会按既有受控流程产出 `PREPARED_ASSETS`、签名、验签与正式 `v1.9.0`。
 
+### 6.2 批准与重试进展（2026-12-16T08:56Z 起）
+
+维护者通过 GitHub 设备授权（scopes `repo`/`workflow`/`read:org`）授予本轮有限授权后：
+
+1. **PREPARE 环境批准成功**：`rillml-release-prepare` deployment 8589556044 已批准，run 49716547991 进入执行。
+2. **PREPARE 在签名步骤失败关闭**：全部 18 个 Runtime 构建作业成功（linux/gnu+musl、aarch64、armv7、riscv64、loongarch64、i686、windows x64/aarch64、macOS aarch64、FreeBSD 原生 VM、OHOS aarch64），`Prepare and sign release assets` 在首个签名步骤退出：
+   ```
+   RILL_SIGNING_KEY_HEX:            <empty>
+   ##[error]Process completed with exit code 1
+   ```
+   即仓库缺少 secrets **`RILL_SIGNING_KEY_HEX`**（流水线自 v0.5 起一直使用该名称；现存的 `MIRA_SIGNING_KEY_HEX` 不是该变量名，不能假定为同一把密钥）。
+3. **无任何公开副作用**：`refs/tags/v1.9.0` → 404，`gh release view v1.9.0` → not found，crates.io 无 1.9.0，无上传。
+4. **第二个前置缺口**：发布作业需要 `CARGO_REGISTRY_TOKEN`（`CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}`），该 secret 同样不存在；若不在 PUBLISH 前补齐，会在**创建 Tag 之后**才失败，造成 Tag 已存在但资产未上传的部分状态。
+
+**当前唯一所需行动（两件，均在仓库 Settings → Secrets and variables → Actions 添加）**：
+
+- `RILL_SIGNING_KEY_HEX`：与流水线内固定公钥 `29fd1fc2f22bd7e405aec167ff0a0d8de791f011c415075d4c5f9f64fd93fc2e`（key id `rillml-examples-2026-001`）配对的既有 Ed25519 私钥 hex。**必须是原密钥，不能重新生成**；重新生成会改变 `RILL_PUBLIC_KEY_HEX`，需要改工作流并重跑全部门禁，超出本轮 release_source_sha=21a8420 的绑定范围。
+- `CARGO_REGISTRY_TOKEN`：可发布这 4 个 crate 的 crates.io token。
+
+补齐后 `/tmp/u6_retry.sh` 已在后台守候：检测到两个 secret 即自动重新派发 PREPARE（同一 `SOURCE_SHA=21a8420`、同一 scope/preflight 摘要）→ 批准 → 下载 `prepared-release-21a8420…` 读取真实 `PREPARED_ASSETS.json` 摘要 → 派发并批准 PUBLISH → 直到 `gh release view v1.9.0` 可见。
+
+**唯一所需行动（原判断已被取代）**：不再需要人工点击环境批准；现在的阻断是上述两个缺失的仓库 secret。
+
 ### U7 发行后验收（未开始，随 U6C 阻断）
 无公开 1.9.0 资产可下载验证，M14/M15 不执行，`RELEASED_AND_CLOSED` 不可声明。
 
