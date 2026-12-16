@@ -59,6 +59,28 @@
         "upstream/winapi/LICENSE-APACHE": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1"
       },
       "reason": "The 0.4.0 crate archives predate the commit that included license texts in the import-library directories. Both architectures' files were compared and are identical."
+    },
+    {
+      "id": "windows-rs",
+      "applies_to": [
+        "windows-link",
+        "windows-sys"
+      ],
+      "versions": {
+        "windows-link": "0.2.1",
+        "windows-sys": "0.61.2"
+      },
+      "repository": "https://github.com/microsoft/windows-rs",
+      "path": "license-{mit,apache-2.0}",
+      "files": [
+        "upstream/windows-rs/license-mit",
+        "upstream/windows-rs/license-apache-2.0"
+      ],
+      "sha256": {
+        "upstream/windows-rs/license-mit": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383",
+        "upstream/windows-rs/license-apache-2.0": "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b"
+      },
+      "reason": "windows-link and windows-sys are Windows-only dependencies that the Linux release host never extracts, so their registry sources are absent there. Their published archives ship lowercase license-mit and license-apache-2.0 texts that are byte-identical across both locked versions; the exact archive bytes are pinned here (archive sha256 windows-link-0.2.1 f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5, windows-sys-0.61.2 ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc)."
     }
   ]
 }

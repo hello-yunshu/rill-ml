@@ -101,7 +101,7 @@ class RuntimeLicenseTest(unittest.TestCase):
             self.assertTrue((directory / "LICENSE-MIT").is_file(), crate)
         self.assertTrue((ROOT / "LICENSE-MIT").is_file())
         sources = json.loads((ROOT / "scripts/release-licenses/UPSTREAM_SOURCES.json").read_text())
-        self.assertEqual(len(sources["sources"]), 2)
+        self.assertEqual(len(sources["sources"]), 3)
 
 
 if __name__ == "__main__":
