@@ -25,91 +25,258 @@
       "asset_suffix": "linux-x86_64",
       "runtime_features": "default",
       "source_gate": "native",
-      "post_release_gate": "container"
+      "post_release_gate": "container",
+      "stable_runtime": true,
+      "published_asset": true
     },
     {
       "triple": "x86_64-unknown-linux-musl",
       "asset_suffix": "linux-x86_64-musl",
       "runtime_features": "default",
       "source_gate": "native-musl",
-      "post_release_gate": "container"
+      "post_release_gate": "container",
+      "stable_runtime": true,
+      "published_asset": true
     },
     {
       "triple": "aarch64-unknown-linux-gnu",
       "asset_suffix": "linux-aarch64",
       "runtime_features": "default",
       "source_gate": "native",
-      "post_release_gate": "container"
+      "post_release_gate": "container",
+      "stable_runtime": true,
+      "published_asset": true
     },
     {
       "triple": "aarch64-unknown-linux-musl",
       "asset_suffix": "linux-aarch64-musl",
       "runtime_features": "default",
       "source_gate": "native-musl",
-      "post_release_gate": "container"
+      "post_release_gate": "container",
+      "stable_runtime": true,
+      "published_asset": true
     },
     {
       "triple": "riscv64gc-unknown-linux-musl",
       "asset_suffix": "linux-riscv64-musl",
       "runtime_features": "default",
       "source_gate": "direct-qemu-musl",
-      "post_release_gate": "direct-qemu-musl"
+      "post_release_gate": "direct-qemu-musl",
+      "stable_runtime": true,
+      "published_asset": true
     },
     {
       "triple": "armv7-unknown-linux-musleabihf",
       "asset_suffix": "linux-armv7-musl",
       "runtime_features": "default",
       "source_gate": "direct-qemu-musl",
-      "post_release_gate": "direct-qemu-musl"
+      "post_release_gate": "direct-qemu-musl",
+      "stable_runtime": true,
+      "published_asset": true
     },
     {
       "triple": "i686-unknown-linux-musl",
       "asset_suffix": "linux-i686-musl",
       "runtime_features": "default",
       "source_gate": "direct-qemu-musl",
-      "post_release_gate": "direct-qemu-musl"
+      "post_release_gate": "direct-qemu-musl",
+      "stable_runtime": true,
+      "published_asset": true
     },
     {
       "triple": "x86_64-pc-windows-msvc",
       "asset_suffix": "windows-x86_64.exe",
       "runtime_features": "default",
       "source_gate": "native",
-      "post_release_gate": "native"
+      "post_release_gate": "native",
+      "stable_runtime": true,
+      "published_asset": true
     },
     {
       "triple": "aarch64-pc-windows-msvc",
       "asset_suffix": "windows-aarch64.exe",
       "runtime_features": "default",
       "source_gate": "native",
-      "post_release_gate": "native"
+      "post_release_gate": "native",
+      "stable_runtime": true,
+      "published_asset": true
     },
     {
       "triple": "aarch64-apple-darwin",
       "asset_suffix": "macos-aarch64",
       "runtime_features": "default",
       "source_gate": "native",
-      "post_release_gate": "native"
+      "post_release_gate": "native",
+      "stable_runtime": true,
+      "published_asset": true
     },
     {
       "triple": "riscv64gc-unknown-linux-gnu",
       "asset_suffix": "linux-riscv64",
       "runtime_features": "default",
       "source_gate": "direct-qemu",
-      "post_release_gate": "direct-qemu"
+      "post_release_gate": "direct-qemu",
+      "stable_runtime": true,
+      "published_asset": true
     },
     {
       "triple": "loongarch64-unknown-linux-gnu",
       "asset_suffix": "linux-loongarch64",
       "runtime_features": "default",
       "source_gate": "direct-qemu",
-      "post_release_gate": "direct-qemu"
+      "post_release_gate": "direct-qemu",
+      "stable_runtime": true,
+      "published_asset": true
     },
     {
       "triple": "x86_64-unknown-freebsd",
       "asset_suffix": "freebsd-x86_64",
       "runtime_features": "default",
       "source_gate": "freebsd-vm",
-      "post_release_gate": "freebsd-vm"
+      "post_release_gate": "freebsd-vm",
+      "stable_runtime": true,
+      "published_asset": true
+    },
+    {
+      "triple": "aarch64-unknown-linux-ohos",
+      "asset_suffix": "ohos-aarch64",
+      "runtime_features": "default",
+      "source_gate": "ohos-sdk-cross",
+      "post_release_gate": "ohos-artifact",
+      "stable_runtime": false,
+      "published_asset": true
+    }
+  ],
+  "release_files": [
+    {
+      "path": "crates/rill-handler-api-1.9.0.crate",
+      "asset_id": "crate:rill-handler-api",
+      "github_release": false
+    },
+    {
+      "path": "crates/rill-runtime-protocol-1.9.0.crate",
+      "asset_id": "crate:rill-runtime-protocol",
+      "github_release": false
+    },
+    {
+      "path": "crates/rill-ml-1.9.0.crate",
+      "asset_id": "crate:rill-ml",
+      "github_release": false
+    },
+    {
+      "path": "crates/rill-runtime-1.9.0.crate",
+      "asset_id": "crate:rill-runtime",
+      "github_release": false
+    },
+    {
+      "path": "rill-runtime-1.9.0-linux-x86_64",
+      "asset_id": "runtime:x86_64-unknown-linux-gnu",
+      "github_release": true
+    },
+    {
+      "path": "rill-runtime-1.9.0-linux-x86_64-musl",
+      "asset_id": "runtime:x86_64-unknown-linux-musl",
+      "github_release": true
+    },
+    {
+      "path": "rill-runtime-1.9.0-linux-aarch64",
+      "asset_id": "runtime:aarch64-unknown-linux-gnu",
+      "github_release": true
+    },
+    {
+      "path": "rill-runtime-1.9.0-linux-aarch64-musl",
+      "asset_id": "runtime:aarch64-unknown-linux-musl",
+      "github_release": true
+    },
+    {
+      "path": "rill-runtime-1.9.0-linux-riscv64-musl",
+      "asset_id": "runtime:riscv64gc-unknown-linux-musl",
+      "github_release": true
+    },
+    {
+      "path": "rill-runtime-1.9.0-linux-armv7-musl",
+      "asset_id": "runtime:armv7-unknown-linux-musleabihf",
+      "github_release": true
+    },
+    {
+      "path": "rill-runtime-1.9.0-linux-i686-musl",
+      "asset_id": "runtime:i686-unknown-linux-musl",
+      "github_release": true
+    },
+    {
+      "path": "rill-runtime-1.9.0-windows-x86_64.exe",
+      "asset_id": "runtime:x86_64-pc-windows-msvc",
+      "github_release": true
+    },
+    {
+      "path": "rill-runtime-1.9.0-windows-aarch64.exe",
+      "asset_id": "runtime:aarch64-pc-windows-msvc",
+      "github_release": true
+    },
+    {
+      "path": "rill-runtime-1.9.0-macos-aarch64",
+      "asset_id": "runtime:aarch64-apple-darwin",
+      "github_release": true
+    },
+    {
+      "path": "rill-runtime-1.9.0-linux-riscv64",
+      "asset_id": "runtime:riscv64gc-unknown-linux-gnu",
+      "github_release": true
+    },
+    {
+      "path": "rill-runtime-1.9.0-linux-loongarch64",
+      "asset_id": "runtime:loongarch64-unknown-linux-gnu",
+      "github_release": true
+    },
+    {
+      "path": "rill-runtime-1.9.0-freebsd-x86_64",
+      "asset_id": "runtime:x86_64-unknown-freebsd",
+      "github_release": true
+    },
+    {
+      "path": "rill-runtime-1.9.0-ohos-aarch64",
+      "asset_id": "runtime:aarch64-unknown-linux-ohos",
+      "github_release": true
+    },
+    {
+      "path": "example-default-1.9.0.rillpack",
+      "asset_id": "model:example-default",
+      "github_release": true
+    },
+    {
+      "path": "echo-handler-1.9.0.rillhandler",
+      "asset_id": "handler:echo-handler",
+      "github_release": true
+    },
+    {
+      "path": "stable-index.json",
+      "asset_id": "index:stable",
+      "github_release": true
+    },
+    {
+      "path": "ohos-index.json",
+      "asset_id": "index:ohos",
+      "github_release": true
+    },
+    {
+      "path": "rill-ml-1.9.0.cdx.json",
+      "asset_id": "sbom:cyclonedx",
+      "github_release": true
+    },
+    {
+      "path": "rill-ml-1.9.0.spdx.json",
+      "asset_id": "sbom:spdx",
+      "github_release": true
+    },
+    {
+      "path": "rill-runtime-1.9.0-licenses.tar.gz",
+      "asset_id": "licenses:runtime",
+      "github_release": true
+    },
+    {
+      "path": "rill-runtime-1.9.0-macos-aarch64.unsigned.json",
+      "asset_id": "metadata:macos-unsigned",
+      "github_release": true
     }
   ],
   "model_handler_assets": [
@@ -120,6 +287,7 @@
     "stable-index.json",
     "ohos-index.json"
   ],
+  "macos_runtime_signing": "unsigned_not_notarized_frozen_policy",
   "channels": {
     "required": [
       "crates.io",
