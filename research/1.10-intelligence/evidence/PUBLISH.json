@@ -1,0 +1,8 @@
+{
+  "blocker": "no protected PUBLISH approval in this sandbox",
+  "gate": "PUBLISH",
+  "source_sha": "14fabff667a5ede828ccdf4aedc0353dd300ce59",
+  "status": "BLOCKED",
+  "version": "1.10.0-not-released",
+  "workflow_sha": "unavailable"
+}

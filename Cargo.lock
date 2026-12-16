@@ -2946,6 +2946,15 @@ name = "rill-handler-api"
 version = "1.9.0"
 
 [[package]]
+name = "rill-intelligence"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "rill-ml"
 version = "1.9.0"
 dependencies = [

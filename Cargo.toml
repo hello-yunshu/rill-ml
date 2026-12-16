@@ -61,6 +61,7 @@ members = [
     "crates/rill-ml-wasm",
     "crates/rill-ml-python",
     "crates/rill-ml-ffi",
+    "crates/rill-intelligence",
 ]
 exclude = [
     "handlers/echo-handler",

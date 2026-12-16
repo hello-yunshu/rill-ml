@@ -1,0 +1,18 @@
+{
+  "artifact": "research-artifacts/1.10-intelligence/corrections/corrections.json",
+  "gate": "C5",
+  "measurements": {
+    "brier": 0.07551180101365855,
+    "calibrated": true,
+    "ece": 0.05733940119909589,
+    "no_probe_ratio": 0.8163423043465605,
+    "no_probe_violations": 695,
+    "probe_cost_reported": true,
+    "probe_epsilon": 0.1,
+    "probe_ratio": 0.810691784791138,
+    "probe_violations": 686
+  },
+  "passed": true,
+  "schema": "rillml-correction-c5-v1",
+  "status": "PASS"
+}

@@ -1,0 +1,13 @@
+{
+  "artifact": "research-artifacts/1.10-intelligence/corrections/corrections.json",
+  "gate": "C4",
+  "measurements": {
+    "feedback_changes_weights": true,
+    "no_feedback_no_learning": true,
+    "propensity_floor": 0.008333333333333333,
+    "propensity_floor_respected": true
+  },
+  "passed": true,
+  "schema": "rillml-correction-c4-v1",
+  "status": "PASS"
+}

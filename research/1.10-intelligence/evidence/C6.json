@@ -1,0 +1,15 @@
+{
+  "artifact": "research-artifacts/1.10-intelligence/corrections/corrections.json",
+  "gate": "C6",
+  "measurements": {
+    "gradient_steps": 512000,
+    "heldout_samples": 64,
+    "linear_heldout_accuracy": 1.0,
+    "shuffled_label_heldout_accuracy": 0.5,
+    "training_samples": 256,
+    "xor_heldout_accuracy": 1.0
+  },
+  "passed": true,
+  "schema": "rillml-correction-c6-v1",
+  "status": "PASS"
+}

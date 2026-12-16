@@ -1,0 +1,57 @@
+{
+  "feedback_attacks": {
+    "finite_feedback_updates_state": true,
+    "nan_feedback_panicked": false,
+    "passed": true,
+    "schema": "rillml-intelligence-feedback-attacks-v1",
+    "state_finite_after_extreme_value": true,
+    "state_finite_after_nan": true
+  },
+  "isolation": {
+    "instance_a_digest": "358026f73f29a0a58161b003896ae4fe27869475394c9f95c588b5034c56244a",
+    "instance_b_digest": "7f68a7080e0e056e511a2aa746c0ad19181301c2404dbcb1320ebc6dfe331e65",
+    "isolated": true,
+    "passed": true,
+    "schema": "rillml-intelligence-isolation-v1"
+  },
+  "lifecycle": {
+    "corrupt_nan_rejected": true,
+    "corrupt_state_unchanged": true,
+    "passed": true,
+    "reset_supported": true,
+    "restore_reproduces_decision": true,
+    "schema": "rillml-intelligence-lifecycle-v1",
+    "short_parameter_vector_rejected": true,
+    "snapshot_digest": "46272d719ef6f94a516280e3e72ba3eecac065af0abd7b3b60b9a6c5041a8752"
+  },
+  "resources": {
+    "max_model_bytes_limit": 65536,
+    "passed": true,
+    "results": [
+      {
+        "decision_p95_us": 10.411999999999999,
+        "decision_samples": 512,
+        "instances": 1,
+        "max_model_bytes": 4200,
+        "wall_ms": 10
+      },
+      {
+        "decision_p95_us": 10.741999999999999,
+        "decision_samples": 4096,
+        "instances": 10,
+        "max_model_bytes": 4200,
+        "wall_ms": 137
+      },
+      {
+        "decision_p95_us": 10.648,
+        "decision_samples": 4096,
+        "instances": 100,
+        "max_model_bytes": 4200,
+        "wall_ms": 1410
+      }
+    ],
+    "schema": "rillml-intelligence-resources-v1",
+    "within_budget": true
+  },
+  "schema": "rillml-intelligence-preflight-v1"
+}

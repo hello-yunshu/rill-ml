@@ -1,0 +1,35 @@
+{
+  "baseline": "discounted_linucb",
+  "candidates": [
+    "tiny_mlp_residual"
+  ],
+  "ci_high": 0.04523212921914543,
+  "ci_low": 0.04396916851340106,
+  "gate": "L2",
+  "model_seeds": [
+    1101,
+    2202,
+    3303,
+    4404,
+    5505
+  ],
+  "neural_domain": [
+    "D02",
+    "D03",
+    "D04",
+    "D06"
+  ],
+  "product_api_available": true,
+  "product_ipc_available": false,
+  "promotion_gate_passed": false,
+  "relative_gain": 0.04460064886627325,
+  "seed_wins": 5,
+  "status": "FAIL",
+  "steps": 6336000,
+  "validation_ci_high": 0.011914917519442167,
+  "validation_ci_low": 0.010197564831202603,
+  "validation_relative_gain": 0.011056241175322383,
+  "validation_rounds_used": 1,
+  "validation_seed_wins": 5,
+  "validation_split": "validation"
+}

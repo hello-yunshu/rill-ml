@@ -1,0 +1,11 @@
+{
+  "capacity_points": 3,
+  "completed": true,
+  "gate": "D6",
+  "l1_candidates": 9,
+  "l2_candidates": 6,
+  "l3_candidates": 4,
+  "public_symbols_unchanged": true,
+  "reliability_guards": 2,
+  "status": "PASS"
+}

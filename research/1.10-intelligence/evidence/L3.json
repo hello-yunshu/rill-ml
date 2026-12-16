@@ -1,0 +1,12 @@
+{
+  "blocker": null,
+  "capacity_runs": 15,
+  "executed": true,
+  "gate": "L3",
+  "multihead_runs": 5,
+  "promoted": false,
+  "reliability_runs": 10,
+  "ssl_runs": 10,
+  "status": "PASS",
+  "t3_runs": 5
+}

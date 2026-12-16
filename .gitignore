@@ -42,3 +42,8 @@ tools/rill-pack-zig/zig-out/
 
 # Local signing key (never commit)
 .rill-signing-key
+
+# 1.10 intelligence corpora and run outputs (regenerable, never committed)
+/research-artifacts/1.10-intelligence/
+tools/rillml-intelligence-suite/target/
+/.attachments/

@@ -1,0 +1,16 @@
+{
+  "bootstrap_resamples": 10000,
+  "cluster_unit": "family_block_model_seed",
+  "completed": true,
+  "five_paired_seeds": [
+    1101,
+    2202,
+    3303,
+    4404,
+    5505
+  ],
+  "gate": "D5",
+  "status": "PASS",
+  "thresholds_frozen_before_training": true,
+  "validation_rounds_used": 1
+}

@@ -1,0 +1,11 @@
+{
+  "freeze_sha256": "d872d98d7b8f6b48d37d239c84254c7fe821f12847b1184f414a2311d8c84a99",
+  "frozen": true,
+  "gate": "S5",
+  "holdout_started": false,
+  "l2_gate_passed": false,
+  "note": "candidates frozen after one Validation round; Holdout not executed because no independent executor is available",
+  "status": "PASS",
+  "validation_relative_gain": 0.011056241175322383,
+  "validation_runs": 10
+}

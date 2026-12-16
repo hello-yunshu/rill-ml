@@ -1,0 +1,33 @@
+{
+  "best_candidate": "discounted_linucb",
+  "blocker": null,
+  "candidates": [
+    "action_ewma",
+    "context_ewma",
+    "discounted_linucb",
+    "exp4",
+    "gating",
+    "linear_residual",
+    "residual_fusion",
+    "shared",
+    "strong_simple"
+  ],
+  "fusion_ids": [
+    "exp4",
+    "gating",
+    "residual_fusion"
+  ],
+  "gate": "L1",
+  "model_seeds": [
+    1101,
+    2202,
+    3303,
+    4404,
+    5505
+  ],
+  "runs": 45,
+  "status": "PASS",
+  "steps": 6336000,
+  "three_fusions_delivered": true,
+  "validation_rounds_used": 1
+}

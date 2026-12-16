@@ -1,0 +1,11 @@
+{
+  "artifact": "research-artifacts/1.10-intelligence/corrections/corrections.json",
+  "gate": "C3",
+  "measurements": {
+    "nested_checks": 4,
+    "nested_groups": 1
+  },
+  "passed": true,
+  "schema": "rillml-correction-c3-v1",
+  "status": "PASS"
+}

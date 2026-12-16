@@ -1,0 +1,12 @@
+{
+  "behavior_related_tests_passed": true,
+  "decision_p95_us": 10.411999999999999,
+  "feedback_attack_passed": true,
+  "gate": "PRODUCT_PREFLIGHT",
+  "instances": 100,
+  "ipc_available": false,
+  "max_model_bytes": 4200,
+  "resource_passed": true,
+  "state_lifecycle_passed": true,
+  "status": "PASS"
+}

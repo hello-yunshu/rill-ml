@@ -1,0 +1,13 @@
+{
+  "artifact": "research-artifacts/1.10-intelligence/corrections/corrections.json",
+  "gate": "C8",
+  "measurements": {
+    "history_order_differs": true,
+    "pooling_gap": 1.1102230246251565e-16,
+    "same_current_observation": true,
+    "temporal_prediction_gap": 0.005687492283808826
+  },
+  "passed": true,
+  "schema": "rillml-correction-c8-v1",
+  "status": "PASS"
+}

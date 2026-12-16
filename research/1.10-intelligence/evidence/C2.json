@@ -1,0 +1,15 @@
+{
+  "artifact": "research-artifacts/1.10-intelligence/corrections/corrections.json",
+  "gate": "C2",
+  "measurements": {
+    "direct_abs_error_after": 2.0043489703525097e-06,
+    "direct_abs_error_before": 0.6461878731653062,
+    "loss_decreased": true,
+    "monotone_steps": 24,
+    "residual_identity_error": 0.0,
+    "zero_weight_is_noop": true
+  },
+  "passed": true,
+  "schema": "rillml-correction-c2-v1",
+  "status": "PASS"
+}

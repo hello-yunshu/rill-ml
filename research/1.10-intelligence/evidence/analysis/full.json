@@ -1,0 +1,48 @@
+{
+  "baseline": "discounted_linucb",
+  "comparisons": [
+    {
+      "abstained": false,
+      "baseline": "discounted_linucb",
+      "candidate": "tiny_mlp_residual",
+      "ci_high": 0.03000188116723007,
+      "ci_low": 0.02011048875635347,
+      "mean_delta": 0.024906449157225962,
+      "metric": "normalized_utility",
+      "p_value_one_sided": 0.0,
+      "per_seed": {
+        "1101": 0.02464248477955453,
+        "2202": 0.02540213792624812,
+        "3303": 0.025150274087081214,
+        "4404": 0.02489430047397559,
+        "5505": 0.024443048519270354
+      },
+      "relative_delta": 0.030171931112892056,
+      "seed_total": 5,
+      "seed_wins": 5,
+      "units": 275
+    }
+  ],
+  "runs": 10,
+  "schema": "rillml-intelligence-analysis-v1",
+  "summaries": {
+    "tiny_mlp_residual": {
+      "ci_high": 0.03000188116723007,
+      "ci_low": 0.02011048875635347,
+      "mean_neural_domain_metric": 0.8614678526412055,
+      "mean_primary_metric": 0.8592332542719421,
+      "promotion_gate_passed": false,
+      "relative_delta": 0.030171931112892056,
+      "resource": {
+        "decision_p95_us": 25.0,
+        "learn_p95_us": 15.0,
+        "max_rss_kib": 3880,
+        "model_bytes": 9192,
+        "parameters": 1149,
+        "steps_per_second": 24808.69459992398
+      },
+      "seed_total": 5,
+      "seed_wins": 5
+    }
+  }
+}
