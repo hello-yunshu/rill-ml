@@ -1581,7 +1581,9 @@ jobs:
           run_json="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/$PREPARE_RUN_ID")"
           test "$(jq -r '.status' <<<"$run_json")" = completed
           test "$(jq -r '.conclusion' <<<"$run_json")" = success
-          test "$(jq -r '.name' <<<"$run_json")" = "CI / Release"
+          # Run ``name`` is the run-name ("Prepare v1.9.0"), not the workflow
+          # name, so identify the workflow by its path instead.
+          test "$(jq -r '.path' <<<"$run_json")" = ".github/workflows/pipeline.yml"
           test "$(jq -r '.event' <<<"$run_json")" = workflow_dispatch
           test "$(jq -r '.head_branch' <<<"$run_json")" = main
           test "$(jq -r '.display_title' <<<"$run_json")" = "Prepare $RELEASE_TAG"
