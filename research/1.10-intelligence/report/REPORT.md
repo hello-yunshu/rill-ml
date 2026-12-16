@@ -44,7 +44,7 @@
 | holdout | sealed | 未生成 | — |
 
 - 11 个 family 的随机–oracle 差距 0.11–0.37，context gain 0.02–0.53，D03/D11 的 history
-  gain 0.06/0.05；动作覆盖、单动作支配（≤0.8，D06 掩码豁免）、近重复 ≤1%、有效反馈率均通过。
+  gain 0.157/0.098；动作覆盖、单动作支配（≤0.8，D06 掩码豁免）、近重复 ≤1%、有效反馈率均通过。
 - oracle 独立分片、`oracle_visible_to_training=false`；D10 的 train/validation 参数摘要不同。
 - 流校验：train/validation 各 11 条轨迹、4,224 步逐位比较，`mismatches = 0`。
 - 详细表见 `data/README.md`；入库夹具 `data/fixtures/smoke/`（704 步）用于检查器回归。
@@ -108,7 +108,7 @@
 - C3：T0 编码器变化、T1 完全不变、T2 仅 head 变化、T3 有界全参数变化，逐项测量通过。
 - C4：无反馈时 EXP4 权重不变；有反馈时改变；propensity 下限 0.0083 被遵守。
 - C5：Brier 0.0755 / ECE 0.0573；探测成本如实报告（probe 0.8107 vs no-probe 0.8163）。
-- C6：XOR held-out 1.00，线性 1.00，随机标签 0.45（256 训练 / 64 held-out）。
+- C6：XOR held-out 1.00，线性 1.00，随机标签 0.50（256 训练 / 64 held-out）。
 - C7：四头单位/掩码独立，NaN 目标被拒绝且状态不变。
 - C8：相同当前观测、不同历史顺序 → transformer 预测变化、pooling 表示不变。
 - C9：快照恢复复现决策；NaN/短向量恢复被拒绝且状态不变；跨实例隔离；`max_model_bytes=4,200`，
