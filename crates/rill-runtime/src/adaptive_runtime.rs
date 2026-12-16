@@ -178,6 +178,9 @@ pub struct NeuralEvidenceV1 {
     pub mlp_sha256: String,
     pub encoder_sha256: String,
     pub head_sha256: String,
+    /// Frozen no-attention pooling control: always zero accepted updates.
+    pub pooling_updates: u64,
+    pub pooling_sha256: String,
     pub optimizer_sha256: String,
     pub history_sha256: String,
     pub durable_sha256: String,
@@ -236,18 +239,23 @@ pub struct IntelligenceConfigV1 {
     /// Complete signed initial model state for the selected mode.
     #[serde(default, alias = "model", alias = "initialModel")]
     pub initial_state: Option<serde_json::Value>,
-    /// Complete initial temporal encoder state for T1/T2/pooling.
+    /// Complete initial temporal encoder state for T1/T2.
     #[serde(default)]
     pub encoder_state: Option<serde_json::Value>,
     /// Complete initial online-head state for T2.
     #[serde(default)]
     pub head_state: Option<serde_json::Value>,
+    /// Complete initial no-attention pooling state for historyPooling.
+    #[serde(default)]
+    pub pooling_state: Option<serde_json::Value>,
     #[serde(default, alias = "weights")]
     pub parameters: Option<Vec<f64>>,
     #[serde(default)]
     pub encoder_parameters: Option<Vec<f64>>,
     #[serde(default)]
     pub head_parameters: Option<Vec<f64>>,
+    #[serde(default)]
+    pub pooling_parameters: Option<Vec<f64>>,
     #[serde(default)]
     pub pool_mode: Option<String>,
     /// HistoryPooling may opt into its online scalar head. T1 always disables
@@ -274,9 +282,11 @@ impl Default for IntelligenceConfigV1 {
             initial_state: None,
             encoder_state: None,
             head_state: None,
+            pooling_state: None,
             parameters: None,
             encoder_parameters: None,
             head_parameters: None,
+            pooling_parameters: None,
             pool_mode: None,
             online_head: None,
             time_encoding: None,
@@ -439,15 +449,50 @@ fn validate_intelligence_config(config: &AdaptiveRuntimeConfigV1) -> Result<(), 
                 return Err(intelligence_error("tinyMlp hidden must be 8 or 16"));
             }
         }
-        IntelligenceKind::HistoryPooling
-        | IntelligenceKind::TemporalT1
-        | IntelligenceKind::TemporalT2 => {
+        IntelligenceKind::HistoryPooling => {
+            // The no-attention control is a distinct model with its own signed
+            // identity. It is frozen at inference: no head, encoder or pooling
+            // parameter is updated online, so an online head opt-in is a
+            // configuration error rather than a silent hybrid.
+            if intelligence.online_head.unwrap_or(false) {
+                return Err(intelligence_error(
+                    "historyPooling is a frozen no-attention control; onlineHead must be false",
+                ));
+            }
+            if intelligence.pooling_state.is_none() && intelligence.pooling_parameters.is_none() {
+                return Err(intelligence_error(
+                    "historyPooling requires poolingState or poolingParameters",
+                ));
+            }
+            if intelligence.encoder_state.is_some()
+                || intelligence.encoder_parameters.is_some()
+                || intelligence.head_state.is_some()
+                || intelligence.head_parameters.is_some()
+            {
+                return Err(intelligence_error(
+                    "historyPooling must not carry temporal encoder or online-head state",
+                ));
+            }
+            if let Some(mode) = intelligence.pool_mode.as_deref()
+                && mode != "noAttentionPool"
+            {
+                return Err(intelligence_error(
+                    "historyPooling poolMode must be noAttentionPool",
+                ));
+            }
+        }
+        IntelligenceKind::TemporalT1 | IntelligenceKind::TemporalT2 => {
             parse_temporal(intelligence.temporal.as_ref())?;
             if let Some(mode) = intelligence.pool_mode.as_deref()
                 && !matches!(mode, "query" | "mean" | "lastHistory")
             {
                 return Err(intelligence_error(
                     "poolMode must be query|mean|lastHistory",
+                ));
+            }
+            if intelligence.pooling_state.is_some() || intelligence.pooling_parameters.is_some() {
+                return Err(intelligence_error(
+                    "temporalT1/temporalT2 must not carry pooling state",
                 ));
             }
         }
@@ -529,6 +574,32 @@ fn load_temporal_encoder(
     Ok(model)
 }
 
+fn load_history_pooler(
+    config: &AdaptiveRuntimeConfigV1,
+) -> Result<rill_intelligence::neural::HistoryPooler, AdaptiveError> {
+    let intelligence = parse_intelligence_config(config.intelligence.as_ref())?;
+    let optimizer = parse_optimizer(intelligence.optimizer.as_ref())?;
+    let pooling_config = rill_intelligence::neural::PoolingConfig {
+        optimizer,
+        ..Default::default()
+    };
+    let mut model = match intelligence.pooling_state.as_ref() {
+        Some(value) => serde_json::from_value(value.clone())
+            .map_err(|e| intelligence_error(format!("poolingState: {e}")))?,
+        None => {
+            rill_intelligence::neural::HistoryPooler::with_config(intelligence.seed, pooling_config)
+                .map_err(intelligence_error)?
+        }
+    };
+    if let Some(parameters) = intelligence.pooling_parameters.as_deref() {
+        model
+            .load_parameters(parameters)
+            .map_err(|e| intelligence_error(format!("poolingParameters: {e}")))?;
+    }
+    model.validate().map_err(intelligence_error)?;
+    Ok(model)
+}
+
 fn load_mlp(config: &AdaptiveRuntimeConfigV1) -> Result<TinyMlp, AdaptiveError> {
     let intelligence = parse_intelligence_config(config.intelligence.as_ref())?;
     let optimizer = parse_optimizer(intelligence.optimizer.as_ref())?;
@@ -607,6 +678,7 @@ fn new_intelligence_state(
         memory: None,
         history: None,
         head: None,
+        pooling: None,
         pending_latents: None,
     };
     match kind {
@@ -659,7 +731,11 @@ fn new_intelligence_state(
                 });
             }
         }
-        IntelligenceKind::HistoryPooling | IntelligenceKind::TemporalT1 => {
+        IntelligenceKind::HistoryPooling => {
+            state.history = Some(new_history(&intelligence));
+            state.pooling = Some(load_history_pooler(config)?);
+        }
+        IntelligenceKind::TemporalT1 => {
             state.history = Some(new_history(&intelligence));
             if intelligence.online_head.unwrap_or(false) {
                 state.head = Some(load_head(config)?);
@@ -1242,6 +1318,8 @@ struct IntelligenceStateV1 {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     head: Option<OnlineHead>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pooling: Option<rill_intelligence::neural::HistoryPooler>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pending_latents: Option<PendingLatentCache>,
 }
 
@@ -1340,8 +1418,10 @@ pub struct AdaptiveRuntimeConfigV1 {
     /// v8.3 research modes are explicitly opt-in through signed configuration.
     pub value_mode: String,
     pub intelligence: Option<serde_json::Value>,
-    /// Immutable temporal encoder for pooling/T1/T2, bound to configuration.
+    /// Immutable temporal encoder for T1/T2, bound to configuration.
     pub temporal_encoder: Option<TemporalTinyTransformer>,
+    /// Immutable no-attention pooling control for historyPooling.
+    pub history_pooler: Option<rill_intelligence::neural::HistoryPooler>,
     /// Fixed signed scalar readout for T1/default pooling; never online-updated.
     pub temporal_fixed_head: Option<OnlineHead>,
     pub pool_mode: PoolMode,
@@ -1398,6 +1478,7 @@ impl AdaptiveRuntimeConfigV1 {
             value_mode: "shared".into(),
             intelligence: None,
             temporal_encoder: None,
+            history_pooler: None,
             temporal_fixed_head: None,
             pool_mode: PoolMode::Query,
             recovery_exploit_first: false,
@@ -1564,11 +1645,14 @@ impl AdaptiveRuntimeEngineV1 {
         let mut config = config;
         if matches!(
             IntelligenceKind::parse(&config.value_mode),
-            Some(
-                IntelligenceKind::HistoryPooling
-                    | IntelligenceKind::TemporalT1
-                    | IntelligenceKind::TemporalT2
-            )
+            Some(IntelligenceKind::HistoryPooling)
+        ) {
+            let pooler = load_history_pooler(&config)?;
+            config.history_pooler = Some(pooler);
+        }
+        if matches!(
+            IntelligenceKind::parse(&config.value_mode),
+            Some(IntelligenceKind::TemporalT1 | IntelligenceKind::TemporalT2)
         ) {
             let encoder = load_temporal_encoder(&config)?;
             let intelligence_config = parse_intelligence_config(config.intelligence.as_ref())?;
@@ -3516,6 +3600,12 @@ impl AdaptiveRuntimeEngineV1 {
             .map_err(|e| AdaptiveError::new("invalid_state", e, false))?
             .map(|json| rill_intelligence::neural::canonical::sha256_hex(json.as_bytes()))
             .unwrap_or_else(|| EMPTY_SHA.to_owned());
+        let pooling_sha256 = state
+            .and_then(|s| s.pooling.as_ref())
+            .map(|pooler| pooler.state_digest())
+            .transpose()
+            .map_err(|e| AdaptiveError::new("invalid_state", e, false))?
+            .unwrap_or_else(|| EMPTY_SHA.to_owned());
         let history_sha256 = state
             .and_then(|s| s.history.as_ref())
             .map(|h| h.digest())
@@ -3551,6 +3641,8 @@ impl AdaptiveRuntimeEngineV1 {
                 "multihead": state.and_then(|s| s.multihead.as_ref().map(|m| m.optimizer())),
                 "linearMultihead": state.and_then(|s| s.linear_multihead.as_ref().map(|m| &m.optimizer)),
                 "head": state.and_then(|s| s.head.as_ref().map(|h| h.optimizer())),
+                "pooling": state.and_then(|s| s.pooling.as_ref().map(|p| p.optimizer())),
+                "poolingAcceptedSteps": 0,
             });
             rill_intelligence::neural::canonical::sha256_hex(
                 &rill_intelligence::neural::canonical::canonical_json(&optimizer)
@@ -3567,6 +3659,8 @@ impl AdaptiveRuntimeEngineV1 {
             mlp_sha256,
             encoder_sha256,
             head_sha256,
+            pooling_updates: 0,
+            pooling_sha256,
             optimizer_sha256,
             history_sha256,
             durable_sha256: p.durable_sha256.clone(),
@@ -4884,9 +4978,27 @@ fn choose_action(
                         .map_err(|e| AdaptiveError::new("prediction_failed", e, false))?;
                     multihead_utility(&candidate.features, quality, cost, latency)
                 }
-                IntelligenceKind::HistoryPooling
-                | IntelligenceKind::TemporalT1
-                | IntelligenceKind::TemporalT2 => {
+                IntelligenceKind::HistoryPooling => {
+                    let history = intelligence
+                        .history
+                        .as_ref()
+                        .ok_or_else(|| internal("missing history"))?;
+                    let tokens = history
+                        .tokens(
+                            now_ms,
+                            engine.config.ttl_ms,
+                            Some(&history_candidate_id(&candidate.id)),
+                            &candidate.features,
+                        )
+                        .map_err(|e| AdaptiveError::new("prediction_failed", e, false))?;
+                    intelligence
+                        .pooling
+                        .as_ref()
+                        .ok_or_else(|| internal("missing history pooler"))?
+                        .predict_tokens(&tokens)
+                        .map_err(|e| AdaptiveError::new("prediction_failed", e, false))?
+                }
+                IntelligenceKind::TemporalT1 | IntelligenceKind::TemporalT2 => {
                     let history = intelligence
                         .history
                         .as_ref()

@@ -49,6 +49,9 @@ enum Kind {
     MlpMultihead,
     #[value(name = "temporal", alias = "temporalT0")]
     Temporal,
+    /// True no-attention history pooling control (v8.4 I1-B).
+    #[value(name = "historyPooling", alias = "history-pooling", alias = "pooling")]
+    HistoryPooling,
 }
 
 fn kind_name(kind: Kind) -> &'static str {
@@ -58,6 +61,7 @@ fn kind_name(kind: Kind) -> &'static str {
         Kind::LinearMultihead => "linearMultiHead",
         Kind::MlpMultihead => "mlpMultiHead",
         Kind::Temporal => "temporal",
+        Kind::HistoryPooling => "historyPooling",
     }
 }
 
@@ -985,9 +989,10 @@ fn verify_runtime_injection(cli: &Cli, kind: Kind, export: &Export) -> Result<Va
         Kind::LinearMultihead => "linearMultiHead",
         Kind::MlpMultihead => "tinyMlpMultiHead",
         Kind::Temporal => "temporalT2",
+        Kind::HistoryPooling => "historyPooling",
         Kind::LinearScalar => unreachable!(),
     };
-    let runtime_optimizer = if kind == Kind::Temporal {
+    let runtime_optimizer = if matches!(kind, Kind::Temporal | Kind::HistoryPooling) {
         export
             .config
             .get("optimizer")
@@ -1011,6 +1016,25 @@ fn verify_runtime_injection(cli: &Cli, kind: Kind, export: &Export) -> Result<Va
         Kind::LinearMultihead | Kind::MlpMultihead => {
             object.insert("initialState".into(), export.initial_state.clone());
             object.insert("parameters".into(), export.parameters.clone());
+        }
+        Kind::HistoryPooling => {
+            object.insert("poolMode".into(), json!("noAttentionPool"));
+            object.insert(
+                "poolingState".into(),
+                export
+                    .extra
+                    .get("poolingState.json")
+                    .ok_or("missing poolingState export")?
+                    .clone(),
+            );
+            object.insert(
+                "poolingParameters".into(),
+                export
+                    .extra
+                    .get("poolingParameters.json")
+                    .ok_or("missing poolingParameters export")?
+                    .clone(),
+            );
         }
         Kind::Temporal => {
             object.insert("poolMode".into(), json!("query"));
@@ -1067,7 +1091,7 @@ fn verify_runtime_injection(cli: &Cli, kind: Kind, export: &Export) -> Result<Va
         .map_err(|e| format!("Runtime initial neural evidence failed: {e}"))?;
     let expected_mlp_steps = match kind {
         Kind::MlpScalar | Kind::MlpMultihead | Kind::LinearMultihead => export.accepted_steps,
-        Kind::Temporal => 0,
+        Kind::Temporal | Kind::HistoryPooling => 0,
         Kind::LinearScalar => unreachable!(),
     };
     if evidence.mlp_updates != expected_mlp_steps {
@@ -1075,6 +1099,14 @@ fn verify_runtime_injection(cli: &Cli, kind: Kind, export: &Export) -> Result<Va
             "Runtime mlpUpdates {} != exported steps {}",
             evidence.mlp_updates, expected_mlp_steps
         ));
+    }
+    if kind == Kind::HistoryPooling {
+        if evidence.pooling_updates != 0 || evidence.head_updates != 0 {
+            return Err("historyPooling must remain a frozen control".into());
+        }
+        if evidence.pooling_sha256.len() != 64 {
+            return Err("historyPooling evidence is missing its model digest".into());
+        }
     }
     if kind == Kind::Temporal && evidence.head_updates != export.accepted_steps {
         return Err(format!(
@@ -1115,6 +1147,12 @@ fn main() -> Result<(), String> {
     }
     if !cli.l2.is_finite() || cli.l2 < 0.0 {
         return Err("l2 must be finite and >=0".into());
+    }
+    if cli.kind == Kind::HistoryPooling && cli.residual_heuristic {
+        return Err(
+            "historyPooling is trained on the direct utility target; do not mix residual semantics"
+                .into(),
+        );
     }
     if matches!(cli.kind, Kind::LinearMultihead | Kind::MlpMultihead) && cli.residual_heuristic {
         return Err(
@@ -1167,7 +1205,7 @@ fn main() -> Result<(), String> {
 
     for path in &cli.input {
         rows += process_jsonl(path, |row| {
-            if cli.kind == Kind::Temporal {
+            if matches!(cli.kind, Kind::Temporal | Kind::HistoryPooling) {
                 let episode: NeuralEpisode = serde_json::from_value(row)
                     .map_err(|e| format!("invalid neural episode: {e}"))?;
                 let samples = episode_samples(episode, cli.residual_heuristic)?;
@@ -1224,7 +1262,7 @@ fn main() -> Result<(), String> {
                         weight,
                     });
                 }
-                Kind::Temporal => unreachable!(),
+                Kind::Temporal | Kind::HistoryPooling => unreachable!(),
             }
             Ok(())
         })?;
@@ -1248,7 +1286,7 @@ fn main() -> Result<(), String> {
             .filter(|sample| sample.weight > 0.0 && target_count(&sample.targets) > 0)
             .map(|sample| sample.weight)
             .sum::<f64>(),
-        Kind::Temporal => temporal
+        Kind::Temporal | Kind::HistoryPooling => temporal
             .iter()
             .filter(|sample| sample.weight > 0.0)
             .map(|sample| sample.weight)
@@ -1372,6 +1410,78 @@ fn main() -> Result<(), String> {
                 model_digest,
             )?
         }
+        Kind::HistoryPooling => {
+            let config = rill_intelligence::neural::PoolingConfig {
+                optimizer,
+                ..Default::default()
+            };
+            let mut model =
+                rill_intelligence::neural::HistoryPooler::with_config(cli.seed, config)?;
+            let mut accepted = 0u64;
+            let mut total_loss = 0.0f64;
+            let mut counted = 0usize;
+            for epoch in 0..cli.epochs {
+                let mut epoch_loss = 0.0f64;
+                let mut epoch_steps = 0u64;
+                for sample in &temporal {
+                    let tokens = sample
+                        .tokens
+                        .iter()
+                        .map(|token| rill_intelligence::neural::Token::from_vec(token.clone()))
+                        .collect::<Result<Vec<_>, _>>()?;
+                    let loss = model.loss(&tokens, sample.target)?;
+                    match model.train_one(&tokens, sample.target, sample.weight)? {
+                        UpdateOutcome::Accepted { step, .. } => {
+                            accepted = step;
+                            epoch_steps += 1;
+                            total_loss += loss;
+                            epoch_loss += loss;
+                            counted += 1;
+                        }
+                        UpdateOutcome::ZeroWeight => {}
+                        UpdateOutcome::NoTarget => {}
+                    }
+                }
+                reports.push(json!({
+                    "epoch": epoch,
+                    "report": {
+                        "samples": temporal.len(),
+                        "accepted_samples": epoch_steps,
+                        "accepted_steps": accepted,
+                        "steps_this_epoch": epoch_steps,
+                        "mean_loss": if epoch_steps == 0 { 0.0 } else { epoch_loss / epoch_steps as f64 },
+                    }
+                }));
+            }
+            model.validate()?;
+            let parameters = model.parameters().to_vec();
+            if parameters.len() != rill_intelligence::neural::POOLING_PARAMETER_COUNT {
+                return Err("pooling parameter count changed".into());
+            }
+            let initial_state = serde_json::to_value(&model).map_err(|e| e.to_string())?;
+            let optimizer_value =
+                serde_json::to_value(model.optimizer()).map_err(|e| e.to_string())?;
+            let extra = BTreeMap::from([
+                ("poolingState.json".to_owned(), initial_state.clone()),
+                ("poolingParameters.json".to_owned(), json!(&parameters)),
+            ]);
+            let model_digest = model.state_digest()?;
+            let export = make_export(
+                initial_state,
+                parameters,
+                optimizer_value,
+                serde_json::to_value(model.config()).map_err(|e| e.to_string())?,
+                extra,
+                "1137 HistoryPooler parameters: W1 16x36, b1 16, W2 16x32, b2 16, W3 16, b3 1",
+                "rill_intelligence HistoryPooler per-sample AdaGrad with global grad clip; no attention",
+                accepted,
+                model_digest,
+            )?;
+            if counted == 0 || !total_loss.is_finite() {
+                return Err("pooling training produced no accepted samples".into());
+            }
+            export
+        }
         Kind::Temporal => {
             let config = rill_intelligence::neural::TemporalConfig {
                 optimizer,
@@ -1444,7 +1554,7 @@ fn main() -> Result<(), String> {
     let training_samples_value = match cli.kind {
         Kind::LinearScalar | Kind::MlpScalar => serde_json::to_value(&scalar),
         Kind::LinearMultihead | Kind::MlpMultihead => serde_json::to_value(&multi),
-        Kind::Temporal => serde_json::to_value(&temporal),
+        Kind::Temporal | Kind::HistoryPooling => serde_json::to_value(&temporal),
     }
     .map_err(|e| format!("canonical training sample encoding: {e}"))?;
     let samples_sha256 = canonical_sha(&training_samples_value)?;
@@ -1570,6 +1680,18 @@ fn main() -> Result<(), String> {
             "scalarTargetsTransformed": residual_targets,
             "directAndResidualMixed": false,
         },
+        "historyPooling": if cli.kind == Kind::HistoryPooling {
+            json!({
+                "reference": "v8.4 I1-B true no-attention history pooling control",
+                "representation": "noAttentionPool",
+                "parameterCount": rill_intelligence::neural::POOLING_PARAMETER_COUNT,
+                "projection": "36 -> 16 tanh per token, history mean + query 32 -> 16 tanh -> 1",
+                "attentionCalls": 0,
+                "targetSource": "feedback at the current step only; direct utility target",
+                "historyImplementation": "rill_intelligence::neural::HistorySelection",
+                "frozen": true,
+            })
+        } else { Value::Null },
         "temporal": if cli.kind == Kind::Temporal {
             json!({
                 "reference": "pack/tools/neural_v82.py examples(ep, mode='dual16')",

@@ -7,6 +7,16 @@ use super::common::{
 use super::history::{TOKEN_DIM, Token};
 use super::tensor_xavier;
 
+/// Instrumented attention-entry counter used by the v8.4 no-attention control
+/// test. It counts every transformer forward pass so a pooling prediction can
+/// prove it never entered an attention code path.
+static ATTENTION_FORWARD_CALLS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Total transformer (attention) forward passes executed in this process.
+pub fn attention_forward_calls() -> u64 {
+    ATTENTION_FORWARD_CALLS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 pub const MODEL_DIM: usize = 16;
 pub const HEADS: usize = 2;
 pub const HEAD_DIM: usize = 8;
@@ -369,6 +379,7 @@ impl TemporalTinyTransformer {
     }
 
     fn forward_cache<T: AsRef<[f64]>>(&self, tokens: &[T]) -> Result<ForwardCache, String> {
+        ATTENTION_FORWARD_CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         self.validate()?;
         validate_sequence(tokens)?;
         let n = tokens.len();

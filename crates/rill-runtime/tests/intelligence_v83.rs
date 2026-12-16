@@ -63,6 +63,26 @@ fn refresh(f: &mut [f64]) {
     ]);
 }
 
+fn pooling_state() -> Value {
+    let mut params = vec![0.0; 1137];
+    for (index, value) in params.iter_mut().enumerate() {
+        *value = ((index % 17) as f64 - 8.0) / 170.0;
+    }
+    json!({
+        "config": {
+            "optimizer": {
+                "learning_rate": 0.01,
+                "epsilon": 1e-8,
+                "global_clip_norm": 5.0,
+                "huber_delta": 1.0
+            },
+            "output_limit": 4.0
+        },
+        "params": params,
+        "optimizer": {"accumulators": vec![0.0; 1137], "accepted_steps": 0}
+    })
+}
+
 fn positive_head_state() -> Value {
     json!({
         "weights": vec![0.0; 16],
@@ -202,6 +222,8 @@ fn assert_schema(value: &Value) {
             "mlpSha256",
             "mlpUpdates",
             "optimizerSha256",
+            "poolingSha256",
+            "poolingUpdates",
         ]
     );
     for key in [
@@ -354,7 +376,12 @@ fn inspect_schema_and_legacy_shared_initial_state_are_stable() {
         "temporalT1",
         "temporalT2",
     ] {
-        let engine = engine(mode, json!({"seed": 3}));
+        let intelligence = if mode == "historyPooling" {
+            json!({"seed": 3, "poolingState": pooling_state()})
+        } else {
+            json!({"seed": 3})
+        };
+        let engine = engine(mode, intelligence);
         let initial =
             serde_json::to_value(engine.initial_neural_evidence(&scope()).unwrap()).unwrap();
         assert_schema(&initial);
@@ -513,4 +540,124 @@ fn cli_neural_initial_evidence_matches_shared_durable_digest() {
     ] {
         assert!(shared.get(field).is_some(), "legacy field {field}");
     }
+}
+
+const EMPTY_SHA: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+
+#[test]
+fn history_pooling_is_a_true_no_attention_frozen_control() {
+    let mut config = config(
+        "historyPooling",
+        json!({"seed": 5, "poolMode": "noAttentionPool", "poolingState": pooling_state()}),
+    );
+    config.residual_heuristic = false;
+    let engine = engine_with_config(config);
+    initialize(&engine);
+
+    // Independent instrumentation: the pooling path must never execute the
+    // transformer forward pass that owns every attention computation.
+    let attention_before = rill_intelligence::neural::attention_forward_calls();
+    let receipt = decide(&engine, 1, 100);
+    let decision_id = receipt.decision_id.expect("decision");
+    let after_decision = neural(&engine);
+    assert_eq!(after_decision["headUpdates"], 0);
+    assert_eq!(after_decision["encoderSha256"], json!(EMPTY_SHA));
+    assert_ne!(after_decision["poolingSha256"], json!(EMPTY_SHA));
+
+    feedback(&engine, 1, &decision_id, 0.9, 120);
+    let after_feedback = neural(&engine);
+    // Frozen control: the pooling model bytes and the model identity digests
+    // stay fixed while the independent history/risk state evolves.
+    assert_eq!(
+        after_feedback["poolingSha256"],
+        after_decision["poolingSha256"]
+    );
+    assert_eq!(after_feedback["headUpdates"], 0);
+    assert_eq!(after_feedback["encoderUpdates"], 0);
+    assert!(
+        after_feedback["historyRevision"].as_u64().unwrap()
+            > after_decision["historyRevision"].as_u64().unwrap()
+    );
+    assert_eq!(
+        rill_intelligence::neural::attention_forward_calls(),
+        attention_before,
+        "history pooling must not touch the attention implementation"
+    );
+}
+
+#[test]
+fn history_pooling_configuration_is_fail_closed() {
+    let learner = || SharedLearnerV1::new(24, SharedLearnerConfigV1::default()).unwrap();
+    let pooling_config = |intelligence: Value| {
+        let mut config = config("historyPooling", intelligence);
+        config.residual_heuristic = false;
+        config
+    };
+
+    // A pooling control without its own signed model identity is not a model.
+    assert!(AdaptiveRuntimeEngineV1::new(pooling_config(json!({"seed": 5})), learner()).is_err());
+    // Temporal encoder/head state belongs to T1/T2 and must not be reinterpreted.
+    assert!(
+        AdaptiveRuntimeEngineV1::new(
+            pooling_config(json!({
+                "seed": 5,
+                "poolingState": pooling_state(),
+                "encoderState": {"params": []},
+            })),
+            learner(),
+        )
+        .is_err()
+    );
+    // The frozen control cannot opt into an online head.
+    assert!(
+        AdaptiveRuntimeEngineV1::new(
+            pooling_config(json!({
+                "seed": 5,
+                "poolingState": pooling_state(),
+                "onlineHead": true,
+            })),
+            learner(),
+        )
+        .is_err()
+    );
+    // Attention pooling modes are a different representation.
+    assert!(
+        AdaptiveRuntimeEngineV1::new(
+            pooling_config(json!({
+                "seed": 5,
+                "poolingState": pooling_state(),
+                "poolMode": "mean",
+            })),
+            learner(),
+        )
+        .is_err()
+    );
+    // T1/T2 keep their encoder identity and reject pooling state.
+    let mut t1 = config(
+        "temporalT1",
+        json!({"seed": 5, "poolingState": pooling_state()}),
+    );
+    t1.residual_heuristic = false;
+    assert!(AdaptiveRuntimeEngineV1::new(t1, learner()).is_err());
+}
+
+#[test]
+fn history_pooling_accepts_parameters_without_state() {
+    let pooler = rill_intelligence::neural::HistoryPooler::new(7).unwrap();
+    let mut config = config(
+        "historyPooling",
+        json!({
+            "seed": 7,
+            "poolMode": "noAttentionPool",
+            "poolingParameters": pooler.parameters(),
+        }),
+    );
+    config.residual_heuristic = false;
+    let engine = engine_with_config(config);
+    initialize(&engine);
+    let receipt = decide(&engine, 1, 100);
+    assert!(receipt.decision_id.is_some());
+    let evidence = neural(&engine);
+    assert_eq!(evidence["poolingUpdates"], 0);
+    assert_ne!(evidence["poolingSha256"], json!(EMPTY_SHA));
 }

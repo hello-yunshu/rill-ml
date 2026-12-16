@@ -1118,6 +1118,7 @@ fn load_asset_config(
         value_mode: file.value_mode,
         intelligence: file.intelligence,
         temporal_encoder: None,
+        history_pooler: None,
         temporal_fixed_head: None,
         pool_mode: rill_intelligence::neural::PoolMode::Query,
         recovery_exploit_first: file.recovery_exploit_first,
