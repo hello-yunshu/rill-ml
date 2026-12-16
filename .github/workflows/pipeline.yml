@@ -64,7 +64,7 @@ env:
   PUBLISHER_KEY_ID: rillml-examples-2026-001
   RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
   RELEASE_PHASE: ${{ inputs.release_phase || 'publish' }}
-  RILL_PUBLIC_KEY_HEX: 29fd1fc2f22bd7e405aec167ff0a0d8de791f011c415075d4c5f9f64fd93fc2e
+  RILL_PUBLIC_KEY_HEX: bf16964512fd575fbf35ba8bd4fd2e9a97fd9334b3d2cae6ec2d59d0d366f049
   # Rust always owns the complete CLI and release-index commands. Zig is an
   # optional pack-only verifier/producer selected explicitly in `publish`.
   PACK_RUST_BIN: target/release/rill-pack
