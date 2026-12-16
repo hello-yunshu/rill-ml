@@ -99,8 +99,14 @@ class ReleaseWorkflowControlTest(unittest.TestCase):
 
     def test_prepare_builds_from_exact_source_not_dispatch_head(self) -> None:
         prepare = job_block(PIPELINE, "prepare-assets")
-        self.assertNotIn("ref: ${{ inputs.source_sha }}", PIPELINE)
+        publish = job_block(PIPELINE, "publish-approved")
+        # PREPARE must never silently rebuild from the dispatch head, and the
+        # checked-out source is always the frozen release source. PUBLISH must
+        # check out that same source: cargo embeds the commit in
+        # .cargo_vcs_info.json, so its crate bytes are only reproducible there.
+        self.assertNotIn("ref: ${{ inputs.source_sha }}", prepare)
         self.assertNotIn("ref: ${{ github.sha }}", prepare)
+        self.assertIn("ref: ${{ inputs.source_sha }}", publish)
         self.assertIn("RILL_PACK_EXPECTED_SHA: ${{ inputs.source_sha }}", prepare)
         self.assertIn('RILL_PACK_ZIG_ACCEPTED_SHA" != "$SOURCE_SHA"', prepare)
         self.assertIn('test "$main_sha" = "$GITHUB_SHA"', job_block(PIPELINE, "release-admission"))

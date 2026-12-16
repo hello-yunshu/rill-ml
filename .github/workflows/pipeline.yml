@@ -1642,9 +1642,14 @@ jobs:
       pointer_title: ${{ steps.version.outputs.pointer_title }}
       prepared_sha256: ${{ needs.verify-prepared.outputs.prepared_sha256 }}
     steps:
+      # Publication is reproducible only from the frozen release source: cargo
+      # embeds the commit in .cargo_vcs_info.json, so `cargo package` bytes from
+      # any other revision can never match PREPARED_ASSETS. Verifier tooling
+      # that needs a newer revision runs in its own post-release jobs.
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          ref: ${{ inputs.source_sha }}
       - uses: actions/download-artifact@v8
         with:
           github-token: ${{ github.token }}
