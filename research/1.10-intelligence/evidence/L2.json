@@ -60,7 +60,7 @@
     "exit_code": 0,
     "log_sha256": "c87883f1a6bb04081e4d0e517a075f60bfea1697bb58aa92a80ca6bb94e6fef5",
     "protocol_sha256": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
-    "source_sha": "3db5fb598feb2c757acbe208410d56125756dbce",
+    "source_sha": "9f6aa58141dd0e020f0ef0b3a908d995ce10c5ab",
     "toolchain": "rustc 1.96.0 (ac68faa20 2026-05-25)"
   },
   "reason": "measured result did not meet the pre-registered gate",
@@ -113,6 +113,26 @@
   "seed_wins": 5,
   "status": "FAIL",
   "steps": 6336000,
+  "validation_modes": {
+    "cold_start": {
+      "neural_relative_gain": 0.02543191960391005,
+      "neural_seed_wins": 5,
+      "primary_relative_gain": 0.011056268689840073,
+      "primary_seed_wins": 5
+    },
+    "frozen": {
+      "neural_relative_gain": -0.07240559186743009,
+      "neural_seed_wins": 0,
+      "primary_relative_gain": -0.0917130411849244,
+      "primary_seed_wins": 0
+    },
+    "online_from_checkpoint": {
+      "neural_relative_gain": 0.03804394928144686,
+      "neural_seed_wins": 5,
+      "primary_relative_gain": 0.017427066555414154,
+      "primary_seed_wins": 5
+    }
+  },
   "validation_relative_gain": 0.02543191960391005,
   "validation_rounds_used": 1,
   "validation_seed_wins": 5,

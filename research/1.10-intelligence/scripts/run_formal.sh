@@ -218,7 +218,20 @@ cmd_validate() {
     echo "run_one '$LOGS/validation-tiny_mlp_residual-$seed.log' '$A/validation/tiny_mlp_residual-$seed.json' tiny_mlp_residual $seed validation validation 300 384 --hidden 40 --learning-rate 0.1 --dump-model '$A/validation/models/tiny_mlp_residual-$seed.json'" >>"$queue"
   done
   run_pool validation "$queue" || die "validation round failed"
-  echo "validate: one round recorded (frozen weights and online learning are reported separately)"
+  # Same registered round, two extra evaluation modes for the frozen finalist:
+  #   frozen  -> restore the full-budget checkpoint, no weight updates
+  #   online  -> restore it and keep learning (delayed feedback)
+  for mode in frozen online; do
+    mkdir -p "$A/validation-$mode"
+    : >"$queue"
+    for seed in $SEEDS; do
+      local extra=""
+      [ "$mode" = frozen ] && extra="--freeze-weights"
+      echo "run_one '$LOGS/validation-$mode-tiny_mlp_residual-$seed.log' '$A/validation-$mode/tiny_mlp_residual-$seed.json' tiny_mlp_residual $seed validation validation 300 384 --hidden 40 --learning-rate 0.1 --init-weights '$A/formal/models/tiny_mlp_residual-final-$seed.json' $extra" >>"$queue"
+    done
+    run_pool "validation-$mode" "$queue" || die "validation $mode mode failed"
+  done
+  echo "validate: one round recorded (cold start, frozen inference and online update reported separately)"
 }
 
 cmd_aggregate() {
@@ -247,6 +260,15 @@ cmd_aggregate() {
   "$SUITE" analyze $common --runs "$A/formal/reliability" --baseline-runs "$A/formal/neural" \
     --baseline tiny_mlp_residual --scope neural \
     --out "$A/analysis/analysis-reliability.json" >"$LOGS/analyze-reliability.log" 2>&1 || die "analysis reliability failed"
+  for mode in frozen online; do
+    [ -d "$A/validation-$mode" ] || continue
+    "$SUITE" analyze $common --runs "$A/validation-$mode" --baseline-runs "$A/validation" \
+      --baseline discounted_linucb --scope primary \
+      --out "$A/analysis/analysis-validation-$mode-primary.json" >"$LOGS/analyze-validation-$mode-primary.log" 2>&1 || die "analysis validation $mode primary failed"
+    "$SUITE" analyze $common --runs "$A/validation-$mode" --baseline-runs "$A/validation" \
+      --baseline discounted_linucb --scope neural \
+      --out "$A/analysis/analysis-validation-$mode-neural.json" >"$LOGS/analyze-validation-$mode-neural.log" 2>&1 || die "analysis validation $mode neural failed"
+  done
   if [ -d "$A/validation" ]; then
     "$SUITE" analyze $common --runs "$A/validation" --baseline discounted_linucb --scope primary \
       --out "$A/analysis/analysis-validation-primary.json" >"$LOGS/analyze-validation-primary.log" 2>&1 || die "analysis validation primary failed"

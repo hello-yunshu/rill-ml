@@ -21,6 +21,10 @@ pub struct RunSpec {
     pub blocks: u64,
     pub budget_fraction: f64,
     pub model_seed: u64,
+    /// False for frozen-inference evaluation of a loaded checkpoint.
+    pub learn: bool,
+    /// Checkpoint path the policy was restored from, if any.
+    pub init_source: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -79,6 +83,10 @@ pub struct RunReport {
     pub primary_metric: f64,
     pub neural_domain_metric: f64,
     pub per_family_metric: std::collections::BTreeMap<String, f64>,
+    #[serde(default)]
+    pub frozen_weights: bool,
+    #[serde(default)]
+    pub initialized_from: Option<String>,
 }
 
 struct Histogram {
@@ -279,7 +287,9 @@ pub fn run_candidate(
                             report.duplicates_skipped += 1;
                         } else {
                             let learn_started = Instant::now();
-                            policy.observe(&decision, &feedback);
+                            if spec.learn {
+                                policy.observe(&decision, &feedback);
+                            }
                             learn_histogram.record(learn_started.elapsed().as_secs_f64() * 1e6);
                             total_feedback += 1;
                             report.feedback += 1;
@@ -297,7 +307,9 @@ pub fn run_candidate(
                     report.duplicates_skipped += 1;
                 } else {
                     let learn_started = Instant::now();
-                    policy.observe(&decision, &feedback);
+                    if spec.learn {
+                        policy.observe(&decision, &feedback);
+                    }
                     learn_histogram.record(learn_started.elapsed().as_secs_f64() * 1e6);
                     total_feedback += 1;
                     report.feedback += 1;
@@ -411,6 +423,8 @@ pub fn run_candidate(
         primary_metric,
         neural_domain_metric,
         per_family_metric,
+        frozen_weights: !spec.learn,
+        initialized_from: spec.init_source.clone(),
     })
 }
 

@@ -113,6 +113,12 @@ enum Command {
         /// Write the final adapted model snapshot for evidence binding.
         #[arg(long)]
         dump_model: Option<PathBuf>,
+        /// Restore policy weights from a dumped snapshot before the run.
+        #[arg(long)]
+        init_weights: Option<PathBuf>,
+        /// Evaluate a restored checkpoint without any weight updates.
+        #[arg(long)]
+        freeze_weights: bool,
         #[arg(long)]
         out: PathBuf,
     },
@@ -269,6 +275,8 @@ fn main() {
             learning_rate,
             pretrain_cache,
             dump_model,
+            init_weights,
+            freeze_weights,
             out,
         } => (|| -> Result<(), String> {
             let protocol = Protocol::load(&protocol)?;
@@ -337,6 +345,19 @@ fn main() {
                 config.pretrained_projection = Some((projection, bias, readout));
             }
             let mut policy = registry::make_policy(&candidate, &config)?;
+            let init_source = if let Some(path) = &init_weights {
+                let payload: serde_json::Value =
+                    serde_json::from_slice(&fs::read(path).map_err(|e| e.to_string())?)
+                        .map_err(|e| e.to_string())?;
+                let state = payload.get("state").cloned().unwrap_or(payload);
+                policy.restore(&state)?;
+                Some(path.display().to_string())
+            } else {
+                None
+            };
+            if freeze_weights && init_source.is_none() {
+                return Err("--freeze-weights requires --init-weights".into());
+            }
             let spec = harness::RunSpec {
                 stage: stage.clone(),
                 split,
@@ -347,6 +368,8 @@ fn main() {
                 blocks,
                 budget_fraction,
                 model_seed: seed,
+                learn: !freeze_weights,
+                init_source,
             };
             let report = harness::run_candidate(&protocol, &spec, policy.as_mut())?;
             if let Some(path) = &dump_model {
@@ -482,7 +505,15 @@ fn analyze(
 ) -> Result<serde_json::Value, String> {
     let mut reports = load_reports(runs)?;
     let mut baseline_reports = match baseline_runs {
-        Some(path) => load_reports(path)?,
+        Some(path) => {
+            // A separate baseline directory may contain the same candidate as
+            // the run directory (for example a cold-start reference that also
+            // holds the candidate). Only the named baseline is consumed, so
+            // candidate/seed pairs stay unambiguous.
+            let mut loaded = load_reports(path)?;
+            loaded.retain(|report| report.candidate == baseline);
+            loaded
+        }
         None => reports.clone(),
     };
     if let Some(stage) = stage_filter {

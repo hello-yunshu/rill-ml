@@ -727,6 +727,22 @@ def main() -> int:
             "ci_low": l2_evidence["ci_relative_low"],
         }
         l2_problems = cross_check("L2", l2_evidence, rust_metrics("neural-full", L2_CANDIDATE))
+        validation_modes = {}
+        for mode, prefix in (
+            ("cold_start", "validation"),
+            ("frozen", "validation-frozen"),
+            ("online_from_checkpoint", "validation-online"),
+        ):
+            neural = summary(f"{prefix}-neural", L2_CANDIDATE) or {}
+            primary = summary(f"{prefix}-primary", L2_CANDIDATE) or {}
+            if neural or primary:
+                validation_modes[mode] = {
+                    "neural_relative_gain": neural.get("relative_delta"),
+                    "neural_seed_wins": neural.get("seed_wins"),
+                    "primary_relative_gain": primary.get("relative_delta"),
+                    "primary_seed_wins": primary.get("seed_wins"),
+                }
+        l2_evidence["validation_modes"] = validation_modes
         l2_gate = (
             l2_metrics["relative_gain"] >= 0.05
             and l2_metrics["seed_wins"] >= 4
@@ -1053,9 +1069,43 @@ def write_report(
     if validation_gain is not None:
         lines += [
             "",
-            "- 已用满唯一一轮 Validation（5 个种子 × 冻结权重），并按预算规则停止新增变体与调参；"
+            "- 唯一一轮 Validation 已用于 5 个种子的正式对照；frozen/online 两种模式只评估同一个"
+            "冻结最终候选，不用于选型，也不构成新一轮验证。按预算规则停止新增变体与调参，"
             "剩余的额外变体名额未使用，未再接触 Holdout。",
         ]
+    modes = (by_id.get("L2") or {}).get("evidence", {}).get("validation_modes") or {}
+    if modes:
+        lines += [
+            "",
+            "| 验证模式 | 主指标增益 | 神经域增益 |",
+            "| --- | --- | --- |",
+        ]
+        labels = {
+            "cold_start": "冷启动 + 在线学习",
+            "frozen": "冻结权重推理",
+            "online_from_checkpoint": "从检查点在线更新",
+        }
+        for mode, item in modes.items():
+            primary = item.get("primary_relative_gain")
+            neural = item.get("neural_relative_gain")
+            lines.append(
+                f"| {labels.get(mode, mode)} | "
+                f"{'n/a' if primary is None else f'{primary * 100:+.2f}%'} | "
+                f"{'n/a' if neural is None else f'{neural * 100:+.2f}%'} |"
+            )
+        lines.append("")
+        frozen = modes.get("frozen") or {}
+        frozen_primary = frozen.get("primary_relative_gain")
+        frozen_neural = frozen.get("neural_relative_gain")
+        if (frozen_primary or 0) < 0 or (frozen_neural or 0) < 0:
+            lines.append(
+                "- 冻结推理相对在线基线为负，说明增益主要来自在线适应而非已训练权重的泛化；"
+                "该结果不满足「已训练模型泛化」的晋升条件。"
+            )
+        lines.append(
+            "- 冻结行不回写权重，而基线仍在验证流中在线学习，因此该行只用于衡量"
+            "「已训练模型泛化」，不作为晋升门槛；晋升判定仍使用已注册的在线协议。"
+        )
     diagnostics = (by_id.get("L2") or {}).get("evidence", {}).get("diagnostics") or {}
     if diagnostics:
         lines += [

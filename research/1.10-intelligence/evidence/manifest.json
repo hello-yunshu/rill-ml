@@ -1019,7 +1019,7 @@
     "id": "L1",
     "status": "PASS",
     "path": "L1.json",
-    "sha256": "40c36f2918e47f9e50ed26edea4424fac6eed387ec7e3f6ef0e40a5cbe757819",
+    "sha256": "0239bbfd10cf3a94c3b3904043ea48360e9b915b22e9ab629aadade1cfbaec5c",
     "evidence": {
       "gate": "L1",
       "status": "PASS",
@@ -1236,7 +1236,7 @@
       "best_candidate": "discounted_linucb",
       "best_candidate_score": 0.8254840919540536,
       "provenance": {
-        "source_sha": "3db5fb598feb2c757acbe208410d56125756dbce",
+        "source_sha": "9f6aa58141dd0e020f0ef0b3a908d995ce10c5ab",
         "protocol_sha256": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
         "dataset_manifest": "research-artifacts/1.10-intelligence/corpus/train/manifest-train.json",
         "dataset_manifest_sha256": "6142b27b5cab1104817fd1acdfd87e899a572c4db604a45282709e4e104da546",
@@ -1258,7 +1258,7 @@
     "id": "L2",
     "status": "FAIL",
     "path": "L2.json",
-    "sha256": "cf2b62432ee0a67f2e3104a8003e344a72ef1edb16fa585fab114ab829302dc7",
+    "sha256": "ed194fa828459df9a7378b208546d600d5b9f82082b5e90b7f549f996d60bf5a",
     "evidence": {
       "gate": "L2",
       "status": "FAIL",
@@ -1307,7 +1307,7 @@
         }
       ],
       "provenance": {
-        "source_sha": "3db5fb598feb2c757acbe208410d56125756dbce",
+        "source_sha": "9f6aa58141dd0e020f0ef0b3a908d995ce10c5ab",
         "protocol_sha256": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
         "dataset_manifest": "research-artifacts/1.10-intelligence/corpus/train/manifest-train.json",
         "dataset_manifest_sha256": "6142b27b5cab1104817fd1acdfd87e899a572c4db604a45282709e4e104da546",
@@ -1348,6 +1348,26 @@
       "steps": 6336000,
       "candidate_mean": 0.8614678656058035,
       "baseline_mean": 0.8246863023127096,
+      "validation_modes": {
+        "cold_start": {
+          "neural_relative_gain": 0.02543191960391005,
+          "neural_seed_wins": 5,
+          "primary_relative_gain": 0.011056268689840073,
+          "primary_seed_wins": 5
+        },
+        "frozen": {
+          "neural_relative_gain": -0.07240559186743009,
+          "neural_seed_wins": 0,
+          "primary_relative_gain": -0.0917130411849244,
+          "primary_seed_wins": 0
+        },
+        "online_from_checkpoint": {
+          "neural_relative_gain": 0.03804394928144686,
+          "neural_seed_wins": 5,
+          "primary_relative_gain": 0.017427066555414154,
+          "primary_seed_wins": 5
+        }
+      },
       "neural_domain": [
         "D02",
         "D03",
@@ -1395,7 +1415,7 @@
     "id": "L3",
     "status": "PASS",
     "path": "L3.json",
-    "sha256": "bf9b398592fb2dd6186b9f65aa58bd0968745957387d9fb11f6111aa25cb3923",
+    "sha256": "a489ce9cf657ac338a0fe903c37eb8cc342fc23a84a301156b81c3af8cdf774e",
     "evidence": {
       "gate": "L3",
       "status": "PASS",
@@ -1483,7 +1503,7 @@
         }
       ],
       "provenance": {
-        "source_sha": "3db5fb598feb2c757acbe208410d56125756dbce",
+        "source_sha": "9f6aa58141dd0e020f0ef0b3a908d995ce10c5ab",
         "protocol_sha256": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
         "dataset_manifest": "research-artifacts/1.10-intelligence/corpus/train/manifest-train.json",
         "dataset_manifest_sha256": "6142b27b5cab1104817fd1acdfd87e899a572c4db604a45282709e4e104da546",
@@ -1590,11 +1610,11 @@
     "id": "S6",
     "status": "BLOCKED",
     "path": "S6.json",
-    "sha256": "ffb5cb067c44f02ee374b4978d381d8beed6826b62d4fd1c41447e557fcb443e",
+    "sha256": "3827ec5c134ba557a70ea07b32935b0eea83cabbc749479e2743ede575b242be",
     "evidence": {
       "gate": "S6",
       "status": "BLOCKED",
-      "source_sha": "3db5fb598feb2c757acbe208410d56125756dbce",
+      "source_sha": "9f6aa58141dd0e020f0ef0b3a908d995ce10c5ab",
       "workflow_sha": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
       "version": "1.10.0",
       "blocker": "no protected PREPARE/PUBLISH approval or signing key in this sandbox"
@@ -1604,11 +1624,11 @@
     "id": "PREPARE",
     "status": "BLOCKED",
     "path": "PREPARE.json",
-    "sha256": "471e09e619575ebfd3bff9a18178cc162192cffaab57a07b6c73a05b87ced949",
+    "sha256": "99e1dc2d74cac88f4adea59d72e3e0d1c80d5b2c6829ee442894ac03950bfa92",
     "evidence": {
       "gate": "PREPARE",
       "status": "BLOCKED",
-      "source_sha": "3db5fb598feb2c757acbe208410d56125756dbce",
+      "source_sha": "9f6aa58141dd0e020f0ef0b3a908d995ce10c5ab",
       "workflow_sha": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
       "version": "1.10.0",
       "blocker": "no protected PREPARE/PUBLISH approval or signing key in this sandbox"
@@ -1618,11 +1638,11 @@
     "id": "PUBLISH",
     "status": "BLOCKED",
     "path": "PUBLISH.json",
-    "sha256": "87e7b053aa02d78563bc66ea14a9261e0bed845a9fa915614a98d140e2fdfadd",
+    "sha256": "c9b091baea1800679f47562d064ee3032c9e794aae2ba4264aff51a83c39308b",
     "evidence": {
       "gate": "PUBLISH",
       "status": "BLOCKED",
-      "source_sha": "3db5fb598feb2c757acbe208410d56125756dbce",
+      "source_sha": "9f6aa58141dd0e020f0ef0b3a908d995ce10c5ab",
       "workflow_sha": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
       "version": "1.10.0",
       "blocker": "no protected PREPARE/PUBLISH approval or signing key in this sandbox"
@@ -1632,11 +1652,11 @@
     "id": "PUBLIC",
     "status": "BLOCKED",
     "path": "PUBLIC.json",
-    "sha256": "0763165e29d178621f8381b2123b0eb100b059a65b880aec5510c5fc145b21e3",
+    "sha256": "6ed910b13de6e9870a79785c3e66b7b188a1c727f72b6bde381b86163db777b4",
     "evidence": {
       "gate": "PUBLIC",
       "status": "BLOCKED",
-      "source_sha": "3db5fb598feb2c757acbe208410d56125756dbce",
+      "source_sha": "9f6aa58141dd0e020f0ef0b3a908d995ce10c5ab",
       "workflow_sha": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
       "version": "1.10.0",
       "blocker": "release not published; no public asset to re-download"
@@ -1646,11 +1666,11 @@
     "id": "CLOSURE",
     "status": "BLOCKED",
     "path": "CLOSURE.json",
-    "sha256": "c29ce1f02a627ebcbb5c4726c549614dba630d33f8f710711ad9d8a8628a06ef",
+    "sha256": "b453988424d714341d39aac1f4cb461fafa294f1a654b251639b12cd1e900c57",
     "evidence": {
       "gate": "CLOSURE",
       "status": "BLOCKED",
-      "source_sha": "3db5fb598feb2c757acbe208410d56125756dbce",
+      "source_sha": "9f6aa58141dd0e020f0ef0b3a908d995ce10c5ab",
       "workflow_sha": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
       "version": "1.10.0",
       "blocker": "release not produced; branch convergence is deferred"
