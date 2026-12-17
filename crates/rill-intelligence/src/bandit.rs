@@ -349,10 +349,10 @@ impl DiscountedLinUcb {
         prior: f64,
         now_ms: u64,
     ) -> Result<BanditPrediction, String> {
-        if let Some(clock) = self.clock_ms {
-            if now_ms < clock {
-                return Err("prediction clock precedes the bandit high-water mark".into());
-            }
+        if let Some(clock) = self.clock_ms
+            && now_ms < clock
+        {
+            return Err("prediction clock precedes the bandit high-water mark".into());
         }
         let elapsed = self
             .clock_ms
@@ -439,10 +439,10 @@ impl DiscountedLinUcb {
         if event_time_ms > now_ms {
             return Err("bandit event_time_ms cannot exceed now_ms".into());
         }
-        if let Some(clock) = self.clock_ms {
-            if now_ms < clock {
-                return Err("bandit now_ms precedes its high-water mark".into());
-            }
+        if let Some(clock) = self.clock_ms
+            && now_ms < clock
+        {
+            return Err("bandit now_ms precedes its high-water mark".into());
         }
         let age_ms = now_ms - event_time_ms;
         let weight = self.decay(age_ms)?;

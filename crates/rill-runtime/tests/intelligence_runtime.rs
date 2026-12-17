@@ -123,6 +123,7 @@ fn decide(
     (response, selected)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn feedback(
     engine: &StatefulRuntimeEngineV3,
     partition: &str,

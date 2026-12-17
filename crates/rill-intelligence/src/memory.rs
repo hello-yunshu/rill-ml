@@ -369,16 +369,16 @@ impl MultiScaleMemory {
             });
         }
 
-        if let Some(old) = self.get(action_id, context) {
-            if (observation.epoch, observation.sequence) <= (old.last_epoch, old.last_sequence) {
-                return Ok(MemoryUpdateReport {
-                    status: MemoryUpdateStatus::StaleOrder,
-                    accepted: false,
-                    short_n_eff: old.short.n_eff,
-                    long_n_eff: old.long.n_eff,
-                    evicted: None,
-                });
-            }
+        if let Some(old) = self.get(action_id, context)
+            && (observation.epoch, observation.sequence) <= (old.last_epoch, old.last_sequence)
+        {
+            return Ok(MemoryUpdateReport {
+                status: MemoryUpdateStatus::StaleOrder,
+                accepted: false,
+                short_n_eff: old.short.n_eff,
+                long_n_eff: old.long.n_eff,
+                evicted: None,
+            });
         }
 
         let old = self.get(action_id, context).cloned();
@@ -720,7 +720,7 @@ fn advance_scale(
     observation_weight: f64,
     rho: f64,
 ) -> Result<MemoryScaleState, String> {
-    debug_assert!(rho >= 0.0 && rho <= 1.0);
+    debug_assert!((0.0..=1.0).contains(&rho));
     let decayed_n = rho * previous.n_eff;
     let numerator = decayed_n * previous.mean + observation_weight * reward;
     let n_eff = decayed_n + observation_weight;

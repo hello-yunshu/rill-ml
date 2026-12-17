@@ -8,6 +8,9 @@ use super::history::{TOKEN_DIM, Token};
 use super::tensor_xavier;
 
 pub const MODEL_DIM: usize = 16;
+/// Projection, bias and readout produced by self-supervised pretraining.
+pub type SslParameters = (Vec<f64>, Vec<f64>, Vec<f64>);
+
 pub const HEADS: usize = 2;
 pub const HEAD_DIM: usize = 8;
 pub const FFN_DIM: usize = 32;
@@ -513,9 +516,7 @@ impl TemporalTinyTransformer {
 
         // z = y + F2(tanh(F1(LN2(y))))
         let mut dffn2 = vec![0.0; n * MODEL_DIM];
-        for i in 0..n * MODEL_DIM {
-            dffn2[i] = dz[i];
-        }
+        dffn2[..n * MODEL_DIM].copy_from_slice(&dz[..n * MODEL_DIM]);
         let dffn1 = linear_backward(
             &cache.ffn1,
             n,
@@ -951,7 +952,7 @@ fn layer_norm_forward(
     beta_offset: usize,
     n: usize,
     epsilon: f64,
-) -> Result<(Vec<f64>, Vec<f64>, Vec<f64>), String> {
+) -> Result<SslParameters, String> {
     let mut norm = vec![0.0; n * MODEL_DIM];
     let mut means = vec![0.0; n];
     let mut invstds = vec![0.0; n];
@@ -1071,7 +1072,7 @@ fn fixed_position(row: usize, channel: usize) -> f64 {
     let exponent = (2 * (channel / 2)) as f64 / MODEL_DIM as f64;
     let denominator = 10_000.0_f64.powf(exponent);
     let angle = row as f64 / denominator;
-    if channel % 2 == 0 {
+    if channel.is_multiple_of(2) {
         angle.sin()
     } else {
         angle.cos()

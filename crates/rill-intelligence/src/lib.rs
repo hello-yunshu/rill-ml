@@ -4,6 +4,10 @@
 //! networking and random number generation. Runtime integration owns policy
 //! authorization, transactions, persistence and evidence counters.
 
+// Numeric kernels walk several matrices with the same index; iterator rewrites
+// hide that lockstep structure and make the math harder to audit.
+#![allow(clippy::needless_range_loop)]
+
 pub mod bandit;
 pub mod memory;
 pub mod neural;

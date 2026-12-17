@@ -8,7 +8,7 @@
 //! learned state, pending decisions and rollback point.
 
 use std::io::{BufRead, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use clap::Parser;
@@ -38,14 +38,11 @@ struct Args {
     enabled: bool,
 }
 
-fn snapshot_path(dir: &PathBuf) -> PathBuf {
+fn snapshot_path(dir: &Path) -> PathBuf {
     dir.join("runtime-snapshot.json")
 }
 
-fn persist(
-    engine: &StatefulRuntimeEngineV3,
-    dir: &PathBuf,
-) -> Result<(), Box<dyn std::error::Error>> {
+fn persist(engine: &StatefulRuntimeEngineV3, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let snapshot = engine.snapshot_runtime()?;
     let bytes = serde_json::to_vec(&snapshot)?;
     let target = snapshot_path(dir);

@@ -67,10 +67,10 @@ impl HistoryEvent {
     }
 
     fn validate(&self) -> Result<(), String> {
-        if let Some(id) = &self.candidate_id {
-            if id.is_empty() || id.len() > MAX_ID_LEN {
-                return Err("candidate id must contain 1..=80 bytes".into());
-            }
+        if let Some(id) = &self.candidate_id
+            && (id.is_empty() || id.len() > MAX_ID_LEN)
+        {
+            return Err("candidate id must contain 1..=80 bytes".into());
         }
         require_finite_slice(&self.features, "history features")?;
         if let Some(outcome) = &self.outcome {

@@ -1068,7 +1068,7 @@ mod tests {
         assert_eq!(model, before);
         assert!(model.train_one(&x(f64::NAN), 0.0, 1.0).is_err());
         assert_eq!(model, before);
-        assert!(model.train_one(&vec![0.0; 23], 0.0, 1.0).is_err());
+        assert!(model.train_one(&[0.0; 23], 0.0, 1.0).is_err());
         assert_eq!(model, before);
     }
 
