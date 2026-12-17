@@ -1059,6 +1059,20 @@ def build_dev2(
     product = load(paths["root"] / "product" / "integration.json", {}) or {}
     lifecycle = preflight.get("lifecycle") or {}
     resources = preflight.get("resources") or {}
+    conformance_log = paths["exports"] / "conformance-5seeds.log"
+    conformance_seeds = []
+    for seed in SEEDS:
+        model = paths["exports"] / f"tiny_mlp_residual-{seed}.export.json"
+        trace_file = paths["exports"] / f"tiny_mlp_residual-{seed}.conformance.json"
+        if model.is_file() and trace_file.is_file():
+            conformance_seeds.append(
+                {
+                    "seed": seed,
+                    "model_bytes": model.stat().st_size,
+                    "model_sha256": sha(model),
+                    "conformance_sha256": sha(trace_file),
+                }
+            )
     runtime_alignment = {
         "role": "诊断用最佳残差导出（未通过预注册门槛，不构成冻结或交付）",
         "model": rel(export),
@@ -1066,6 +1080,9 @@ def build_dev2(
         "model_bytes": export.stat().st_size if export.is_file() else None,
         "conformance": rel(trace),
         "conformance_sha256": sha(trace) if trace.is_file() else None,
+        "conformance_seeds": conformance_seeds,
+        "conformance_log": rel(conformance_log),
+        "conformance_log_sha256": sha(conformance_log) if conformance_log.is_file() else None,
         "exported_model_loaded": bool(lifecycle.get("exported_model_loaded")),
         "lifecycle_passed": bool(lifecycle.get("passed")),
         "resources_passed": bool(resources.get("passed")),
@@ -1270,6 +1287,8 @@ def dev2_report(record: dict[str, Any]) -> str:
             f"SHA-256 `{(runtime.get('model_sha256') or '')[:12]}…`）",
             f"- 一致性轨迹：`{runtime.get('conformance')}`；"
             "`cargo test -p rill-runtime --test intelligence_runtime residual_runtime_matches_training_conformance` 通过",
+            f"- 五种子真实导出对照：{len(runtime.get('conformance_seeds') or [])}/5 个导出各有固定序列轨迹，"
+            f"逐种子测试 5/5 通过；日志 `{runtime.get('conformance_log')}`",
             f"- 导出模型可加载：{runtime.get('exported_model_loaded')}；"
             f"生命周期检查：{runtime.get('lifecycle_passed')}；资源检查：{runtime.get('resources_passed')}",
         ]

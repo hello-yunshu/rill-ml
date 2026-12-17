@@ -3,7 +3,7 @@
     "id": "DEV2",
     "status": "BLOCKED",
     "path": "DEV2.json",
-    "sha256": "18837ad42e9f68dd807a77579bbf6f609f4b5be529271889bdc67b9309705d8c",
+    "sha256": "1927343cb203bba68baf111f2d1d0083c392a96651729a4555afbc9b19a7cea6",
     "evidence": {
       "blocker": "no candidate met the pre-registered selection rule",
       "candidates": [
@@ -953,7 +953,7 @@
         "data_versions": [
           "dev2"
         ],
-        "entries": 60,
+        "entries": 64,
         "experiments": [
           "dev2/screening/strong_simple/1101",
           "dev2/screening/discounted_linucb/1101",
@@ -1014,7 +1014,11 @@
           "dev2/diagnostic-export/mlp_capacity_small/1101",
           "dev2/diagnostic-export/mlp_capacity_large/1101",
           "dev2/diagnostic-export/mlp_capacity_xl/1101",
-          "dev2/diagnostic-export/mlp_capacity_max/1101"
+          "dev2/diagnostic-export/mlp_capacity_max/1101",
+          "dev2/diagnostic-export/tiny_mlp_residual/2202",
+          "dev2/diagnostic-export/tiny_mlp_residual/3303",
+          "dev2/diagnostic-export/tiny_mlp_residual/4404",
+          "dev2/diagnostic-export/tiny_mlp_residual/5505"
         ],
         "failed": 0,
         "path": "research-artifacts/1.10-intelligence/ledger/run-ledger.jsonl",
@@ -1022,7 +1026,7 @@
           "dev2-diagnostic-export": 1,
           "dev2-selection": 1
         },
-        "successful": 60
+        "successful": 64
       },
       "model_seeds": [
         1101,
@@ -1039,6 +1043,40 @@
       "round": 1,
       "runtime_alignment": {
         "conformance": "research-artifacts/1.10-intelligence/dev-v16/formal/exports/tiny_mlp_residual-1101.conformance.json",
+        "conformance_log": "research-artifacts/1.10-intelligence/dev-v16/formal/exports/conformance-5seeds.log",
+        "conformance_log_sha256": "b066575e3395e46f87fc700c482cf523e90a25ac6aad5c561dbcc344558482e4",
+        "conformance_seeds": [
+          {
+            "conformance_sha256": "93c55590ef02ca680066cd57d294ffd4502896eb4f28eb8c9b3e925acd4266e8",
+            "model_bytes": 32708,
+            "model_sha256": "aa381a173fb3894934f5a324d69f4d4f1141bcf0b7448f6cfc502e322ceb50e2",
+            "seed": 1101
+          },
+          {
+            "conformance_sha256": "5a809df3f56f9ce9669f8fa11768ce60031a44d1e37e93a3a8689cf6f8607bb9",
+            "model_bytes": 32619,
+            "model_sha256": "634903ec78e56d1553f244ac564824c71c2aef885951ceb243531db887e954ef",
+            "seed": 2202
+          },
+          {
+            "conformance_sha256": "07e2fc32af301f391b464164014bb214e8d262bca1afde11d12098540ffb8fa9",
+            "model_bytes": 32661,
+            "model_sha256": "2962560efc6dd8c40fcd971664999f507b7c7c396bf3a49a247501f3bc45d4f0",
+            "seed": 3303
+          },
+          {
+            "conformance_sha256": "88f5a2665c379222a54e91881050dc367dd72d3b671604b3417abae33feec593",
+            "model_bytes": 32668,
+            "model_sha256": "4b28fd1e71df64b05f1e16327b0d0cf3c0f575093e18766e13b81d536c1a8383",
+            "seed": 4404
+          },
+          {
+            "conformance_sha256": "69a59463fe6405534f71215ded0394975c6cd3ae3aef2b8e1de3a60333ee5cbb",
+            "model_bytes": 32641,
+            "model_sha256": "2aed3dc1ce7cbf9960d920600a59b5f67b40935ec7d281e860eae4077ac4971d",
+            "seed": 5505
+          }
+        ],
         "conformance_sha256": "93c55590ef02ca680066cd57d294ffd4502896eb4f28eb8c9b3e925acd4266e8",
         "exported_model_loaded": true,
         "latency": [
@@ -1093,7 +1131,7 @@
           "tiny_mlp_residual_drift",
           "tiny_mlp_residual_combo"
         ],
-        "decided_at": "2026-12-17T20:46:36Z",
+        "decided_at": "2026-12-17T20:48:36Z",
         "eligible": [],
         "metric": "neural_domain_relative_gain",
         "rejected": [

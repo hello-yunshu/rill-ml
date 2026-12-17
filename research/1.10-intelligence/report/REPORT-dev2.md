@@ -19,8 +19,8 @@
 
 | 项 | 值 |
 | --- | --- |
-| 记录数 | 60 |
-| 成功 / 失败 | 60 / 0 |
+| 记录数 | 64 |
+| 成功 / 失败 | 64 / 0 |
 | 轮次 | {'dev2-selection': 1, 'dev2-diagnostic-export': 1} |
 | 已登记实验 | 55 |
 | 未登记运行 | 0 |
@@ -124,6 +124,7 @@
 - 角色：诊断用最佳残差导出（未通过预注册门槛，不构成冻结或交付）
 - 导出：`research-artifacts/1.10-intelligence/dev-v16/formal/exports/tiny_mlp_residual-1101.export.json`（32708 B，SHA-256 `aa381a173fb3…`）
 - 一致性轨迹：`research-artifacts/1.10-intelligence/dev-v16/formal/exports/tiny_mlp_residual-1101.conformance.json`；`cargo test -p rill-runtime --test intelligence_runtime residual_runtime_matches_training_conformance` 通过
+- 五种子真实导出对照：5/5 个导出各有固定序列轨迹，逐种子测试 5/5 通过；日志 `research-artifacts/1.10-intelligence/dev-v16/formal/exports/conformance-5seeds.log`
 - 导出模型可加载：True；生命周期检查：True；资源检查：True
 - 产品集成：`research-artifacts/1.10-intelligence/dev-v16/product/integration.json` passed=True，一致性 parity=True，真实子进程 IPC=True，实例数 100
 - 1 实例：决策 P95 25.8 µs，学习 P95 16.9 µs
