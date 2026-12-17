@@ -50,6 +50,11 @@ on:
         required: false
         default: false
         type: boolean
+      generate_api_baseline:
+        description: Manually regenerate api-baseline/*.txt with the pinned tooling and upload the artifact (never pushes)
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -299,8 +304,19 @@ jobs:
       - name: Record resolved cargo-public-api version
         run: cargo public-api --version
       - uses: Swatinem/rust-cache@v2 # v2
+      - name: Generate Stable-crate public API baseline (manual)
+        if: inputs.generate_api_baseline == true
+        run: python3 scripts/generate_api_baseline.py --generate
       - name: Verify Stable-crate public API baseline
+        if: inputs.generate_api_baseline != true
         run: python3 scripts/generate_api_baseline.py --verify
+      - name: Upload generated baseline
+        if: inputs.generate_api_baseline == true
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-baseline
+          path: api-baseline/
+          if-no-files-found: error
 
   semver-checks:
     name: cargo semver-checks
