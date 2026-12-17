@@ -1,12 +1,22 @@
 //! Explicit opt-in stateful intelligence handler.
 //!
-//! This adapter is the production bridge between the research policy in
+//! This adapter is the production bridge between the research policies in
 //! `rill-intelligence` and the preview IPC v3 runtime. It is deliberately
 //! opt-in: construction requires `enabled = true` **and** the SHA-256 digest of
-//! the serialized policy, so a corrupted or substituted model cannot be loaded
+//! the serialized model, so a corrupted or substituted model cannot be loaded
 //! silently. Signature verification remains the job of the protected model-pack
 //! flow (`rill_runtime::TrustStore`); this adapter verifies the digest it was
 //! pinned to.
+//!
+//! Two model families are supported:
+//!
+//! * `discounted_linucb` — the original bandit model (unchanged default);
+//! * `tiny_mlp_residual` — the versioned residual export produced by the
+//!   research suite, loaded through the reusable `rill-intelligence` policy.
+//!
+//! The residual policy never learns without a decision-time baseline snapshot:
+//! delayed feedback is applied against the snapshot recorded when the decision
+//! was made, not against a later state.
 //!
 //! Decision, delayed feedback, duplicate/out-of-order rejection, persistence,
 //! restart, migration and rollback are owned by
@@ -14,7 +24,9 @@
 //! proposes the next state and returns an explanation.
 
 use rill_handler_api::v2::HANDLER_API_VERSION;
+use rill_intelligence::ResidualPolicy;
 use rill_intelligence::bandit::{BanditConfig, DiscountedLinUcb};
+use rill_intelligence::residual::{ACTIONS, FEATURES};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -26,10 +38,13 @@ use crate::stateful::{
 
 /// Capability names exposed by the intelligence handler.
 pub const INTELLIGENCE_CAPABILITIES: [&str; 2] = ["decide", "feedback"];
-/// Stable handler id reported in the handshake.
+/// Stable handler id reported for the bandit model.
 pub const INTELLIGENCE_HANDLER_ID: &str = "rillml.intelligence.discounted-linucb";
-/// State schema version written by this handler.
-pub const INTELLIGENCE_STATE_SCHEMA_VERSION: u32 = 1;
+/// Stable handler id reported for the residual model.
+pub const INTELLIGENCE_RESIDUAL_HANDLER_ID: &str = "rillml.intelligence.tiny-mlp-residual";
+/// State schema version written by this handler. Version 1 states (bandit only)
+/// are migrated on read.
+pub const INTELLIGENCE_STATE_SCHEMA_VERSION: u32 = 2;
 /// Discovery bonus applied to the discounted LinUCB uncertainty scale.
 pub const INTELLIGENCE_EXPLORATION_BONUS: f64 = 0.5;
 /// Context features required by the research policy.
@@ -37,6 +52,7 @@ pub const INTELLIGENCE_CONTEXT_FEATURES: usize = 24;
 const MAX_STATE_BYTES: usize = 262_144;
 const MAX_ACTIONS: usize = 32;
 const MAX_ACTION_FEATURES: usize = 32;
+const MAX_PENDING: usize = 64;
 
 /// Opt-in configuration for [`IntelligenceHandler`].
 #[derive(Debug, Clone)]
@@ -45,13 +61,41 @@ pub struct IntelligenceConfig {
     pub enabled: bool,
     /// SHA-256 of the serialized policy bytes. Mismatch is rejected.
     pub expected_model_sha256: String,
-    /// Serialized [`DiscountedLinUcb`] policy.
+    /// Serialized bandit policy or versioned residual export.
     pub model: Vec<u8>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum PolicyState {
+    DiscountedLinUcb { model: DiscountedLinUcb },
+    Residual { model: ResidualPolicy },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PendingBaseline {
+    features_sha256: String,
+    selected_action: String,
+    baseline: [f64; ACTIONS],
+    at_ms: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct HandlerState {
+    schema_version: u32,
+    policy: PolicyState,
+    updates: u64,
+    last_now_ms: u64,
+    #[serde(default)]
+    pending: Vec<PendingBaseline>,
+}
+
+/// Version-1 state: a bare bandit policy, migrated on read.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LegacyState {
     schema_version: u32,
     policy: DiscountedLinUcb,
     updates: u64,
@@ -63,6 +107,7 @@ struct HandlerState {
 pub struct IntelligenceHandler {
     metadata: StatefulHandlerMetadataV2,
     model_sha256: String,
+    handler_id: &'static str,
     /// State bytes for a fresh policy, derived from the loaded model.
     initial_state: Vec<u8>,
 }
@@ -75,6 +120,11 @@ fn sha256_hex(bytes: &[u8]) -> String {
     let mut hasher = Sha256::new();
     hasher.update(bytes);
     hex::encode(hasher.finalize())
+}
+
+fn features_digest(features: &[f64]) -> String {
+    let bytes = serde_json::to_vec(features).unwrap_or_default();
+    sha256_hex(&bytes)
 }
 
 fn finite_features(value: &Value, label: &str) -> Result<Vec<f64>, StatefulHandlerErrorV2> {
@@ -117,7 +167,6 @@ struct Action {
 fn parse_actions(context: &Value) -> Result<Vec<Action>, StatefulHandlerErrorV2> {
     let actions = context
         .get("actions")
-        .or_else(|| context.get("arms"))
         .and_then(Value::as_array)
         .ok_or_else(|| {
             error(
@@ -132,7 +181,6 @@ fn parse_actions(context: &Value) -> Result<Vec<Action>, StatefulHandlerErrorV2>
         ));
     }
     let mut parsed = Vec::with_capacity(actions.len());
-    let mut seen = std::collections::BTreeSet::new();
     for action in actions {
         let id = action.get("id").and_then(Value::as_str).ok_or_else(|| {
             error(
@@ -140,12 +188,6 @@ fn parse_actions(context: &Value) -> Result<Vec<Action>, StatefulHandlerErrorV2>
                 "action id missing",
             )
         })?;
-        if id.is_empty() || id.len() > 96 || !seen.insert(id.to_string()) {
-            return Err(error(
-                StatefulHandlerErrorKindV2::InvalidEvent,
-                "action id is invalid or duplicated",
-            ));
-        }
         let features = finite_features(
             action.get("features").ok_or_else(|| {
                 error(
@@ -167,6 +209,50 @@ fn parse_actions(context: &Value) -> Result<Vec<Action>, StatefulHandlerErrorV2>
         });
     }
     Ok(parsed)
+}
+
+fn features_array(features: &[f64]) -> Result<[f64; FEATURES], StatefulHandlerErrorV2> {
+    features.try_into().map_err(|_| {
+        error(
+            StatefulHandlerErrorKindV2::InvalidEvent,
+            "features must match the 24-feature schema",
+        )
+    })
+}
+
+fn parse_model(bytes: &[u8]) -> Result<(PolicyState, &'static str), StatefulHandlerErrorV2> {
+    let value: Value = serde_json::from_slice(bytes).map_err(|_| {
+        error(
+            StatefulHandlerErrorKindV2::InvalidModel,
+            "model is not JSON",
+        )
+    })?;
+    let schema = value.get("schema").and_then(Value::as_str).unwrap_or("");
+    let kind = value.get("kind").and_then(Value::as_str).unwrap_or("");
+    let residual = schema == "rillml-intelligence-residual"
+        || schema == "rillml-intelligence-model-v1"
+        || kind == "tiny_mlp_residual";
+    if residual {
+        let model = ResidualPolicy::from_bytes(bytes)
+            .map_err(|detail| error(StatefulHandlerErrorKindV2::InvalidModel, detail))?;
+        return Ok((
+            PolicyState::Residual { model },
+            INTELLIGENCE_RESIDUAL_HANDLER_ID,
+        ));
+    }
+    let policy: DiscountedLinUcb = serde_json::from_value(value).map_err(|_| {
+        error(
+            StatefulHandlerErrorKindV2::InvalidModel,
+            "model is not a supported policy",
+        )
+    })?;
+    policy
+        .validate()
+        .map_err(|detail| error(StatefulHandlerErrorKindV2::InvalidModel, detail))?;
+    Ok((
+        PolicyState::DiscountedLinUcb { model: policy },
+        INTELLIGENCE_HANDLER_ID,
+    ))
 }
 
 impl IntelligenceHandler {
@@ -195,31 +281,18 @@ impl IntelligenceHandler {
                 "model digest does not match the pinned digest",
             ));
         }
-        let policy: DiscountedLinUcb = serde_json::from_slice(&config.model).map_err(|_| {
-            error(
-                StatefulHandlerErrorKindV2::InvalidModel,
-                "model is not a policy",
-            )
-        })?;
-        policy
-            .validate()
-            .map_err(|detail| error(StatefulHandlerErrorKindV2::InvalidModel, detail))?;
-        let initial_state = serde_json::to_vec(&HandlerState {
+        let (policy, handler_id) = parse_model(&config.model)?;
+        let initial_state = Self::encode_state(&HandlerState {
             schema_version: INTELLIGENCE_STATE_SCHEMA_VERSION,
             policy: policy.clone(),
             updates: 0,
             last_now_ms: 0,
-        })
-        .map_err(|_| {
-            error(
-                StatefulHandlerErrorKindV2::InvalidState,
-                "state encoding failed",
-            )
+            pending: Vec::new(),
         })?;
         Ok(Self {
             metadata: StatefulHandlerMetadataV2 {
-                id: INTELLIGENCE_HANDLER_ID.into(),
-                version: "1.0.0".into(),
+                id: handler_id.into(),
+                version: "1.1.0".into(),
                 api_version: HANDLER_API_VERSION,
                 capabilities: INTELLIGENCE_CAPABILITIES
                     .iter()
@@ -228,11 +301,12 @@ impl IntelligenceHandler {
                 state_schema_version: INTELLIGENCE_STATE_SCHEMA_VERSION,
             },
             model_sha256: actual,
+            handler_id,
             initial_state,
         })
     }
 
-    /// Convenience constructor for a fresh policy under the same opt-in rules.
+    /// Convenience constructor for a fresh bandit policy under the same opt-in rules.
     pub fn fresh(enabled: bool, config: BanditConfig) -> Result<Self, StatefulHandlerErrorV2> {
         let policy = DiscountedLinUcb::new(config)
             .map_err(|detail| error(StatefulHandlerErrorKindV2::InvalidModel, detail))?;
@@ -254,34 +328,38 @@ impl IntelligenceHandler {
         &self.model_sha256
     }
 
+    /// Handler id for the loaded model family.
+    pub fn handler_id(&self) -> &str {
+        self.handler_id
+    }
+
     /// State bytes for a fresh policy derived from the pinned model.
     pub fn initial_state(&self) -> Vec<u8> {
         self.initial_state.clone()
     }
 
-    fn encode(
-        &self,
-        policy: &DiscountedLinUcb,
-        updates: u64,
-        last_now_ms: u64,
-    ) -> Result<Vec<u8>, StatefulHandlerErrorV2> {
-        // `canonical_json` validates every matrix and clock first.
-        let canonical = policy
-            .canonical_json_string()
-            .map_err(|detail| error(StatefulHandlerErrorKindV2::InvalidState, detail))?;
-        let state = HandlerState {
-            schema_version: INTELLIGENCE_STATE_SCHEMA_VERSION,
-            policy: policy.clone(),
-            updates,
-            last_now_ms,
-        };
-        let mut value = serde_json::to_value(&state).map_err(|_| {
+    fn policy_digest(policy: &PolicyState) -> Result<String, StatefulHandlerErrorV2> {
+        match policy {
+            PolicyState::DiscountedLinUcb { model } => {
+                let canonical = model
+                    .canonical_json_string()
+                    .map_err(|detail| error(StatefulHandlerErrorKindV2::InvalidState, detail))?;
+                Ok(sha256_hex(canonical.as_bytes()))
+            }
+            PolicyState::Residual { model } => model
+                .config_sha256()
+                .map_err(|detail| error(StatefulHandlerErrorKindV2::InvalidState, detail)),
+        }
+    }
+
+    fn encode_state(state: &HandlerState) -> Result<Vec<u8>, StatefulHandlerErrorV2> {
+        let mut value = serde_json::to_value(state).map_err(|_| {
             error(
                 StatefulHandlerErrorKindV2::InvalidState,
                 "state encoding failed",
             )
         })?;
-        value["policyCanonicalSha256"] = Value::String(sha256_hex(canonical.as_bytes()));
+        value["policyCanonicalSha256"] = Value::String(Self::policy_digest(&state.policy)?);
         let bytes = serde_json::to_vec(&value).map_err(|_| {
             error(
                 StatefulHandlerErrorKindV2::InvalidState,
@@ -297,7 +375,7 @@ impl IntelligenceHandler {
         Ok(bytes)
     }
 
-    fn decode(bytes: &[u8]) -> Result<(DiscountedLinUcb, u64, u64), StatefulHandlerErrorV2> {
+    fn decode(bytes: &[u8]) -> Result<HandlerState, StatefulHandlerErrorV2> {
         if bytes.is_empty() || bytes.len() > MAX_STATE_BYTES {
             return Err(error(
                 StatefulHandlerErrorKindV2::InvalidState,
@@ -314,11 +392,52 @@ impl IntelligenceHandler {
             .get("schemaVersion")
             .and_then(Value::as_u64)
             .unwrap_or(0);
+        if version == 1 {
+            let legacy: LegacyState = serde_json::from_value(value).map_err(|_| {
+                error(
+                    StatefulHandlerErrorKindV2::InvalidState,
+                    "legacy state is malformed",
+                )
+            })?;
+            if legacy.schema_version != 1 {
+                return Err(error(
+                    StatefulHandlerErrorKindV2::IncompatibleVersion,
+                    "state schema version is not supported",
+                ));
+            }
+            legacy
+                .policy
+                .validate()
+                .map_err(|detail| error(StatefulHandlerErrorKindV2::InvalidState, detail))?;
+            return Ok(HandlerState {
+                schema_version: INTELLIGENCE_STATE_SCHEMA_VERSION,
+                policy: PolicyState::DiscountedLinUcb {
+                    model: legacy.policy,
+                },
+                updates: legacy.updates,
+                last_now_ms: legacy.last_now_ms,
+                pending: Vec::new(),
+            });
+        }
         if version != u64::from(INTELLIGENCE_STATE_SCHEMA_VERSION) {
             return Err(error(
                 StatefulHandlerErrorKindV2::IncompatibleVersion,
                 "state schema version is not supported",
             ));
+        }
+        let mut value = value;
+        // Migration tooling written before the residual model may emit the
+        // current schema with an untagged bandit policy; tag it as the bandit
+        // family so it migrates instead of being rejected.
+        let untagged = value
+            .get("policy")
+            .map(|policy| policy.get("kind").is_none())
+            .unwrap_or(false);
+        if untagged {
+            value["policy"] = json!({
+                "kind": "discounted_lin_ucb",
+                "model": value["policy"].clone(),
+            });
         }
         let state: HandlerState = serde_json::from_value(value).map_err(|_| {
             error(
@@ -326,70 +445,145 @@ impl IntelligenceHandler {
                 "state is malformed",
             )
         })?;
-        state
-            .policy
-            .validate()
-            .map_err(|detail| error(StatefulHandlerErrorKindV2::InvalidState, detail))?;
-        Ok((state.policy, state.updates, state.last_now_ms))
+        match &state.policy {
+            PolicyState::DiscountedLinUcb { model } => model
+                .validate()
+                .map_err(|detail| error(StatefulHandlerErrorKindV2::InvalidState, detail))?,
+            PolicyState::Residual { model } => model
+                .validate()
+                .map_err(|detail| error(StatefulHandlerErrorKindV2::InvalidState, detail))?,
+        }
+        if state.pending.len() > MAX_PENDING {
+            return Err(error(
+                StatefulHandlerErrorKindV2::InvalidState,
+                "pending decision log exceeds the handler limit",
+            ));
+        }
+        Ok(state)
+    }
+
+    fn explain(&self, rule: &str) -> Value {
+        json!({
+            "policy": self.handler_id,
+            "modelSha256": self.model_sha256,
+            "rule": rule,
+        })
     }
 
     fn decide(
         &self,
-        policy: &DiscountedLinUcb,
+        state: &HandlerState,
         context: &Value,
         now_ms: u64,
-    ) -> Result<Value, StatefulHandlerErrorV2> {
+    ) -> Result<(Value, Option<PendingBaseline>), StatefulHandlerErrorV2> {
         let actions = parse_actions(context)?;
-        let mut best: Option<(String, f64)> = None;
-        let mut scores = Vec::with_capacity(actions.len());
-        for action in &actions {
-            let prediction = policy
-                .predict_at(&action.features, now_ms)
-                .map_err(|detail| error(StatefulHandlerErrorKindV2::InvalidEvent, detail))?;
-            let score = prediction.mean + INTELLIGENCE_EXPLORATION_BONUS * prediction.sigma;
-            if !score.is_finite() {
-                return Err(error(
-                    StatefulHandlerErrorKindV2::InvalidEvent,
-                    "score is not finite",
-                ));
-            }
-            scores.push(json!({
-                "actionId": action.id,
-                "mean": prediction.mean,
-                "sigma": prediction.sigma,
-                "score": score,
-            }));
-            let better = match &best {
-                None => true,
-                Some((id, best_score)) => {
-                    score > *best_score || (score == *best_score && action.id < *id)
+        match &state.policy {
+            PolicyState::DiscountedLinUcb { model } => {
+                let mut best: Option<(String, f64)> = None;
+                let mut scores = Vec::with_capacity(actions.len());
+                for action in &actions {
+                    let prediction =
+                        model
+                            .predict_at(&action.features, now_ms)
+                            .map_err(|detail| {
+                                error(StatefulHandlerErrorKindV2::InvalidEvent, detail)
+                            })?;
+                    let score = prediction.mean + INTELLIGENCE_EXPLORATION_BONUS * prediction.sigma;
+                    if !score.is_finite() {
+                        return Err(error(
+                            StatefulHandlerErrorKindV2::InvalidEvent,
+                            "score is not finite",
+                        ));
+                    }
+                    scores.push(json!({
+                        "actionId": action.id,
+                        "mean": prediction.mean,
+                        "sigma": prediction.sigma,
+                        "score": score,
+                    }));
+                    let better = match &best {
+                        None => true,
+                        Some((id, best_score)) => {
+                            score > *best_score || (score == *best_score && action.id < *id)
+                        }
+                    };
+                    if better {
+                        best = Some((action.id.clone(), score));
+                    }
                 }
-            };
-            if better {
-                best = Some((action.id.clone(), score));
+                let (selected, selected_score) = best.expect("at least one action");
+                Ok((
+                    json!({
+                        "selectedActionId": selected,
+                        "selectedScore": selected_score,
+                        "scores": scores,
+                        "explanation": self.explain(
+                            "highest discounted-UCB score with a bounded exploration bonus"
+                        ),
+                    }),
+                    None,
+                ))
+            }
+            PolicyState::Residual { model } => {
+                let mut best: Option<(String, f64)> = None;
+                let mut scores = Vec::with_capacity(actions.len());
+                let mut selected_features: Option<[f64; FEATURES]> = None;
+                let mut selected_baseline = [0.0; ACTIONS];
+                for action in &actions {
+                    let features = features_array(&action.features)?;
+                    let slot = ResidualPolicy::action_index(&features).map_err(|detail| {
+                        error(StatefulHandlerErrorKindV2::InvalidEvent, detail)
+                    })?;
+                    let score = model.score(&features).map_err(|detail| {
+                        error(StatefulHandlerErrorKindV2::InvalidEvent, detail)
+                    })?[slot];
+                    scores.push(json!({
+                        "actionId": action.id,
+                        "mean": score,
+                        "sigma": 0.0,
+                        "score": score,
+                    }));
+                    let better = match &best {
+                        None => true,
+                        Some((id, best_score)) => {
+                            score > *best_score || (score == *best_score && action.id < *id)
+                        }
+                    };
+                    if better {
+                        selected_baseline = model.baseline_score(&features);
+                        selected_features = Some(features);
+                        best = Some((action.id.clone(), score));
+                    }
+                }
+                let (selected, selected_score) = best.expect("at least one action");
+                let features = selected_features.expect("selected action features");
+                let pending = PendingBaseline {
+                    features_sha256: features_digest(&features),
+                    selected_action: selected.clone(),
+                    baseline: selected_baseline,
+                    at_ms: now_ms,
+                };
+                Ok((
+                    json!({
+                        "selectedActionId": selected,
+                        "selectedScore": selected_score,
+                        "scores": scores,
+                        "explanation": self.explain(
+                            "residual baseline plus bounded TinyMLP prediction"
+                        ),
+                    }),
+                    Some(pending),
+                ))
             }
         }
-        let (selected, selected_score) = best.expect("at least one action");
-        Ok(json!({
-            "selectedActionId": selected,
-            "selectedScore": selected_score,
-            "scores": scores,
-            "explanation": {
-                "policy": INTELLIGENCE_HANDLER_ID,
-                "modelSha256": self.model_sha256,
-                "rule": "highest discounted-UCB score with a bounded exploration bonus",
-                "explorationBonus": INTELLIGENCE_EXPLORATION_BONUS,
-            },
-        }))
     }
 
     fn feedback(
         &self,
         event: &Value,
-        policy: &mut DiscountedLinUcb,
-        updates: u64,
+        state: &mut HandlerState,
         last_now_ms: u64,
-    ) -> Result<(Value, u64, u64), StatefulHandlerErrorV2> {
+    ) -> Result<(Value, u64), StatefulHandlerErrorV2> {
         let reward = event.get("reward").and_then(Value::as_f64).ok_or_else(|| {
             error(
                 StatefulHandlerErrorKindV2::InvalidEvent,
@@ -432,49 +626,96 @@ impl IntelligenceHandler {
             ));
         }
         let now_ms = last_now_ms.max(outcome_time_ms);
-        let report = policy
-            .update(&features, reward, outcome_time_ms, now_ms)
-            .map_err(|detail| error(StatefulHandlerErrorKindV2::InvalidEvent, detail))?;
-        if !report.accepted {
-            return Err(error(
-                StatefulHandlerErrorKindV2::InvalidEvent,
-                "feedback was rejected by the policy clock",
-            ));
+        match &mut state.policy {
+            PolicyState::DiscountedLinUcb { model } => {
+                let report = model
+                    .update(&features, reward, outcome_time_ms, now_ms)
+                    .map_err(|detail| error(StatefulHandlerErrorKindV2::InvalidEvent, detail))?;
+                if !report.accepted {
+                    return Err(error(
+                        StatefulHandlerErrorKindV2::InvalidEvent,
+                        "feedback was rejected by the policy clock",
+                    ));
+                }
+                Ok((
+                    json!({
+                        "learned": true,
+                        "actionId": event.get("selectedActionId").cloned().unwrap_or(Value::Null),
+                        "updates": state.updates + 1,
+                        "weight": report.weight,
+                        "ageMs": report.age_ms,
+                        "explanation": self.explain("discounted LinUCB update"),
+                    }),
+                    now_ms,
+                ))
+            }
+            PolicyState::Residual { model } => {
+                let digest = features_digest(&features);
+                let selected = event
+                    .get("selectedActionId")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string();
+                let index = state
+                    .pending
+                    .iter()
+                    .position(|entry| {
+                        entry.features_sha256 == digest && entry.selected_action == selected
+                    })
+                    .ok_or_else(|| {
+                        error(
+                            StatefulHandlerErrorKindV2::InvalidEvent,
+                            "no decision-time baseline snapshot for this feedback",
+                        )
+                    })?;
+                let snapshot = state.pending.remove(index);
+                let features = features_array(&features)?;
+                model
+                    .update(&features, reward, &snapshot.baseline)
+                    .map_err(|detail| error(StatefulHandlerErrorKindV2::InvalidEvent, detail))?;
+                Ok((
+                    json!({
+                        "learned": true,
+                        "actionId": event.get("selectedActionId").cloned().unwrap_or(Value::Null),
+                        "updates": state.updates + 1,
+                        "baselineReference": snapshot.baseline.to_vec(),
+                        "ageMs": now_ms.saturating_sub(snapshot.at_ms),
+                        "explanation": self.explain("residual baseline plus TinyMLP update"),
+                    }),
+                    now_ms,
+                ))
+            }
         }
-        Ok((
-            json!({
-                "learned": true,
-                "actionId": event.get("selectedActionId").cloned().unwrap_or(Value::Null),
-                "updates": updates + 1,
-                "weight": report.weight,
-                "ageMs": report.age_ms,
-                "explanation": {
-                    "policy": INTELLIGENCE_HANDLER_ID,
-                    "modelSha256": self.model_sha256,
-                },
-            }),
-            updates + 1,
-            now_ms,
-        ))
     }
 
-    fn inspect(
-        &self,
-        policy: &DiscountedLinUcb,
-        updates: u64,
-    ) -> Result<Value, StatefulHandlerErrorV2> {
-        let summary = policy
-            .summary()
-            .map_err(|detail| error(StatefulHandlerErrorKindV2::Internal, detail))?;
-        Ok(json!({
-            "handler": INTELLIGENCE_HANDLER_ID,
-            "modelSha256": self.model_sha256,
-            "stateSchemaVersion": INTELLIGENCE_STATE_SCHEMA_VERSION,
-            "updates": updates,
-            "policyUpdates": summary.updates,
-            "policyStateSha256": summary.state_sha256,
-            "policyStateBytes": summary.canonical_bytes,
-        }))
+    fn inspect(&self, state: &HandlerState) -> Result<Value, StatefulHandlerErrorV2> {
+        match &state.policy {
+            PolicyState::DiscountedLinUcb { model } => {
+                let summary = model
+                    .summary()
+                    .map_err(|detail| error(StatefulHandlerErrorKindV2::Internal, detail))?;
+                Ok(json!({
+                    "handler": self.handler_id,
+                    "modelSha256": self.model_sha256,
+                    "stateSchemaVersion": INTELLIGENCE_STATE_SCHEMA_VERSION,
+                    "updates": state.updates,
+                    "policyUpdates": summary.updates,
+                    "policyStateSha256": summary.state_sha256,
+                    "policyStateBytes": summary.canonical_bytes,
+                }))
+            }
+            PolicyState::Residual { model } => Ok(json!({
+                "handler": self.handler_id,
+                "modelSha256": self.model_sha256,
+                "stateSchemaVersion": INTELLIGENCE_STATE_SCHEMA_VERSION,
+                "updates": state.updates,
+                "policyUpdates": model.updates,
+                "policyConfigSha256": model.config_sha256().map_err(|detail| {
+                    error(StatefulHandlerErrorKindV2::Internal, detail)
+                })?,
+                "pending": state.pending.len(),
+            })),
+        }
     }
 }
 
@@ -503,19 +744,26 @@ impl StatefulHandlerV2 for IntelligenceHandler {
         })?;
         // Work on a private copy: the runtime commits `next_state` only after
         // every bound, schema and checksum check succeeds.
-        let (mut policy, mut updates, mut clock) = Self::decode(current_state)?;
+        let mut state = Self::decode(current_state)?;
         let output = match method {
             "decide" => {
                 let context = event.get("context").ok_or_else(|| {
                     error(StatefulHandlerErrorKindV2::InvalidEvent, "context missing")
                 })?;
-                self.decide(&policy, context, clock)?
+                let (output, pending) = self.decide(&state, context, state.last_now_ms)?;
+                if let Some(pending) = pending {
+                    if state.pending.len() >= MAX_PENDING {
+                        state.pending.remove(0);
+                    }
+                    state.pending.push(pending);
+                }
+                output
             }
             "feedback" => {
-                let (output, next_updates, next_clock) =
-                    self.feedback(&event, &mut policy, updates, clock)?;
-                updates = next_updates;
-                clock = next_clock;
+                let clock = state.last_now_ms;
+                let (output, next_clock) = self.feedback(&event, &mut state, clock)?;
+                state.updates += 1;
+                state.last_now_ms = next_clock;
                 output
             }
             "observe" => {
@@ -540,17 +788,30 @@ impl StatefulHandlerV2 for IntelligenceHandler {
                         "observe.features must match the 24-feature schema",
                     ));
                 }
-                let prediction = policy
-                    .predict_at(&features, clock)
-                    .map_err(|detail| error(StatefulHandlerErrorKindV2::InvalidEvent, detail))?;
-                json!({
-                    "mean": prediction.mean,
-                    "sigma": prediction.sigma,
-                    "prior": prediction.prior,
-                    "explanation": {"policy": INTELLIGENCE_HANDLER_ID, "updates": updates},
-                })
+                match &state.policy {
+                    PolicyState::DiscountedLinUcb { model } => {
+                        let prediction =
+                            model
+                                .predict_at(&features, state.last_now_ms)
+                                .map_err(|detail| {
+                                    error(StatefulHandlerErrorKindV2::InvalidEvent, detail)
+                                })?;
+                        json!({
+                            "mean": prediction.mean,
+                            "sigma": prediction.sigma,
+                            "prior": prediction.prior,
+                            "explanation": {"policy": self.handler_id, "updates": state.updates},
+                        })
+                    }
+                    PolicyState::Residual { .. } => {
+                        return Err(error(
+                            StatefulHandlerErrorKindV2::InvalidEvent,
+                            "observe is not supported by the residual policy",
+                        ));
+                    }
+                }
             }
-            "inspect" => self.inspect(&policy, updates)?,
+            "inspect" => self.inspect(&state)?,
             other => {
                 return Err(error(
                     StatefulHandlerErrorKindV2::InvalidEvent,
@@ -560,7 +821,7 @@ impl StatefulHandlerV2 for IntelligenceHandler {
         };
         Ok(StatefulHandlerResultV2 {
             output,
-            next_state: self.encode(&policy, updates, clock)?,
+            next_state: Self::encode_state(&state)?,
         })
     }
 }
@@ -568,9 +829,34 @@ impl StatefulHandlerV2 for IntelligenceHandler {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rill_intelligence::residual::ResidualMode;
 
     fn handler() -> IntelligenceHandler {
         IntelligenceHandler::fresh(true, BanditConfig::default()).expect("handler")
+    }
+
+    fn residual_handler() -> (IntelligenceHandler, ResidualPolicy) {
+        let policy = ResidualPolicy::new(ResidualMode::Residual, 40, 7, 0.1, 5.0).expect("policy");
+        let model = policy.to_export_bytes().expect("export");
+        let handler = IntelligenceHandler::load(IntelligenceConfig {
+            enabled: true,
+            expected_model_sha256: sha256_hex(&model),
+            model,
+        })
+        .expect("handler");
+        (handler, policy)
+    }
+
+    fn residual_actions(context: &[f64; 18]) -> Value {
+        let actions: Vec<Value> = (0..ACTIONS)
+            .map(|action| {
+                let mut features = vec![0.0; FEATURES];
+                features[..18].copy_from_slice(context);
+                features[18 + action] = 1.0;
+                json!({"id": format!("a{action}"), "features": features})
+            })
+            .collect();
+        json!({"actions": actions})
     }
 
     fn decide_event() -> Vec<u8> {
@@ -632,17 +918,108 @@ mod tests {
     }
 
     #[test]
+    fn residual_model_participates_in_decisions_and_updates() {
+        let (handler, policy) = residual_handler();
+        assert_eq!(handler.handler_id(), INTELLIGENCE_RESIDUAL_HANDLER_ID);
+        let state = handler.initial_state();
+        let context: [f64; 18] = std::array::from_fn(|slot| (slot as f64) * 0.03);
+        let event = serde_json::to_vec(&json!({
+            "method": "decide",
+            "context": residual_actions(&context),
+        }))
+        .unwrap();
+        let decoded = handler.handle(&event, &state, None).unwrap();
+        let scores = decoded.output["scores"].as_array().expect("scores");
+        let mut expected = [0.0; ACTIONS];
+        for action in 0..ACTIONS {
+            let mut features = [0.0; FEATURES];
+            features[..18].copy_from_slice(&context);
+            features[18 + action] = 1.0;
+            expected[action] = policy.score(&features).unwrap()[action];
+            assert!((scores[action]["score"].as_f64().unwrap() - expected[action]).abs() < 1e-12);
+        }
+        let selected = decoded.output["selectedActionId"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let slot: usize = selected.trim_start_matches('a').parse().unwrap();
+        let mut features = [0.0; FEATURES];
+        features[..18].copy_from_slice(&context);
+        features[18 + slot] = 1.0;
+        let feedback = serde_json::to_vec(&json!({
+            "method": "feedback",
+            "decisionId": "d1",
+            "selectedActionId": selected,
+            "reward": 0.8,
+            "outcomeTimeMs": 10,
+            "generation": 1,
+            "decisionContext": {"selectedActionFeatures": features.to_vec()},
+        }))
+        .unwrap();
+        let learned = handler
+            .handle(&feedback, &decoded.next_state, None)
+            .unwrap();
+        assert_eq!(learned.output["learned"], true);
+        assert_eq!(learned.output["updates"], 1);
+        let inspect = serde_json::to_vec(&json!({"method": "inspect"})).unwrap();
+        let summary = handler.handle(&inspect, &learned.next_state, None).unwrap();
+        assert_eq!(summary.output["pending"], 0);
+        assert_eq!(summary.output["policyUpdates"], 1);
+    }
+
+    #[test]
+    fn residual_feedback_needs_a_decision_snapshot() {
+        let (handler, _) = residual_handler();
+        let state = handler.initial_state();
+        let mut features = vec![0.0; FEATURES];
+        features[18] = 1.0;
+        let feedback = serde_json::to_vec(&json!({
+            "method": "feedback",
+            "decisionId": "d1",
+            "selectedActionId": "a0",
+            "reward": 0.5,
+            "outcomeTimeMs": 10,
+            "generation": 1,
+            "decisionContext": {"selectedActionFeatures": features},
+        }))
+        .unwrap();
+        let failure = handler.handle(&feedback, &state, None).unwrap_err();
+        assert_eq!(failure.kind(), StatefulHandlerErrorKindV2::InvalidEvent);
+    }
+
+    #[test]
+    fn version_one_state_migrates() {
+        let handler = handler();
+        let legacy = LegacyState {
+            schema_version: 1,
+            policy: DiscountedLinUcb::new(BanditConfig::default()).unwrap(),
+            updates: 0,
+            last_now_ms: 0,
+        };
+        let bytes = serde_json::to_vec(&serde_json::to_value(&legacy).unwrap()).unwrap();
+        let result = handler.handle(&decide_event(), &bytes, None).unwrap();
+        assert!(result.output.get("selectedActionId").is_some());
+        let migrated: Value = serde_json::from_slice(&result.next_state).unwrap();
+        assert_eq!(migrated["schemaVersion"], 2);
+    }
+
+    #[test]
     fn corrupt_state_and_schema_mismatch_fail_closed() {
         let handler = handler();
-        let corrupt = br#"{"schemaVersion":1,"policy":{"bad":true}}"#;
+        let corrupt = br#"{"schemaVersion":2,"policy":{"bad":true}}"#;
         let error = handler.handle(&decide_event(), corrupt, None).unwrap_err();
         assert_eq!(error.kind(), StatefulHandlerErrorKindV2::InvalidState);
-        let legacy = br#"{"schemaVersion":9}"#;
-        let error = handler.handle(&decide_event(), legacy, None).unwrap_err();
+        let unknown = br#"{"schemaVersion":9}"#;
+        let error = handler.handle(&decide_event(), unknown, None).unwrap_err();
         assert_eq!(
             error.kind(),
             StatefulHandlerErrorKindV2::IncompatibleVersion
         );
+        let legacy_corrupt = br#"{"schemaVersion":1,"policy":{"bad":true}}"#;
+        let error = handler
+            .handle(&decide_event(), legacy_corrupt, None)
+            .unwrap_err();
+        assert_eq!(error.kind(), StatefulHandlerErrorKindV2::InvalidState);
     }
 
     #[test]

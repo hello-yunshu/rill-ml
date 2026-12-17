@@ -37,12 +37,73 @@ fn sample_feedback(utility: f64, decision_t: u64) -> Feedback {
     }
 }
 
-/// Build the registered candidate from the protocol, never a substitute.
-fn reference(protocol: &Protocol, seed: u64) -> Result<Box<dyn Policy>, String> {
+/// Candidate source: either the registry reference or the final exported
+/// artifact that the production runtime loads.
+pub struct Candidate {
+    snapshot: Option<Value>,
+    pub model_sha256: String,
+    pub model_path: String,
+}
+
+impl Candidate {
+    pub fn registry() -> Self {
+        Self {
+            snapshot: None,
+            model_sha256: String::new(),
+            model_path: String::new(),
+        }
+    }
+
+    /// Load the relaxed research snapshot or the versioned runtime export.
+    pub fn from_export(path: &str) -> Result<Self, String> {
+        let bytes = std::fs::read(path).map_err(|error| format!("read {path}: {error}"))?;
+        let policy = rill_intelligence::ResidualPolicy::from_bytes(&bytes)
+            .map_err(|error| format!("load {path}: {error}"))?;
+        if policy.mode != rill_intelligence::ResidualMode::Residual {
+            return Err("exported candidate is not the residual policy".into());
+        }
+        if policy.model.hidden() != CANDIDATE_HIDDEN {
+            return Err("exported candidate width is not 40".into());
+        }
+        let mut snapshot = json!({
+            "id": CANDIDATE,
+            "mode": "residual",
+            "hidden": policy.model.hidden(),
+            "architecture": "tiny_mlp",
+            "parameter_count": policy.model.parameter_count(),
+            "parameters": policy.model.to_vec(),
+            "baseline_weights": policy.baseline.weights,
+            "baseline_inverse": policy.baseline.inverse,
+            "baseline_updates": policy.baseline.updates,
+            "updates": policy.updates,
+        });
+        let digest = crate::generate::sha256_bytes(
+            &serde_json::to_vec(&snapshot).map_err(|error| error.to_string())?,
+        );
+        snapshot["config_sha256"] = json!(digest);
+        Ok(Self {
+            snapshot: Some(snapshot),
+            model_sha256: crate::generate::sha256_bytes(&bytes),
+            model_path: path.into(),
+        })
+    }
+}
+
+/// Build the registered candidate from the protocol and, when given, restore
+/// the final exported artifact on top of it.
+fn reference(
+    protocol: &Protocol,
+    seed: u64,
+    candidate: &Candidate,
+) -> Result<Box<dyn Policy>, String> {
     let mut config = PolicyConfig::from_protocol(protocol, seed);
     config.mlp_hidden = CANDIDATE_HIDDEN;
     config.learning_rate = CANDIDATE_LEARNING_RATE;
-    crate::registry::make_policy(CANDIDATE, &config)
+    let mut policy = crate::registry::make_policy(CANDIDATE, &config)?;
+    if let Some(snapshot) = &candidate.snapshot {
+        policy.restore(snapshot)?;
+    }
+    Ok(policy)
 }
 
 /// Assert that a policy really is the registered candidate and return its
@@ -88,8 +149,8 @@ fn verified_snapshot(policy: &dyn Policy) -> Result<Value, String> {
     Ok(snapshot)
 }
 
-pub fn lifecycle(protocol: &Protocol) -> Result<Value, String> {
-    let mut policy = reference(protocol, 4242)?;
+pub fn lifecycle(protocol: &Protocol, candidate: &Candidate) -> Result<Value, String> {
+    let mut policy = reference(protocol, 4242, candidate)?;
     let mut rng = Rng::new(derive(1, STREAM_EXPLORE, 1));
     let mut sim = Sim::new(Family::D02, "train", 99, &protocol.objective_weights)?;
     for step in 0..64 {
@@ -102,7 +163,7 @@ pub fn lifecycle(protocol: &Protocol) -> Result<Value, String> {
     let snapshot_digest =
         crate::generate::sha256_bytes(&serde_json::to_vec(&snapshot).map_err(|e| e.to_string())?);
 
-    let mut restored = reference(protocol, 4242)?;
+    let mut restored = reference(protocol, 4242, candidate)?;
     restored.restore(&snapshot)?;
     let observation = sim.observe();
     let mut left_rng = Rng::new(7);
@@ -110,7 +171,7 @@ pub fn lifecycle(protocol: &Protocol) -> Result<Value, String> {
     let left = policy.decide(&observation, &mut left_rng, 65);
     let right = restored.decide(&observation, &mut right_rng, 65);
 
-    let mut victim = reference(protocol, 4242)?;
+    let mut victim = reference(protocol, 4242, candidate)?;
     let before = verified_snapshot(victim.as_ref())?;
 
     let mut corrupt = snapshot.clone();
@@ -145,6 +206,13 @@ pub fn lifecycle(protocol: &Protocol) -> Result<Value, String> {
         "candidate_mode": snapshot["mode"],
         "candidate_hidden": snapshot["hidden"],
         "candidate_config_sha256": snapshot["config_sha256"],
+        "model_artifact": candidate.model_path,
+        "model_sha256": if candidate.model_sha256.is_empty() {
+            Value::Null
+        } else {
+            json!(candidate.model_sha256)
+        },
+        "exported_model_loaded": candidate.snapshot.is_some(),
         "snapshot_digest": snapshot_digest,
         "restore_reproduces_decision": left.action == right.action
             && left.propensity.to_bits() == right.propensity.to_bits(),
@@ -172,8 +240,8 @@ fn json_finite(value: &Value) -> bool {
     }
 }
 
-pub fn feedback_attacks(protocol: &Protocol) -> Result<Value, String> {
-    let mut policy = reference(protocol, 77)?;
+pub fn feedback_attacks(protocol: &Protocol, candidate: &Candidate) -> Result<Value, String> {
+    let mut policy = reference(protocol, 77, candidate)?;
     let mut rng = Rng::new(derive(2, STREAM_EXPLORE, 1));
     let mut sim = Sim::new(Family::D01, "train", 5, &protocol.objective_weights)?;
     let observation = sim.observe();
@@ -185,7 +253,7 @@ pub fn feedback_attacks(protocol: &Protocol) -> Result<Value, String> {
     }));
     let after_nan = verified_snapshot(policy.as_ref())?;
     let nan_state_finite = json_finite(&after_nan);
-    let mut fresh = reference(protocol, 77)?;
+    let mut fresh = reference(protocol, 77, candidate)?;
     let mut fresh_rng = Rng::new(derive(3, STREAM_EXPLORE, 1));
     let fresh_observation = sim.observe();
     let fresh_decision = fresh.decide(&fresh_observation, &mut fresh_rng, 0);
@@ -205,9 +273,9 @@ pub fn feedback_attacks(protocol: &Protocol) -> Result<Value, String> {
     }))
 }
 
-pub fn instance_isolation(protocol: &Protocol) -> Result<Value, String> {
-    let mut instance_a = reference(protocol, 999)?;
-    let mut instance_b = reference(protocol, 999)?;
+pub fn instance_isolation(protocol: &Protocol, candidate: &Candidate) -> Result<Value, String> {
+    let mut instance_a = reference(protocol, 999, candidate)?;
+    let mut instance_b = reference(protocol, 999, candidate)?;
     let mut rng = Rng::new(3);
     let mut sim = Sim::new(Family::D02, "train", 11, &protocol.objective_weights)?;
     let observation = sim.observe();
@@ -273,13 +341,13 @@ fn within(limit: f64, value: f64) -> bool {
     value.is_finite() && value <= limit
 }
 
-pub fn resources(protocol: &Protocol) -> Result<Value, String> {
+pub fn resources(protocol: &Protocol, candidate: &Candidate) -> Result<Value, String> {
     let caps = &protocol.thresholds;
     let mut results = Vec::new();
     for instances in [1usize, 10, 100] {
         let mut policies = Vec::with_capacity(instances);
         for index in 0..instances {
-            policies.push(reference(protocol, index as u64)?);
+            policies.push(reference(protocol, index as u64, candidate)?);
         }
         let state_bytes = serde_json::to_vec(&verified_snapshot(policies[0].as_ref())?)
             .map_err(|error| error.to_string())?

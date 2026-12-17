@@ -48,7 +48,7 @@ pub struct TinyMlpPolicy {
     pub id: &'static str,
     pub mode: MlpMode,
     pub model: TinyMlp,
-    pub expert: crate::policy::StrongSimple,
+    pub baseline: rill_intelligence::residual::BaselineRls,
     pub epsilon: f64,
     pub temperature: f64,
     pub anchor: Option<Vec<f64>>,
@@ -76,7 +76,7 @@ impl TinyMlpPolicy {
             id,
             mode,
             model,
-            expert: crate::policy::StrongSimple::new(0.0, temperature),
+            baseline: rill_intelligence::residual::BaselineRls::new(),
             epsilon,
             temperature,
             anchor: None,
@@ -126,7 +126,7 @@ impl Policy for TinyMlpPolicy {
     }
 
     fn parameter_count(&self) -> usize {
-        self.model.parameter_count() + self.expert.model.weights.len() * CONTEXT_DIM
+        self.model.parameter_count() + self.baseline.weights.len() * CONTEXT_DIM
     }
 
     fn model_bytes(&self) -> usize {
@@ -134,7 +134,7 @@ impl Policy for TinyMlpPolicy {
     }
 
     fn decide(&mut self, observation: &Observation, rng: &mut Rng, _step: u64) -> Decision {
-        let baseline = self.expert.model.score(observation);
+        let baseline = self.baseline.score(&observation.features);
         let mut scores = [0.0; ACTIONS];
         for action in 0..ACTIONS {
             if !observation.legal[action] {
@@ -178,7 +178,11 @@ impl Policy for TinyMlpPolicy {
         self.apply_anchor();
         self.bound_parameters();
         if self.mode == MlpMode::Residual {
-            self.expert.learn(decision, feedback);
+            self.baseline.update(
+                decision.action,
+                &rill_intelligence::residual::BaselineRls::features(&decision.context),
+                feedback.utility,
+            );
         }
         if self.replay_capacity > 0 {
             if let Some(buffer) = &mut self.replay {
@@ -207,7 +211,9 @@ impl Policy for TinyMlpPolicy {
             "architecture": "tiny_mlp",
             "parameter_count": self.model.parameter_count(),
             "parameters": self.model.to_vec(),
-            "baseline_weights": self.expert.model.weights,
+            "baseline_weights": self.baseline.weights,
+            "baseline_inverse": self.baseline.inverse,
+            "baseline_updates": self.baseline.updates,
             "updates": self.updates,
         });
         let digest =
@@ -223,7 +229,9 @@ impl Policy for TinyMlpPolicy {
             "parameter_count": self.model.parameter_count(),
             "config_sha256": digest,
             "parameters": self.model.to_vec(),
-            "baseline_weights": self.expert.model.weights,
+            "baseline_weights": self.baseline.weights,
+            "baseline_inverse": self.baseline.inverse,
+            "baseline_updates": self.baseline.updates,
             "updates": self.updates,
         }))
     }
@@ -268,7 +276,18 @@ impl Policy for TinyMlpPolicy {
         if let Some(weights) = state.get("baseline_weights") {
             let weights: [[f64; crate::policy::LINEAR_DIM]; ACTIONS] =
                 serde_json::from_value(weights.clone()).map_err(|e| e.to_string())?;
-            self.expert.model.weights = weights;
+            self.baseline.weights = weights.to_vec();
+        }
+        if let Some(inverse) = state.get("baseline_inverse") {
+            let inverse: Vec<[[f64; crate::policy::LINEAR_DIM]; crate::policy::LINEAR_DIM]> =
+                serde_json::from_value(inverse.clone()).map_err(|e| e.to_string())?;
+            if inverse.len() != ACTIONS {
+                return Err("snapshot baseline inverse has the wrong action count".into());
+            }
+            self.baseline.inverse = inverse;
+        }
+        if let Some(updates) = state.get("baseline_updates").and_then(|value| value.as_u64()) {
+            self.baseline.updates = updates;
         }
         Ok(())
     }

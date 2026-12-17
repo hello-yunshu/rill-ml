@@ -176,7 +176,7 @@ def source_sha() -> str:
 
 
 SOURCE = source_sha()
-PROTOCOL_SHA = sha(PROTOCOL)
+PROTOCOL_SHA = sha(PROTOCOL) if PROTOCOL.is_file() else ""
 TOOLCHAIN = toolchain()
 
 
@@ -297,6 +297,114 @@ def cross_check(gate: str, payload: dict[str, Any], rust: dict[str, float] | Non
 
 def require(path: Path) -> bool:
     return path.is_file()
+
+
+def product_api_evidence(path: Path) -> dict[str, Any]:
+    """Parse the real process report; a file's existence proves nothing."""
+    report = load(path)
+    problems: list[str] = []
+    if not isinstance(report, dict):
+        report = {}
+        problems.append("product API: integration report missing")
+    digest = report.get("candidate_config_sha256")
+    model = report.get("model_sha256")
+    tests = report.get("tests")
+    instances = report.get("instances")
+    checks = {
+        "passed": report.get("passed") is True,
+        "exit code": report.get("exit_code") == 0,
+        "command": report.get("command")
+        == "cargo test -p rill-runtime --test intelligence_runtime",
+        "candidate": report.get("candidate") == L2_CANDIDATE,
+        "residual mode": report.get("candidate_mode") == "residual",
+        "hidden width 40": report.get("candidate_hidden") == 40,
+        "config digest": isinstance(digest, str)
+        and len(digest) == 64
+        and all(char in "0123456789abcdef" for char in digest),
+        "model digest": isinstance(model, str)
+        and len(model) == 64
+        and all(char in "0123456789abcdef" for char in model),
+        "IPC": report.get("ipc_available") is True,
+        "state lifecycle": report.get("state_lifecycle_passed") is True,
+        "feedback attacks": report.get("feedback_attack_passed") is True,
+        "isolation": report.get("isolation_passed") is True,
+        "resources": report.get("resource_passed") is True,
+        "instances": isinstance(instances, int)
+        and not isinstance(instances, bool)
+        and instances >= 100,
+        "real process": isinstance(tests, list)
+        and "real_process_restart_preserves_learning" in tests,
+    }
+    problems += [f"product API: {name} failed" for name, ok in checks.items() if not ok]
+    try:
+        report_path = rel(path) if path.is_file() else None
+    except ValueError:
+        report_path = str(path) if path.is_file() else None
+    return {
+        "available": not problems,
+        "report": report_path,
+        "report_sha256": sha(path) if path.is_file() else None,
+        "model_sha256": model,
+        "checks": checks,
+        "problems": problems,
+    }
+
+
+def qualify(
+    neural: dict[str, Any],
+    product: dict[str, Any],
+    api: dict[str, Any],
+    validation_rounds: int,
+    model_digest: str,
+) -> dict[str, Any]:
+    """One promotion decision shared by the L2 gate, the freeze and the report.
+
+    Promotion only depends on the registered comparisons, the real product
+    process report and the budget. It never depends on the freeze itself, on an
+    independent evaluation, or on a single favourable number.
+    """
+
+    def number(source: dict[str, Any], key: str) -> float | None:
+        value = source.get(key)
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            return float(value)
+        return None
+
+    neural_gain = number(neural, "relative_gain")
+    neural_wins = number(neural, "seed_wins")
+    neural_total = number(neural, "seed_total")
+    neural_ci = number(neural, "relative_ci_low")
+    product_gain = number(product, "relative_delta")
+    product_wins = number(product, "seed_wins")
+    product_total = number(product, "seed_total")
+    product_ci = number(product, "relative_ci_low")
+    checks = {
+        "neural relative gain >= 5%": neural_gain is not None
+        and neural_gain >= checker.MIN_GAIN,
+        "neural at least 4/5 seeds": neural_wins is not None
+        and neural_total == len(SEEDS)
+        and neural_wins >= checker.MIN_SEED_WINS,
+        "neural interval lower bound > 0": neural_ci is not None and neural_ci > 0.0,
+        "product relative gain >= 5%": product_gain is not None
+        and product_gain >= checker.MIN_GAIN,
+        "product at least 4/5 seeds": product_wins is not None
+        and product_total == len(SEEDS)
+        and product_wins >= checker.MIN_SEED_WINS,
+        "product interval lower bound > 0": product_ci is not None and product_ci > 0.0,
+        "product API report passed": api.get("available") is True,
+        "model matches the API report": bool(model_digest)
+        and api.get("model_sha256") == model_digest,
+        "validation rounds within budget": isinstance(validation_rounds, int)
+        and 0 <= validation_rounds <= 2,
+    }
+    return {
+        "development_candidate_frozen": bool(model_digest),
+        "promotion_eligible": all(checks.values()),
+        "independent_evaluation": False,
+        "checks": checks,
+        "failed": [name for name, ok in checks.items() if not ok],
+    }
+
 
 
 def main() -> int:
@@ -698,11 +806,11 @@ def main() -> int:
     model_path = ART / "formal" / "models" / f"{L2_CANDIDATE}-final-1101.json"
     l2_metrics = None
     l2_problems: list[str] = []
+    qualification: dict[str, Any] | None = None
     if l2_complete:
         product = summary("product-full", L2_CANDIDATE) or {}
-        product_gain = product.get("relative_delta")
-        product_wins = product.get("seed_wins")
-        product_ci = product.get("relative_ci_low")
+        api = product_api_evidence(ART / "product" / "integration.json")
+        model_digest = sha(model_path) if model_path.is_file() else ""
         l2_evidence, _ = evidence_for_pair(
             "L2",
             L2_CANDIDATE,
@@ -713,44 +821,63 @@ def main() -> int:
             "run_formal.sh train (full-budget finalist vs full-budget L1)",
             {
                 "validation_rounds_used": validation_rounds,
-                "product_api_available": require(ART / "product" / "integration.json"),
-                "product_relative_gain": product_gain,
-                "product_seed_wins": product_wins,
-                "product_ci_low": product_ci,
+                "product_api": api,
+                "product_api_available": api["available"],
+                "product_relative_gain": product.get("relative_delta"),
+                "product_seed_wins": product.get("seed_wins"),
+                "product_seed_total": product.get("seed_total"),
+                "product_ci_low": product.get("relative_ci_low"),
                 "model_artifact": rel(model_path) if model_path.is_file() else "",
-                "model_sha256": sha(model_path) if model_path.is_file() else "",
+                "model_sha256": model_digest,
             },
         )
         l2_metrics = {
             "relative_gain": l2_evidence["relative_gain"],
             "seed_wins": l2_evidence["seed_wins"],
+            "seed_total": l2_evidence.get("seed_total"),
             "ci_low": l2_evidence["ci_relative_low"],
         }
         l2_problems = cross_check("L2", l2_evidence, rust_metrics("neural-full", L2_CANDIDATE))
         validation_modes = {}
-        for mode, prefix in (
-            ("cold_start", "validation"),
-            ("frozen", "validation-frozen"),
-            ("online_from_checkpoint", "validation-online"),
+        for mode, prefix, regime in (
+            ("random_online", "validation", "online"),
+            ("pretrained_online", "validation-online", "online"),
+            ("pretrained_frozen", "validation-frozen", "frozen"),
+            ("random_frozen", "validation-random-frozen", "frozen"),
         ):
             neural = summary(f"{prefix}-neural", L2_CANDIDATE) or {}
             primary = summary(f"{prefix}-primary", L2_CANDIDATE) or {}
             if neural or primary:
                 validation_modes[mode] = {
+                    "regime": regime,
                     "neural_relative_gain": neural.get("relative_delta"),
                     "neural_seed_wins": neural.get("seed_wins"),
                     "primary_relative_gain": primary.get("relative_delta"),
                     "primary_seed_wins": primary.get("seed_wins"),
                 }
         l2_evidence["validation_modes"] = validation_modes
+        pretraining = {}
+        for name, comparison_name in (
+            ("frozen_vs_frozen", "pretrained-frozen-vs-random"),
+            ("online_vs_online", "pretrained-online-vs-random"),
+        ):
+            data = comparison(comparison_name)
+            if data:
+                item = summary(comparison_name, L2_CANDIDATE) or {}
+                pretraining[name] = {
+                    "relative_gain": item.get("relative_delta"),
+                    "seed_wins": item.get("seed_wins"),
+                    "relative_ci_low": item.get("relative_ci_low"),
+                    "baseline": data.get("baseline"),
+                }
+        l2_evidence["pretraining_cells"] = pretraining
+        qualification = qualify(
+            l2_metrics, product, api, validation_rounds, model_digest
+        )
         l2_gate = (
-            l2_metrics["relative_gain"] >= 0.05
-            and l2_metrics["seed_wins"] >= 4
-            and l2_metrics["ci_low"] > 0.0
-            and (product_gain or 0.0) >= 0.05
-            and (product_wins or 0) >= 4
-            and (product_ci or 0.0) > 0.0
-            and l2_evidence["product_api_available"]
+            qualification["promotion_eligible"]
+            and qualification["development_candidate_frozen"]
+            and not l2_problems
         )
         matched = per_family("neural-matched", L2_CANDIDATE)
         full = per_family("neural-full", L2_CANDIDATE)
@@ -771,6 +898,8 @@ def main() -> int:
                         else float(validation_gain) - l2_metrics["relative_gain"]
                     ),
                 },
+                "qualification": qualification,
+                "api_problems": api["problems"],
                 "promotion_gate_passed": l2_gate,
                 "gate_notes": l2_problems or [],
                 "validation_relative_gain": (summary("validation-neural", L2_CANDIDATE) or {}).get("relative_delta"),
@@ -859,6 +988,12 @@ def main() -> int:
                [train_manifest_path] if l3_complete else [])
 
     # ---- S5 freeze ----------------------------------------------------------
+    # The development candidate is frozen even when promotion fails: the freeze
+    # records what was measured and stays ineligible for the Holdout unless the
+    # shared qualification says otherwise. It never feeds the qualification.
+    model_path = ART / "formal" / "models" / f"{L2_CANDIDATE}-final-1101.json"
+    model_digest = sha(model_path) if model_path.is_file() else ""
+    promoted = bool(qualification and qualification["promotion_eligible"])
     freeze = {
         "schema": "rillml-intelligence-freeze-v1",
         "frozen_at": protocol.get("frozen_at"),
@@ -866,27 +1001,50 @@ def main() -> int:
         "l2_candidate": L2_CANDIDATE,
         "l3_candidates": ["transformer_t3", "multihead_mlp", "ssl_transfer"],
         "protocol_sha256": PROTOCOL_SHA,
-        "l2_gate_passed": bool(l2_metrics and l2_metrics["relative_gain"] >= 0.05 and l2_metrics["seed_wins"] >= 4),
+        "development_candidate_frozen": bool(model_digest),
+        "model_artifact": rel(model_path) if model_path.is_file() else "",
+        "model_sha256": model_digest,
+        "l2_gate_passed": promoted,
+        "promotion_eligible": promoted,
+        "independent_evaluation": False,
+        "qualification": qualification,
         "l2_relative_gain": l2_metrics["relative_gain"] if l2_metrics else None,
         "validation_rounds_used": validation_rounds,
         "holdout_started": False,
     }
     freeze_path = EVIDENCE / "S5-freeze.json"
     freeze_path.write_text(json.dumps(freeze, indent=2, sort_keys=True) + "\n")
+    if not model_digest:
+        s5_status = "BLOCKED"
+        s5_blocker = "no final candidate model artifact is bound to the freeze"
+    elif promoted:
+        s5_status = "PASS"
+        s5_blocker = None
+    else:
+        s5_status = "BLOCKED"
+        s5_blocker = (
+            "promotion qualification failed ("
+            + "; ".join((qualification or {}).get("failed", []))
+            + "); the recorded freeze is for reproducibility only and is not eligible for the Holdout"
+        )
     write_gate(
         "S5",
-        "PASS" if freeze["l2_gate_passed"] else "BLOCKED",
+        s5_status,
         {
             "frozen": True,
+            "development_candidate_frozen": bool(model_digest),
+            "holdout_eligible": promoted,
             "freeze_sha256": sha(freeze_path),
             "freeze_artifact": rel(freeze_path),
+            "model_artifact": rel(model_path) if model_path.is_file() else "",
+            "model_sha256": model_digest,
             "holdout_started": False,
-            "l2_gate_passed": freeze["l2_gate_passed"],
-            "blocker": None
-            if freeze["l2_gate_passed"]
-            else "no candidate reached the 5% gate; the recorded freeze is for reproducibility only and is not eligible for the Holdout",
+            "l2_gate_passed": promoted,
+            "promotion_eligible": promoted,
+            "qualification": qualification,
+            "blocker": s5_blocker,
         },
-        [freeze_path],
+        [freeze_path] + ([model_path] if model_path.is_file() else []),
     )
 
     # ---- Independent / real downstream / release gates ---------------------
@@ -1077,35 +1235,78 @@ def write_report(
     if modes:
         lines += [
             "",
-            "| 验证模式 | 主指标增益 | 神经域增益 |",
-            "| --- | --- | --- |",
+            "| 验证单元 | 更新 | 主指标增益 | 神经域增益 |",
+            "| --- | --- | --- | --- |",
         ]
         labels = {
-            "cold_start": "冷启动 + 在线学习",
-            "frozen": "冻结权重推理",
-            "online_from_checkpoint": "从检查点在线更新",
+            "random_online": ("随机初始化 + 在线", "在线"),
+            "pretrained_online": ("预训练 + 在线", "在线"),
+            "pretrained_frozen": ("预训练 + 冻结", "冻结"),
+            "random_frozen": ("随机初始化 + 冻结", "冻结"),
         }
         for mode, item in modes.items():
             primary = item.get("primary_relative_gain")
             neural = item.get("neural_relative_gain")
+            label, regime = labels.get(mode, (mode, item.get("regime", "")))
             lines.append(
-                f"| {labels.get(mode, mode)} | "
+                f"| {label} | {regime} | "
                 f"{'n/a' if primary is None else f'{primary * 100:+.2f}%'} | "
                 f"{'n/a' if neural is None else f'{neural * 100:+.2f}%'} |"
             )
         lines.append("")
-        frozen = modes.get("frozen") or {}
-        frozen_primary = frozen.get("primary_relative_gain")
-        frozen_neural = frozen.get("neural_relative_gain")
-        if (frozen_primary or 0) < 0 or (frozen_neural or 0) < 0:
-            lines.append(
-                "- 冻结推理相对在线基线为负，说明增益主要来自在线适应而非已训练权重的泛化；"
-                "该结果不满足「已训练模型泛化」的晋升条件。"
-            )
-        lines.append(
-            "- 冻结行不回写权重，而基线仍在验证流中在线学习，因此该行只用于衡量"
-            "「已训练模型泛化」，不作为晋升门槛；晋升判定仍使用已注册的在线协议。"
+        pretraining = (
+            (by_id.get("L2") or {}).get("evidence", {}).get("pretraining_cells") or {}
         )
+        if pretraining:
+            lines += [
+                "| 预训练对照 | 口径 | 神经域增益 | 胜出 |",
+                "| --- | --- | --- | --- |",
+            ]
+            for name, label in (
+                ("frozen_vs_frozen", "预训练 vs 随机"),
+                ("online_vs_online", "预训练 vs 随机"),
+            ):
+                item = pretraining.get(name) or {}
+                regime = "冻结对冻结" if name == "frozen_vs_frozen" else "在线对在线"
+                gain = item.get("relative_gain")
+                wins = item.get("seed_wins")
+                lines.append(
+                    f"| {label} | {regime} | "
+                    f"{'n/a' if gain is None else f'{gain * 100:+.2f}%'} | "
+                    f"{'n/a' if wins is None else f'{wins}/5'} |"
+                )
+            lines.append("")
+        lines.append(
+            "- 旧报告的「冻结 -9.17%」是冻结候选对在线基线，口径不一致，不能用于判断预训练"
+            "是否有用；预训练效果只从同口径（冻结对冻结、在线对在线）的对照读取。"
+        )
+        lines.append(
+            "- 冻结单元不回写权重；晋升判定仍使用已注册的在线协议，冻结单元只用于诊断泛化。"
+        )
+        cells = load(ART / "analysis" / "analysis-validation-cells.json")
+        if isinstance(cells, dict) and cells.get("cells"):
+            lines += [
+                "",
+                "| 单元 | 冷启动 | 稳态 | 最差块 | 最差块后恢复 | 最差组 |",
+                "| --- | --- | --- | --- | --- | --- |",
+            ]
+            for name, item in cells["cells"].items():
+                label = {
+                    "random_online": "随机 + 在线",
+                    "pretrained_online": "预训练 + 在线",
+                    "pretrained_frozen": "预训练 + 冻结",
+                    "random_frozen": "随机 + 冻结",
+                }.get(name, name)
+
+                def fmt(value):
+                    return "n/a" if value is None else f"{value:.4f}"
+
+                lines.append(
+                    f"| {label} | {fmt(item.get('cold_start'))} | "
+                    f"{fmt(item.get('steady_state'))} | {fmt(item.get('worst_block'))} | "
+                    f"{fmt(item.get('recovery_after_worst'))} | "
+                    f"{item.get('worst_family') or 'n/a'} |"
+                )
     diagnostics = (by_id.get("L2") or {}).get("evidence", {}).get("diagnostics") or {}
     if diagnostics:
         lines += [

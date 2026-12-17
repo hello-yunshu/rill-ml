@@ -11,6 +11,8 @@
 pub mod bandit;
 pub mod memory;
 pub mod neural;
+pub mod residual;
 pub mod tensor;
 
 pub use neural::{MultiHeadMlp, TinyMlp};
+pub use residual::{BaselineRls, ResidualMode, ResidualPolicy};

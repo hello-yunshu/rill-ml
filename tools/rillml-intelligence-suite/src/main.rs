@@ -2,6 +2,7 @@
 //! experiments, analysis and preflight measurements.
 
 mod corrections;
+mod conformance;
 mod env;
 mod generate;
 mod harness;
@@ -113,10 +114,17 @@ enum Command {
         /// Write the final adapted model snapshot for evidence binding.
         #[arg(long)]
         dump_model: Option<PathBuf>,
+        /// Write the versioned residual export consumed by the production runtime.
+        #[arg(long)]
+        export_model: Option<PathBuf>,
+        /// Write a deterministic inference/update conformance trace for the runtime.
+        #[arg(long)]
+        dump_conformance: Option<PathBuf>,
         /// Restore policy weights from a dumped snapshot before the run.
         #[arg(long)]
         init_weights: Option<PathBuf>,
-        /// Evaluate a restored checkpoint without any weight updates.
+        /// Evaluate without any weight updates. Combine with --init-weights to
+        /// freeze a checkpoint, or use alone for the random-init frozen control.
         #[arg(long)]
         freeze_weights: bool,
         #[arg(long)]
@@ -146,6 +154,9 @@ enum Command {
     Reliability {
         #[arg(long)]
         protocol: PathBuf,
+        /// Load the final versioned export instead of the registry reference.
+        #[arg(long)]
+        model: Option<PathBuf>,
         #[arg(long)]
         out: PathBuf,
     },
@@ -275,6 +286,8 @@ fn main() {
             learning_rate,
             pretrain_cache,
             dump_model,
+            export_model,
+            dump_conformance,
             init_weights,
             freeze_weights,
             out,
@@ -355,9 +368,6 @@ fn main() {
             } else {
                 None
             };
-            if freeze_weights && init_source.is_none() {
-                return Err("--freeze-weights requires --init-weights".into());
-            }
             let spec = harness::RunSpec {
                 stage: stage.clone(),
                 split,
@@ -386,6 +396,28 @@ fn main() {
                 });
                 write_json(path, &payload)?;
                 println!("model dump -> {}", path.display());
+            }
+            if export_model.is_some() || dump_conformance.is_some() {
+                let snapshot = policy.snapshot().ok_or("candidate has no snapshot")?;
+                let wrapper = json!({
+                    "schema": "rillml-intelligence-model-v1",
+                    "state": snapshot,
+                });
+                let bytes = serde_json::to_vec(&wrapper).map_err(|e| e.to_string())?;
+                let residual = rill_intelligence::ResidualPolicy::from_bytes(&bytes)?;
+                let export = residual.to_export_bytes()?;
+                if let Some(path) = &export_model {
+                    if let Some(parent) = path.parent() {
+                        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+                    }
+                    fs::write(path, &export).map_err(|e| e.to_string())?;
+                    println!("residual export -> {} ({} bytes)", path.display(), export.len());
+                }
+                if let Some(path) = &dump_conformance {
+                    let trace = conformance::trace(&residual, &export)?;
+                    write_json(path, &trace)?;
+                    println!("conformance trace -> {}", path.display());
+                }
             }
             let value = serde_json::to_value(&report).map_err(|e| e.to_string())?;
             write_json(&out, &value)?;
@@ -421,14 +453,20 @@ fn main() {
             println!("{}", serde_json::to_string_pretty(&comparisons).unwrap());
             Ok(())
         })(),
-        Command::Reliability { protocol, out } => (|| -> Result<(), String> {
+        Command::Reliability { protocol, model, out } => (|| -> Result<(), String> {
             let protocol = Protocol::load(&protocol)?;
+            let candidate = match model {
+                Some(path) => reliability::Candidate::from_export(&path.to_string_lossy())?,
+                None => reliability::Candidate::registry(),
+            };
             let report = json!({
                 "schema": "rillml-intelligence-preflight-v1",
-                "lifecycle": reliability::lifecycle(&protocol)?,
-                "feedback_attacks": reliability::feedback_attacks(&protocol)?,
-                "isolation": reliability::instance_isolation(&protocol)?,
-                "resources": reliability::resources(&protocol)?,
+                "model_artifact": candidate.model_path,
+                "model_sha256": candidate.model_sha256,
+                "lifecycle": reliability::lifecycle(&protocol, &candidate)?,
+                "feedback_attacks": reliability::feedback_attacks(&protocol, &candidate)?,
+                "isolation": reliability::instance_isolation(&protocol, &candidate)?,
+                "resources": reliability::resources(&protocol, &candidate)?,
             });
             write_json(&out, &report)?;
             println!("{}", serde_json::to_string_pretty(&report).unwrap());

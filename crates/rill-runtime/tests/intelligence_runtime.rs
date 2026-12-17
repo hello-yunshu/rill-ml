@@ -423,6 +423,120 @@ fn real_process_restart_preserves_learning() {
 }
 
 #[test]
+fn residual_runtime_matches_training_conformance() {
+    let (Ok(model_path), Ok(trace_path)) = (
+        std::env::var("RILLML_RESIDUAL_MODEL"),
+        std::env::var("RILLML_RESIDUAL_CONFORMANCE"),
+    ) else {
+        eprintln!("residual conformance replay skipped: no exported model in this environment");
+        return;
+    };
+    let model = std::fs::read(&model_path).expect("model");
+    let digest = sha256_hex(&model);
+    let trace: Value =
+        serde_json::from_slice(&std::fs::read(&trace_path).expect("trace")).expect("trace json");
+    assert_eq!(trace["model_sha256"].as_str().unwrap(), digest);
+    let binary = PathBuf::from(env!("CARGO_BIN_EXE_rill-intelligence-runtime"));
+    let directory = tempfile::tempdir().expect("tempdir");
+    let state = directory.path().join("state");
+    let mut process = Process::start(&binary, Path::new(&model_path), &digest, &state);
+
+    let decisions = trace["decisions"].as_array().expect("decisions");
+    let mut generation = 0u64;
+    let mut first_generation = 0u64;
+    for (index, decision) in decisions.iter().enumerate() {
+        let context: Vec<f64> = serde_json::from_value(decision["context"].clone()).unwrap();
+        let actions = residual_actions(&context);
+        let response = process.request(&envelope(
+            "p1",
+            &format!("c{index}"),
+            generation,
+            RuntimeRequestV3::Decide {
+                context: json!({"actions": actions}),
+                deterministic_seed: Some(1),
+            },
+        ));
+        generation = response.state_generation;
+        if index == 0 {
+            first_generation = generation;
+        }
+        let output = match response.response {
+            RuntimeResponseBodyV3::Result { output } => output,
+            other => panic!("unexpected decide response: {other:?}"),
+        };
+        let expected: Vec<f64> = serde_json::from_value(decision["scores"].clone()).unwrap();
+        for (action, expected) in expected.iter().enumerate() {
+            let actual = output["scores"][action]["score"].as_f64().unwrap();
+            assert!(
+                (actual - expected).abs() < 1e-9,
+                "decision {index} action {action}: runtime {actual} trace {expected}"
+            );
+        }
+        assert_eq!(output["selectedActionId"], decision["selected"]);
+    }
+
+    let update = &trace["update"];
+    let selected = update["actionId"].as_str().unwrap();
+    let feedback = process.request(&envelope(
+        "p1",
+        "f0",
+        generation,
+        RuntimeRequestV3::Feedback {
+            decision_id: "c0".into(),
+            selected_action_id: selected.into(),
+            reward: update["reward"].as_f64().unwrap(),
+            outcome_time_ms: 10,
+            generation: first_generation,
+        },
+    ));
+    match feedback.response {
+        RuntimeResponseBodyV3::Result { output } => {
+            assert_eq!(
+                output["learned"], true,
+                "feedback was not applied: {output}"
+            );
+        }
+        other => panic!("unexpected feedback response: {other:?}"),
+    }
+    generation = feedback.state_generation;
+
+    let context: Vec<f64> = serde_json::from_value(update["context"].clone()).unwrap();
+    let response = process.request(&envelope(
+        "p1",
+        "after",
+        generation,
+        RuntimeRequestV3::Decide {
+            context: json!({"actions": residual_actions(&context)}),
+            deterministic_seed: Some(1),
+        },
+    ));
+    let output = match response.response {
+        RuntimeResponseBodyV3::Result { output } => output,
+        other => panic!("unexpected post-update response: {other:?}"),
+    };
+    let expected: Vec<f64> = serde_json::from_value(update["scoresAfter"].clone()).unwrap();
+    for (action, expected) in expected.iter().enumerate() {
+        let actual = output["scores"][action]["score"].as_f64().unwrap();
+        assert!(
+            (actual - expected).abs() < 1e-9,
+            "post-update action {action}: runtime {actual} trace {expected}"
+        );
+    }
+    process.stop();
+}
+
+fn residual_actions(context: &[f64]) -> Vec<Value> {
+    (0..6)
+        .map(|action| {
+            let mut features = vec![0.0; 24];
+            features[..18].copy_from_slice(&context[..18]);
+            features[18 + action] = 1.0;
+            json!({"id": format!("a{action}"), "features": features})
+        })
+        .collect()
+}
+
+#[test]
 fn runtime_snapshot_round_trips_json() {
     let engine = build_engine(handler());
     decide(&engine, "p1", "d1", 0);

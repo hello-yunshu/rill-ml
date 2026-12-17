@@ -192,9 +192,19 @@ cmd_train() {
     for candidate in $RELIABILITY_CANDIDATES; do
       echo "run_one '$LOGS/reliability-$candidate-$seed.log' '$A/formal/reliability/$candidate-$seed.json' $candidate $seed reliability train 375 384 --learning-rate 0.1 --dump-model '$A/formal/models/$candidate-$seed.json'" >>"$queue"
     done
-    echo "run_one '$LOGS/finalist-tiny_mlp_residual-$seed.log' '$A/formal/finalist/tiny_mlp_residual-$seed.json' tiny_mlp_residual $seed finalist train 1500 384 --hidden 40 --learning-rate 0.1 --dump-model '$A/formal/models/tiny_mlp_residual-final-$seed.json'" >>"$queue"
+    echo "run_one '$LOGS/finalist-tiny_mlp_residual-$seed.log' '$A/formal/finalist/tiny_mlp_residual-$seed.json' tiny_mlp_residual $seed finalist train 1500 384 --hidden 40 --learning-rate 0.1 --dump-model '$A/formal/models/tiny_mlp_residual-final-$seed.json' --export-model '$A/formal/models/tiny_mlp_residual-final-$seed.export.json' --dump-conformance '$A/formal/models/tiny_mlp_residual-final-$seed.conformance.json'" >>"$queue"
   done
   run_pool neural "$queue" || die "neural/capacity/reliability sweep failed"
+  # Reliability must measure the artifact the runtime actually loads.
+  local export seed
+  seed=$(printf '%s\n' $SEEDS | head -1)
+  export="$A/formal/models/tiny_mlp_residual-final-$seed.export.json"
+  if [ -f "$export" ]; then
+    "$SUITE" reliability --protocol "$PROTO" --model "$export" --out "$A/preflight.json" \
+      >"$LOGS/preflight-export.log" 2>&1 \
+      || die "exported-model preflight failed"
+    echo "preflight: reloaded from $(basename "$export")"
+  fi
   {
     echo "formal sweep $(date -u +%FT%TZ)"
     for directory in l1 matched neural capacity reliability finalist; do
@@ -218,20 +228,33 @@ cmd_validate() {
     echo "run_one '$LOGS/validation-tiny_mlp_residual-$seed.log' '$A/validation/tiny_mlp_residual-$seed.json' tiny_mlp_residual $seed validation validation 300 384 --hidden 40 --learning-rate 0.1 --dump-model '$A/validation/models/tiny_mlp_residual-$seed.json'" >>"$queue"
   done
   run_pool validation "$queue" || die "validation round failed"
-  # Same registered round, two extra evaluation modes for the frozen finalist:
-  #   frozen  -> restore the full-budget checkpoint, no weight updates
-  #   online  -> restore it and keep learning (delayed feedback)
-  for mode in frozen online; do
+  # Same registered round, four cells: {pretrained, random} x {frozen, online}.
+  # Baselines are re-run inside each regime so that frozen is compared with
+  # frozen and online with online; the earlier frozen-versus-online number is
+  # kept only for historical comparability.
+  for seed in $SEEDS; do
+    echo "run_one '$LOGS/validation-strong_simple-$seed.log' '$A/validation/strong_simple-$seed.json' strong_simple $seed validation validation 300 384" >>"$queue"
+  done
+  for mode in online frozen random-frozen; do
     mkdir -p "$A/validation-$mode"
     : >"$queue"
     for seed in $SEEDS; do
       local extra=""
-      [ "$mode" = frozen ] && extra="--freeze-weights"
-      echo "run_one '$LOGS/validation-$mode-tiny_mlp_residual-$seed.log' '$A/validation-$mode/tiny_mlp_residual-$seed.json' tiny_mlp_residual $seed validation validation 300 384 --hidden 40 --learning-rate 0.1 --init-weights '$A/formal/models/tiny_mlp_residual-final-$seed.json' $extra" >>"$queue"
+      local frozen=""
+      case $mode in
+        online) extra="--init-weights '$A/formal/models/tiny_mlp_residual-final-$seed.json'" ;;
+        frozen) extra="--init-weights '$A/formal/models/tiny_mlp_residual-final-$seed.json' --freeze-weights" ;;
+        random-frozen) extra="--freeze-weights" ;;
+      esac
+      [ "$mode" = frozen ] && frozen="--freeze-weights"
+      [ "$mode" = random-frozen ] && frozen="--freeze-weights"
+      echo "run_one '$LOGS/validation-$mode-tiny_mlp_residual-$seed.log' '$A/validation-$mode/tiny_mlp_residual-$seed.json' tiny_mlp_residual $seed validation validation 300 384 --hidden 40 --learning-rate 0.1 $extra" >>"$queue"
+      echo "run_one '$LOGS/validation-$mode-discounted_linucb-$seed.log' '$A/validation-$mode/discounted_linucb-$seed.json' discounted_linucb $seed validation validation 300 384 $frozen" >>"$queue"
+      echo "run_one '$LOGS/validation-$mode-strong_simple-$seed.log' '$A/validation-$mode/strong_simple-$seed.json' strong_simple $seed validation validation 300 384 $frozen" >>"$queue"
     done
-    run_pool "validation-$mode" "$queue" || die "validation $mode mode failed"
+    run_pool "validation-$mode" "$queue" || die "validation $mode failed"
   done
-  echo "validate: one round recorded (cold start, frozen inference and online update reported separately)"
+  echo "validate: one round recorded for the four init/update cells with same-regime baselines"
 }
 
 cmd_aggregate() {
@@ -262,42 +285,84 @@ cmd_aggregate() {
     --out "$A/analysis/analysis-reliability.json" >"$LOGS/analyze-reliability.log" 2>&1 || die "analysis reliability failed"
   for mode in frozen online; do
     [ -d "$A/validation-$mode" ] || continue
-    "$SUITE" analyze $common --runs "$A/validation-$mode" --baseline-runs "$A/validation" \
+    "$SUITE" analyze $common --runs "$A/validation-$mode" --baseline-runs "$A/validation-$mode" \
       --baseline discounted_linucb --scope primary \
       --out "$A/analysis/analysis-validation-$mode-primary.json" >"$LOGS/analyze-validation-$mode-primary.log" 2>&1 || die "analysis validation $mode primary failed"
-    "$SUITE" analyze $common --runs "$A/validation-$mode" --baseline-runs "$A/validation" \
+    "$SUITE" analyze $common --runs "$A/validation-$mode" --baseline-runs "$A/validation-$mode" \
       --baseline discounted_linucb --scope neural \
       --out "$A/analysis/analysis-validation-$mode-neural.json" >"$LOGS/analyze-validation-$mode-neural.log" 2>&1 || die "analysis validation $mode neural failed"
+    "$SUITE" analyze $common --runs "$A/validation-$mode" --baseline-runs "$A/validation-$mode" \
+      --baseline strong_simple --scope primary \
+      --out "$A/analysis/analysis-validation-$mode-vs-strong_simple.json" >"$LOGS/analyze-validation-$mode-vs-strong_simple.log" 2>&1 || die "analysis validation $mode strong_simple failed"
   done
+  # Pretraining effect is only claimed within one update regime.
+  for cell in frozen online; do
+    local random=validation
+    [ "$cell" = frozen ] && random=validation-random-frozen
+    [ -d "$A/validation-$cell" ] && [ -d "$A/$random" ] || continue
+    "$SUITE" analyze $common --runs "$A/validation-$cell" --baseline-runs "$A/$random" \
+      --baseline tiny_mlp_residual --scope neural \
+      --out "$A/analysis/analysis-pretrained-$cell-vs-random.json" >"$LOGS/analyze-pretrained-$cell.log" 2>&1 || die "analysis pretrained $cell failed"
+  done
+  if [ -d "$A/validation-random-frozen" ]; then
+    "$SUITE" analyze $common --runs "$A/validation-random-frozen" --baseline-runs "$A/validation-random-frozen" \
+      --baseline discounted_linucb --scope primary \
+      --out "$A/analysis/analysis-validation-random-frozen-primary.json" >"$LOGS/analyze-validation-random-frozen.log" 2>&1 || die "analysis random frozen failed"
+  fi
   if [ -d "$A/validation" ]; then
     "$SUITE" analyze $common --runs "$A/validation" --baseline discounted_linucb --scope primary \
       --out "$A/analysis/analysis-validation-primary.json" >"$LOGS/analyze-validation-primary.log" 2>&1 || die "analysis validation primary failed"
     "$SUITE" analyze $common --runs "$A/validation" --baseline discounted_linucb --scope neural \
       --out "$A/analysis/analysis-validation-neural.json" >"$LOGS/analyze-validation-neural.log" 2>&1 || die "analysis validation neural failed"
+    "$SUITE" analyze $common --runs "$A/validation" --baseline strong_simple --scope primary \
+      --out "$A/analysis/analysis-validation-vs-strong_simple.json" >"$LOGS/analyze-validation-vs-strong_simple.log" 2>&1 || die "analysis validation strong_simple failed"
   fi
+  python3 "$ROOT/research/1.10-intelligence/scripts/cell_profile.py" --artifacts "$A" \
+    --out "$A/analysis/analysis-validation-cells.json" >"$LOGS/cell-profile.log" 2>&1 \
+    || die "cell profile failed"
   echo "aggregate: $(ls "$A/analysis" | wc -l) analyses written"
 }
 
 cmd_product() {
   mkdir -p "$A/product" "$LOGS"
   local status=0
-  cargo test --manifest-path "$ROOT/Cargo.toml" -p rill-runtime --test intelligence_runtime \
-    >"$LOGS/product-integration.log" 2>&1 || status=$?
+  local seed
+  seed=$(printf '%s\n' $SEEDS | head -1)
+  local model="$A/formal/models/tiny_mlp_residual-final-$seed.export.json"
+  local trace="$A/formal/models/tiny_mlp_residual-final-$seed.conformance.json"
+  if [ -f "$model" ] && [ -f "$trace" ]; then
+    RILLML_RESIDUAL_MODEL="$model" RILLML_RESIDUAL_CONFORMANCE="$trace" \
+      cargo test --manifest-path "$ROOT/Cargo.toml" -p rill-runtime --test intelligence_runtime \
+      >"$LOGS/product-integration.log" 2>&1 || status=$?
+  else
+    echo "product: no exported finalist model; the runtime parity check cannot run" \
+      >"$LOGS/product-integration.log"
+    status=1
+  fi
   python3 - "$A/product/integration.json" "$status" "$LOGS/product-integration.log" \
-    "$A/preflight.json" <<'PY'
+    "$A/preflight.json" "$model" "$trace" <<'PY'
 import hashlib, json, re, sys
 
-out, status, log, preflight = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4]
+out, status, log, preflight, model_path, trace_path = sys.argv[1:7]
 text = open(log, encoding="utf-8", errors="replace").read()
 tests = sorted(set(re.findall(r"test (\w+) \.\.\. ok", text)))
+
+def digest(path):
+    try:
+        return hashlib.sha256(open(path, "rb").read()).hexdigest()
+    except OSError:
+        return None
+
 pre = json.load(open(preflight))
 lifecycle = pre.get("lifecycle", {})
 resources = pre.get("resources", {})
+parity = "residual_runtime_matches_training_conformance" in tests
 payload = {
     "schema": "rillml-intelligence-product-integration-v1",
-    "passed": status == 0 and bool(tests),
+    "passed": status == 0 and bool(tests) and parity,
     "behavior_related_tests_passed": status == 0 and bool(tests),
     "ipc_available": "real_process_restart_preserves_learning" in tests,
+    "conformance_parity": parity,
     "instances": int(resources.get("instances_measured", 0)),
     "state_lifecycle_passed": lifecycle.get("passed") is True,
     "feedback_attack_passed": pre.get("feedback_attacks", {}).get("passed") is True,
@@ -307,6 +372,10 @@ payload = {
     "candidate_mode": lifecycle.get("candidate_mode"),
     "candidate_hidden": lifecycle.get("candidate_hidden"),
     "candidate_config_sha256": lifecycle.get("candidate_config_sha256"),
+    "model_artifact": model_path,
+    "model_sha256": digest(model_path),
+    "conformance_artifact": trace_path,
+    "conformance_sha256": digest(trace_path),
     "tests": tests,
     "command": "cargo test -p rill-runtime --test intelligence_runtime",
     "exit_code": status,
