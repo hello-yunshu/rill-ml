@@ -50,11 +50,6 @@ on:
         required: false
         default: false
         type: boolean
-      generate_api_baseline:
-        description: Manually regenerate api-baseline/*.txt with the pinned tooling and upload the artifact (never pushes)
-        required: false
-        default: false
-        type: boolean
 
 permissions:
   contents: read
@@ -304,16 +299,6 @@ jobs:
       - name: Record resolved cargo-public-api version
         run: cargo public-api --version
       - uses: Swatinem/rust-cache@v2 # v2
-      - name: Generate baseline artifact for review (pull requests only)
-        if: github.event_name == 'pull_request'
-        run: python3 scripts/generate_api_baseline.py --generate
-      - name: Upload generated baseline
-        if: github.event_name == 'pull_request'
-        uses: actions/upload-artifact@v4
-        with:
-          name: api-baseline
-          path: api-baseline/
-          if-no-files-found: error
       - name: Verify Stable-crate public API baseline
         run: python3 scripts/generate_api_baseline.py --verify
 

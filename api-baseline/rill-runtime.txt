@@ -121,6 +121,19 @@ pub rill_runtime::HandlerPackInspection::module_size: u64
 pub rill_runtime::HandlerPackInspection::publisher_key_id: alloc::string::String
 pub rill_runtime::HandlerPackInspection::signature_verified: bool
 pub rill_runtime::HandlerPackInspection::version: alloc::string::String
+pub struct rill_runtime::IntelligenceConfig
+pub rill_runtime::IntelligenceConfig::enabled: bool
+pub rill_runtime::IntelligenceConfig::expected_model_sha256: alloc::string::String
+pub rill_runtime::IntelligenceConfig::model: alloc::vec::Vec<u8>
+pub struct rill_runtime::IntelligenceHandler
+impl rill_runtime::IntelligenceHandler
+pub fn rill_runtime::IntelligenceHandler::fresh(bool, rill_intelligence::bandit::BanditConfig) -> core::result::Result<Self, rill_runtime::StatefulHandlerErrorV2>
+pub fn rill_runtime::IntelligenceHandler::initial_state(&self) -> alloc::vec::Vec<u8>
+pub fn rill_runtime::IntelligenceHandler::load(rill_runtime::IntelligenceConfig) -> core::result::Result<Self, rill_runtime::StatefulHandlerErrorV2>
+pub fn rill_runtime::IntelligenceHandler::model_sha256(&self) -> &str
+impl rill_runtime::StatefulHandlerV2 for rill_runtime::IntelligenceHandler
+pub fn rill_runtime::IntelligenceHandler::handle(&self, &[u8], &[u8], core::option::Option<u64>) -> core::result::Result<rill_runtime::StatefulHandlerResultV2, rill_runtime::StatefulHandlerErrorV2>
+pub fn rill_runtime::IntelligenceHandler::metadata(&self) -> &rill_runtime::StatefulHandlerMetadataV2
 pub struct rill_runtime::InvokeError
 impl rill_runtime::InvokeError
 pub fn rill_runtime::InvokeError::detail(&self) -> core::option::Option<&str>
@@ -284,6 +297,11 @@ pub fn rill_runtime::WasmStatefulHandlerV2::metadata(&self) -> &rill_runtime::St
 pub const rill_runtime::CONFIGURE_FUEL: u64
 pub const rill_runtime::EPOCH_DEADLINE: u64
 pub const rill_runtime::EPOCH_TICK_INTERVAL: core::time::Duration
+pub const rill_runtime::INTELLIGENCE_CAPABILITIES: [&str; 2]
+pub const rill_runtime::INTELLIGENCE_CONTEXT_FEATURES: usize
+pub const rill_runtime::INTELLIGENCE_EXPLORATION_BONUS: f64
+pub const rill_runtime::INTELLIGENCE_HANDLER_ID: &str
+pub const rill_runtime::INTELLIGENCE_STATE_SCHEMA_VERSION: u32
 pub const rill_runtime::INVOKE_FUEL: u64
 pub const rill_runtime::LINEAR_REGRESSION_CAPABILITY: &str
 pub const rill_runtime::MAX_DETAIL_BYTES: usize
@@ -307,6 +325,9 @@ pub fn rill_runtime::WasmInvokeHandler::invoke(&self, &str, &serde_json::value::
 pub trait rill_runtime::StatefulHandlerV2: core::marker::Send + core::marker::Sync + core::fmt::Debug
 pub fn rill_runtime::StatefulHandlerV2::handle(&self, &[u8], &[u8], core::option::Option<u64>) -> core::result::Result<rill_runtime::StatefulHandlerResultV2, rill_runtime::StatefulHandlerErrorV2>
 pub fn rill_runtime::StatefulHandlerV2::metadata(&self) -> &rill_runtime::StatefulHandlerMetadataV2
+impl rill_runtime::StatefulHandlerV2 for rill_runtime::IntelligenceHandler
+pub fn rill_runtime::IntelligenceHandler::handle(&self, &[u8], &[u8], core::option::Option<u64>) -> core::result::Result<rill_runtime::StatefulHandlerResultV2, rill_runtime::StatefulHandlerErrorV2>
+pub fn rill_runtime::IntelligenceHandler::metadata(&self) -> &rill_runtime::StatefulHandlerMetadataV2
 impl rill_runtime::StatefulHandlerV2 for rill_runtime::WasmStatefulHandlerV2
 pub fn rill_runtime::WasmStatefulHandlerV2::handle(&self, &[u8], &[u8], core::option::Option<u64>) -> core::result::Result<rill_runtime::StatefulHandlerResultV2, rill_runtime::StatefulHandlerErrorV2>
 pub fn rill_runtime::WasmStatefulHandlerV2::metadata(&self) -> &rill_runtime::StatefulHandlerMetadataV2
@@ -316,8 +337,8 @@ pub fn rill_runtime::build_signed_handler_pack(&rill_runtime_protocol::HandlerPa
 pub fn rill_runtime::build_signed_model_pack(&rill_runtime_protocol::ModelPackManifest, &serde_json::value::Value, &ed25519_dalek::signing::SigningKey) -> core::result::Result<alloc::vec::Vec<u8>, rill_runtime::ModelPackError>
 pub fn rill_runtime::canonical_json(&[u8]) -> core::result::Result<alloc::vec::Vec<u8>, rill_runtime::ArchiveError>
 pub fn rill_runtime::effective_capabilities(&[alloc::string::String], &[alloc::string::String]) -> core::result::Result<alloc::vec::Vec<alloc::string::String>, rill_runtime::HandlerLoadError>
-pub fn rill_runtime::load_handler_pack<R: alloc::io::read::Read + core::io::seek::Seek>(R, &rill_runtime::TrustStore) -> core::result::Result<(rill_runtime::LoadedHandlerPack, rill_runtime::HandlerPackInspection), rill_runtime::HandlerPackError>
-pub fn rill_runtime::load_model_pack<R: alloc::io::read::Read + core::io::seek::Seek>(R, &rill_runtime::TrustStore) -> core::result::Result<(rill_runtime::LoadedModelPack, rill_runtime::ModelPackInspection), rill_runtime::ModelPackError>
+pub fn rill_runtime::load_handler_pack<R: std::io::Read + core::io::seek::Seek>(R, &rill_runtime::TrustStore) -> core::result::Result<(rill_runtime::LoadedHandlerPack, rill_runtime::HandlerPackInspection), rill_runtime::HandlerPackError>
+pub fn rill_runtime::load_model_pack<R: std::io::Read + core::io::seek::Seek>(R, &rill_runtime::TrustStore) -> core::result::Result<(rill_runtime::LoadedModelPack, rill_runtime::ModelPackInspection), rill_runtime::ModelPackError>
 pub fn rill_runtime::sign_release_index(rill_runtime_protocol::ReleaseIndexPayload, &ed25519_dalek::signing::SigningKey) -> core::result::Result<rill_runtime_protocol::SignedReleaseIndex, rill_runtime::ReleaseIndexError>
 pub fn rill_runtime::sign_release_index_with_generation(rill_runtime_protocol::ReleaseIndexPayload, u64, &ed25519_dalek::signing::SigningKey) -> core::result::Result<rill_runtime_protocol::SignedReleaseIndexWithGenerationV1, rill_runtime::ReleaseIndexError>
 pub fn rill_runtime::trust_metadata_digest(&rill_runtime_protocol::TrustMetadataV1) -> core::result::Result<alloc::string::String, rill_runtime::ReleaseIndexError>
