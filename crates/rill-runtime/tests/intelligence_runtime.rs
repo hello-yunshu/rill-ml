@@ -309,9 +309,30 @@ struct Process {
     reader: BufReader<std::process::ChildStdout>,
 }
 
+/// Spawn a command for the runtime binary, honouring the cross-architecture
+/// gate's `RILL_RUNTIME_EXEC_PREFIX` (see `tests/runtime_process.rs`): a guest
+/// that `execve`s a foreign ELF cannot rely on QEMU intercepting the child, so
+/// the gate points tests at the host-native QEMU interpreter instead.
+fn runtime_command(binary: &Path) -> Command {
+    match std::env::var_os("RILL_RUNTIME_EXEC_PREFIX") {
+        Some(prefix) if !prefix.is_empty() => {
+            let prefix = prefix.to_string_lossy();
+            let mut parts = prefix.split_whitespace().map(str::to_owned);
+            let mut command =
+                Command::new(parts.next().expect("RILL_RUNTIME_EXEC_PREFIX is empty"));
+            for part in parts {
+                command.arg(part);
+            }
+            command.arg(binary);
+            command
+        }
+        _ => Command::new(binary),
+    }
+}
+
 impl Process {
     fn start(binary: &Path, model: &Path, digest: &str, state: &Path) -> Self {
-        let mut child = Command::new(binary)
+        let mut child = runtime_command(binary)
             .arg("--enabled")
             .arg("--model")
             .arg(model)
