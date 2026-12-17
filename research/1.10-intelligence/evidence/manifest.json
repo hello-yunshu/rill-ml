@@ -1019,7 +1019,7 @@
     "id": "L1",
     "status": "PASS",
     "path": "L1.json",
-    "sha256": "0239bbfd10cf3a94c3b3904043ea48360e9b915b22e9ab629aadade1cfbaec5c",
+    "sha256": "d4e0634bbbd79eaae0d53e4de5df8ac75ccbdc368876f5868c85f1150cd84d35",
     "evidence": {
       "gate": "L1",
       "status": "PASS",
@@ -1236,7 +1236,7 @@
       "best_candidate": "discounted_linucb",
       "best_candidate_score": 0.8254840919540536,
       "provenance": {
-        "source_sha": "9f6aa58141dd0e020f0ef0b3a908d995ce10c5ab",
+        "source_sha": "73fd89f994345698f1365b8c09e0394671d89cf2",
         "protocol_sha256": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
         "dataset_manifest": "research-artifacts/1.10-intelligence/corpus/train/manifest-train.json",
         "dataset_manifest_sha256": "6142b27b5cab1104817fd1acdfd87e899a572c4db604a45282709e4e104da546",
@@ -1258,7 +1258,7 @@
     "id": "L2",
     "status": "FAIL",
     "path": "L2.json",
-    "sha256": "ed194fa828459df9a7378b208546d600d5b9f82082b5e90b7f549f996d60bf5a",
+    "sha256": "6823c2cbfef9aa694dc33f01ba3810b6f0992e0010939145ac6c0ebbaa788c69",
     "evidence": {
       "gate": "L2",
       "status": "FAIL",
@@ -1307,7 +1307,7 @@
         }
       ],
       "provenance": {
-        "source_sha": "9f6aa58141dd0e020f0ef0b3a908d995ce10c5ab",
+        "source_sha": "73fd89f994345698f1365b8c09e0394671d89cf2",
         "protocol_sha256": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
         "dataset_manifest": "research-artifacts/1.10-intelligence/corpus/train/manifest-train.json",
         "dataset_manifest_sha256": "6142b27b5cab1104817fd1acdfd87e899a572c4db604a45282709e4e104da546",
@@ -1415,7 +1415,7 @@
     "id": "L3",
     "status": "PASS",
     "path": "L3.json",
-    "sha256": "a489ce9cf657ac338a0fe903c37eb8cc342fc23a84a301156b81c3af8cdf774e",
+    "sha256": "df8d84a5742f76408f85024208d022794c8f4427b6d3611f5271056894ce755e",
     "evidence": {
       "gate": "L3",
       "status": "PASS",
@@ -1503,7 +1503,7 @@
         }
       ],
       "provenance": {
-        "source_sha": "9f6aa58141dd0e020f0ef0b3a908d995ce10c5ab",
+        "source_sha": "73fd89f994345698f1365b8c09e0394671d89cf2",
         "protocol_sha256": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
         "dataset_manifest": "research-artifacts/1.10-intelligence/corpus/train/manifest-train.json",
         "dataset_manifest_sha256": "6142b27b5cab1104817fd1acdfd87e899a572c4db604a45282709e4e104da546",
@@ -1610,11 +1610,11 @@
     "id": "S6",
     "status": "BLOCKED",
     "path": "S6.json",
-    "sha256": "3827ec5c134ba557a70ea07b32935b0eea83cabbc749479e2743ede575b242be",
+    "sha256": "d01cc9917050d20520410b0c50dc7c7886a9cdb86513a4254947c1ca22f0b902",
     "evidence": {
       "gate": "S6",
       "status": "BLOCKED",
-      "source_sha": "9f6aa58141dd0e020f0ef0b3a908d995ce10c5ab",
+      "source_sha": "73fd89f994345698f1365b8c09e0394671d89cf2",
       "workflow_sha": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
       "version": "1.10.0",
       "blocker": "no protected PREPARE/PUBLISH approval or signing key in this sandbox"
@@ -1624,11 +1624,11 @@
     "id": "PREPARE",
     "status": "BLOCKED",
     "path": "PREPARE.json",
-    "sha256": "99e1dc2d74cac88f4adea59d72e3e0d1c80d5b2c6829ee442894ac03950bfa92",
+    "sha256": "29151adbec2c421cad42b93822998c99441ae339f12e4a7bc5eab10c1fdd8ddf",
     "evidence": {
       "gate": "PREPARE",
       "status": "BLOCKED",
-      "source_sha": "9f6aa58141dd0e020f0ef0b3a908d995ce10c5ab",
+      "source_sha": "73fd89f994345698f1365b8c09e0394671d89cf2",
       "workflow_sha": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
       "version": "1.10.0",
       "blocker": "no protected PREPARE/PUBLISH approval or signing key in this sandbox"
@@ -1638,11 +1638,11 @@
     "id": "PUBLISH",
     "status": "BLOCKED",
     "path": "PUBLISH.json",
-    "sha256": "c9b091baea1800679f47562d064ee3032c9e794aae2ba4264aff51a83c39308b",
+    "sha256": "f7688a8f3d218bfb38434fd14d064f9c3a087b6f92dfb5f00c7ab70c3bb04792",
     "evidence": {
       "gate": "PUBLISH",
       "status": "BLOCKED",
-      "source_sha": "9f6aa58141dd0e020f0ef0b3a908d995ce10c5ab",
+      "source_sha": "73fd89f994345698f1365b8c09e0394671d89cf2",
       "workflow_sha": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
       "version": "1.10.0",
       "blocker": "no protected PREPARE/PUBLISH approval or signing key in this sandbox"
@@ -1652,11 +1652,11 @@
     "id": "PUBLIC",
     "status": "BLOCKED",
     "path": "PUBLIC.json",
-    "sha256": "6ed910b13de6e9870a79785c3e66b7b188a1c727f72b6bde381b86163db777b4",
+    "sha256": "4d09594150d550a4bd07922e7aafddd43c846673c84f483d500aac4b399bd993",
     "evidence": {
       "gate": "PUBLIC",
       "status": "BLOCKED",
-      "source_sha": "9f6aa58141dd0e020f0ef0b3a908d995ce10c5ab",
+      "source_sha": "73fd89f994345698f1365b8c09e0394671d89cf2",
       "workflow_sha": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
       "version": "1.10.0",
       "blocker": "release not published; no public asset to re-download"
@@ -1666,11 +1666,11 @@
     "id": "CLOSURE",
     "status": "BLOCKED",
     "path": "CLOSURE.json",
-    "sha256": "b453988424d714341d39aac1f4cb461fafa294f1a654b251639b12cd1e900c57",
+    "sha256": "ebc1c25f33f78ecf4d202b8c1a37d47900c2f58544ecca13ea6d2d41ca88953c",
     "evidence": {
       "gate": "CLOSURE",
       "status": "BLOCKED",
-      "source_sha": "9f6aa58141dd0e020f0ef0b3a908d995ce10c5ab",
+      "source_sha": "73fd89f994345698f1365b8c09e0394671d89cf2",
       "workflow_sha": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
       "version": "1.10.0",
       "blocker": "release not produced; branch convergence is deferred"

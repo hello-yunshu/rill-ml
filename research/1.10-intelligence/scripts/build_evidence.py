@@ -1215,6 +1215,7 @@ def write_report(
         "research/1.10-intelligence/scripts/run_formal.sh train",
         "research/1.10-intelligence/scripts/run_formal.sh validate",
         "research/1.10-intelligence/scripts/run_formal.sh aggregate",
+        "research/1.10-intelligence/scripts/run_formal.sh product",
         "research/1.10-intelligence/scripts/run_formal.sh evidence",
         "```",
         "",
