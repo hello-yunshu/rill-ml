@@ -537,12 +537,21 @@ def check_semantics(
     protocol_sha: str | None,
 ) -> None:
     if status != "PASS":
-        if mode != "research":
-            raise EvidenceError("gate is not PASS")
-        reason = evidence.get("blocker") or evidence.get("reason")
-        if not isinstance(reason, str) or not reason.strip():
-            raise EvidenceError(f"{gate}: {status} record must name a blocker/reason")
-        return
+        if mode == "research":
+            reason = evidence.get("blocker") or evidence.get("reason")
+            if not isinstance(reason, str) or not reason.strip():
+                raise EvidenceError(f"{gate}: {status} record must name a blocker/reason")
+            return
+        # Release gates are not required before the release exists: in the pre
+        # stage they may be absent or explicitly deferred, but a deferral still
+        # has to name a reason. A FAIL is never a deferral, and the post stage
+        # requires every release gate to PASS.
+        if mode == "pre" and gate in REQUIRED_POST and status in {"BLOCKED", "NOT_RUN"}:
+            reason = evidence.get("blocker") or evidence.get("reason")
+            if not isinstance(reason, str) or not reason.strip():
+                raise EvidenceError(f"{gate}: {status} record must name a blocker/reason")
+            return
+        raise EvidenceError("gate is not PASS")
     require_gate = mode in {"pre", "post"}
     if gate in {f"D{i}" for i in range(7)}:
         assert_true(evidence, "completed", gate)

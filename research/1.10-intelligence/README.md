@@ -24,7 +24,7 @@
 | `recovery/RECOVERY_AUDIT.json` | 研究代码恢复审计与不可恢复项 |
 | `scripts/run_formal.sh` | 正式实验编排（5 路并行，只读 train split） |
 | `tools/check_evidence.py` | 证据检查器（结构 + 语义字段，fail-closed） |
-| `tools/test_check_evidence.py` | 检查器正负例测试（30 个） |
+| `tools/test_check_evidence.py` | 检查器正负例测试（35 个） |
 | `data/fixtures/` | 可入库的小型 D01–D11 固定夹具 |
 | `evidence/` | 各门禁证据与清单 |
 | `report/REPORT.md` | 最终报告（结果、阻断、下一步） |

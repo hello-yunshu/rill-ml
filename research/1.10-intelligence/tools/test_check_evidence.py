@@ -437,6 +437,35 @@ class CheckerTests(unittest.TestCase):
         self.assertEqual(checker.check(self.root, research, "research"), [])
         self.assert_fails(records, "not PASS", mode="pre")
 
+    def test_pre_accepts_deferred_release_gates(self) -> None:
+        records = build(self.root)
+        for gate in ("S6", "PREPARE", "PUBLISH", "PUBLIC", "CLOSURE"):
+            record = self.record(records, gate)
+            self.rewrite(records, gate, {"blocker": f"{gate} pending the release"})
+            record["status"] = "NOT_RUN" if gate == "CLOSURE" else "BLOCKED"
+        self.assertEqual(checker.check(self.root, records, "pre"), [])
+
+    def test_pre_rejects_deferred_release_gate_without_reason(self) -> None:
+        records = build(self.root)
+        record = self.record(records, "PREPARE")
+        self.rewrite(records, "PREPARE", {"pending": True})
+        record["status"] = "BLOCKED"
+        self.assert_fails(records, "must name a blocker/reason", mode="pre")
+
+    def test_pre_rejects_failed_release_gate(self) -> None:
+        records = build(self.root)
+        record = self.record(records, "PUBLISH")
+        self.rewrite(records, "PUBLISH", {"blocker": "upload rejected"})
+        record["status"] = "FAIL"
+        self.assert_fails(records, "not PASS", mode="pre")
+
+    def test_post_requires_release_gates_to_pass(self) -> None:
+        records = build(self.root)
+        record = self.record(records, "PUBLIC")
+        self.rewrite(records, "PUBLIC", {"blocker": "not published"})
+        record["status"] = "BLOCKED"
+        self.assert_fails(records, "not PASS", mode="post")
+
     def test_missing_lifecycle_evidence(self) -> None:
         records = build(self.root)
         evidence = self.record(records, "PRODUCT_PREFLIGHT")["evidence"]
