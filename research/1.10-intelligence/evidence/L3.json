@@ -58,7 +58,7 @@
     "exit_code": 0,
     "log_sha256": "cf94c4df0dd4b82da99114c15f14c07ec367fbf04bb380dbfb01651b9666c306",
     "protocol_sha256": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
-    "source_sha": "c3ba2b8f91e1095dcdc84c7173bd6956b8c9aa56",
+    "source_sha": "44e2071eaaa463f8c5aae244fda81cbd48d8ec82",
     "toolchain": "unrecorded: rustc/cargo not on PATH"
   },
   "relative_gain": 0.010135332044461008,

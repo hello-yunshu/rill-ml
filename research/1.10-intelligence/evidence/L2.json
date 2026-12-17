@@ -100,14 +100,14 @@
     "exit_code": 0,
     "log_sha256": "cf94c4df0dd4b82da99114c15f14c07ec367fbf04bb380dbfb01651b9666c306",
     "protocol_sha256": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
-    "source_sha": "c3ba2b8f91e1095dcdc84c7173bd6956b8c9aa56",
+    "source_sha": "44e2071eaaa463f8c5aae244fda81cbd48d8ec82",
     "toolchain": "unrecorded: rustc/cargo not on PATH"
   },
   "qualification": {
     "checks": {
       "model matches the API report": true,
       "neural at least 4/5 seeds": true,
-      "neural interval lower bound > 0": false,
+      "neural interval lower bound > 0": true,
       "neural relative gain >= 5%": false,
       "product API report passed": true,
       "product at least 4/5 seeds": true,
@@ -118,7 +118,6 @@
     "development_candidate_frozen": true,
     "failed": [
       "neural relative gain >= 5%",
-      "neural interval lower bound > 0",
       "product relative gain >= 5%"
     ],
     "independent_evaluation": false,
@@ -190,8 +189,8 @@
       "regime": "online"
     },
     "random_frozen": {
-      "neural_relative_gain": null,
-      "neural_seed_wins": null,
+      "neural_relative_gain": 0.00674598283505776,
+      "neural_seed_wins": 4,
       "primary_relative_gain": -0.0019413116679244142,
       "primary_seed_wins": 3,
       "regime": "frozen"

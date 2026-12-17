@@ -20,7 +20,7 @@
     "checks": {
       "model matches the API report": true,
       "neural at least 4/5 seeds": true,
-      "neural interval lower bound > 0": false,
+      "neural interval lower bound > 0": true,
       "neural relative gain >= 5%": false,
       "product API report passed": true,
       "product at least 4/5 seeds": true,
@@ -31,7 +31,6 @@
     "development_candidate_frozen": true,
     "failed": [
       "neural relative gain >= 5%",
-      "neural interval lower bound > 0",
       "product relative gain >= 5%"
     ],
     "independent_evaluation": false,

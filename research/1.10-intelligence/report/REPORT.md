@@ -26,14 +26,14 @@
 - `tiny_mlp_residual` 相对 `discounted_linucb`：相对增益 4.46%，胜出种子 5/5，95% 区间下界 2.17%。
 - 结论：未达到门槛，L2 状态 FAIL，未默认启用。
 
-- 唯一一轮 Validation 已用于 5 个种子的正式对照；frozen/online 两种模式只评估同一个冻结最终候选，不用于选型，也不构成新一轮验证。按预算规则停止新增变体与调参，剩余的额外变体名额未使用，未再接触 Holdout。
+- 唯一一轮 Validation 已用于 5 个种子的正式对照；四个初始化×更新单元只评估同一个冻结最终候选，不用于选型，也不构成新一轮验证。按预算规则停止新增变体与调参，剩余的额外变体名额未使用，未再接触 Holdout。
 
 | 验证单元 | 更新 | 主指标增益 | 神经域增益 |
 | --- | --- | --- | --- |
 | 随机初始化 + 在线 | 在线 | +1.11% | +2.54% |
 | 预训练 + 在线 | 在线 | +1.78% | +3.92% |
 | 预训练 + 冻结 | 冻结 | +0.27% | +0.34% |
-| 随机初始化 + 冻结 | 冻结 | -0.19% | n/a |
+| 随机初始化 + 冻结 | 冻结 | -0.19% | +0.67% |
 
 | 预训练对照 | 口径 | 神经域增益 | 胜出 |
 | --- | --- | --- | --- |
@@ -143,7 +143,7 @@
 | S2 | PASS | 见 evidence/S2.json |
 | S3 | PASS | 见 evidence/S3.json |
 | S4 | PASS | 见 evidence/S4.json |
-| S5 | BLOCKED | promotion qualification failed (neural relative gain >= 5%; neural interval lower bound > 0; product relative gain >= 5%); the recorded freeze is for reproducibility only and is not eligible for the Holdout |
+| S5 | BLOCKED | promotion qualification failed (neural relative gain >= 5%; product relative gain >= 5%); the recorded freeze is for reproducibility only and is not eligible for the Holdout |
 
 ### 智能与产品
 
@@ -169,7 +169,7 @@
 ## 阻断与未运行项
 
 - `L2`：FAIL — 见证据文件
-- `S5`：BLOCKED — promotion qualification failed (neural relative gain >= 5%; neural interval lower bound > 0; product relative gain >= 5%); the recorded freeze is for reproducibility only and is not eligible for the Holdout
+- `S5`：BLOCKED — promotion qualification failed (neural relative gain >= 5%; product relative gain >= 5%); the recorded freeze is for reproducibility only and is not eligible for the Holdout
 - `INDEPENDENT`：BLOCKED — no independent-permission executor: this sandbox owns the seeds and can edit the evaluator, so a self-run holdout cannot count
 - `REAL_CONFIRM`：BLOCKED — no authorized real routing/device downstream environment in this sandbox
 - `S6`：BLOCKED — no protected PREPARE/PUBLISH approval or signing key in this sandbox
