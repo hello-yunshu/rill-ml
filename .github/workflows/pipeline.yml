@@ -304,19 +304,18 @@ jobs:
       - name: Record resolved cargo-public-api version
         run: cargo public-api --version
       - uses: Swatinem/rust-cache@v2 # v2
-      - name: Generate Stable-crate public API baseline (manual)
-        if: inputs.generate_api_baseline == true
+      - name: Generate baseline artifact for review (pull requests only)
+        if: github.event_name == 'pull_request'
         run: python3 scripts/generate_api_baseline.py --generate
-      - name: Verify Stable-crate public API baseline
-        if: inputs.generate_api_baseline != true
-        run: python3 scripts/generate_api_baseline.py --verify
       - name: Upload generated baseline
-        if: inputs.generate_api_baseline == true
+        if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: api-baseline
           path: api-baseline/
           if-no-files-found: error
+      - name: Verify Stable-crate public API baseline
+        run: python3 scripts/generate_api_baseline.py --verify
 
   semver-checks:
     name: cargo semver-checks
