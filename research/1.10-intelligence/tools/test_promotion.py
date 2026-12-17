@@ -70,6 +70,16 @@ class PromotionTest(unittest.TestCase):
         self.assertTrue(result["development_candidate_frozen"])
         self.assertFalse(result["independent_evaluation"])
 
+    def test_l2_evidence_interval_key_is_accepted(self) -> None:
+        cell = {
+            "relative_gain": 0.06,
+            "seed_wins": 5,
+            "seed_total": 5,
+            "ci_relative_low": 0.02,
+        }
+        result = builder.qualify(cell, product(), api(), 1, "a" * 64)
+        self.assertTrue(result["promotion_eligible"], result)
+
     def test_neural_only_gain_does_not_promote(self) -> None:
         result = builder.qualify(neural(), product(gain=0.04), api(), 1, "a" * 64)
         self.assertFalse(result["promotion_eligible"])

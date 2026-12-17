@@ -374,6 +374,10 @@ def qualify(
     neural_wins = number(neural, "seed_wins")
     neural_total = number(neural, "seed_total")
     neural_ci = number(neural, "relative_ci_low")
+    if neural_ci is None:
+        neural_ci = number(neural, "ci_relative_low")
+    if neural_ci is None:
+        neural_ci = number(neural, "ci_low")
     product_gain = number(product, "relative_delta")
     product_wins = number(product, "seed_wins")
     product_total = number(product, "seed_total")
@@ -835,7 +839,7 @@ def main() -> int:
             "relative_gain": l2_evidence["relative_gain"],
             "seed_wins": l2_evidence["seed_wins"],
             "seed_total": l2_evidence.get("seed_total"),
-            "ci_low": l2_evidence["ci_relative_low"],
+            "relative_ci_low": l2_evidence["ci_relative_low"],
         }
         l2_problems = cross_check("L2", l2_evidence, rust_metrics("neural-full", L2_CANDIDATE))
         validation_modes = {}
@@ -1215,8 +1219,8 @@ def write_report(
     if l2:
         lines += [
             f"- `{L2_CANDIDATE}` 相对 `{L2_BASELINE}`：相对增益 {l2['relative_gain'] * 100:.2f}%，"
-            f"胜出种子 {l2['seed_wins']}/5，95% 区间下界 {l2['ci_low'] * 100:.2f}%。",
-            f"- 结论：{'达到' if l2['relative_gain'] >= 0.05 and l2['seed_wins'] >= 4 and l2['ci_low'] > 0 else '未达到'}门槛，"
+            f"胜出种子 {l2['seed_wins']}/5，95% 区间下界 {l2['relative_ci_low'] * 100:.2f}%。",
+            f"- 结论：{'达到' if l2['relative_gain'] >= 0.05 and l2['seed_wins'] >= 4 and l2['relative_ci_low'] > 0 else '未达到'}门槛，"
             f"L2 状态 {flag('L2')}，未默认启用。",
         ]
     else:
@@ -1227,7 +1231,7 @@ def write_report(
     if validation_gain is not None:
         lines += [
             "",
-            "- 唯一一轮 Validation 已用于 5 个种子的正式对照；frozen/online 两种模式只评估同一个"
+            "- 唯一一轮 Validation 已用于 5 个种子的正式对照；四个初始化×更新单元只评估同一个"
             "冻结最终候选，不用于选型，也不构成新一轮验证。按预算规则停止新增变体与调参，"
             "剩余的额外变体名额未使用，未再接触 Holdout。",
         ]

@@ -13,8 +13,9 @@
 - S5 之后的独立 Holdout、真实下游确认、受保护签名与 1.10.0 发布被阻断：本沙箱没有独立权限
   执行者、没有受保护审批与签名密钥、没有授权真实环境。未用自运行结果冒充独立 Holdout。
 - 未提升版本号、未打 tag、未发布、未改 1.9.0 资产。
-- 证据的 `source_sha` 绑定 `73fd89f`；此后只有文档与测试修复（真实进程 IPC 测试支持
-  `RILL_RUNTIME_EXEC_PREFIX`，用于跨架构 QEMU 门禁），未改动策略、Runtime 或数据。
+- 证据的 `source_sha` 绑定生成证据时的提交；v1.4 的 Runtime 直接加载版本化
+  `tiny_mlp_residual-final-1101.export.json`，训练端与 Runtime 由固定序列一致性测试对照。
+- L2 仍未达到 5% 门槛（4.46%），因此冻结仅用于复现，不具备 Holdout 资格；未接触 Holdout。
 
 ## 目录
 
@@ -24,7 +25,10 @@
 | `recovery/RECOVERY_AUDIT.json` | 研究代码恢复审计与不可恢复项 |
 | `scripts/run_formal.sh` | 正式实验编排（5 路并行，只读 train split） |
 | `tools/check_evidence.py` | 证据检查器（结构 + 语义字段，fail-closed） |
-| `tools/test_check_evidence.py` | 检查器正负例测试（35 个） |
+| `tools/test_check_evidence.py` | 检查器正负例测试（34 个） |
+| `tools/test_stage_acceptance.py` | 阶段验收回归（pre 允许未来发布项显式延后，post 仍要求全通过） |
+| `tools/test_promotion.py` | 晋升资格负例（仅神经域过线、产品未过线、区间跨零、缺种子、错误模型、报告缺失） |
+| `scripts/cell_profile.py` | 四格验证单元的冷启动/稳态/最差块/恢复/最差组摘要 |
 | `data/fixtures/` | 可入库的小型 D01–D11 固定夹具 |
 | `evidence/` | 各门禁证据与清单 |
 | `report/REPORT.md` | 最终报告（结果、阻断、下一步） |
