@@ -1,6 +1,8 @@
 {
+  "development_candidate_frozen": true,
   "frozen_at": "2026-12-17",
   "holdout_started": false,
+  "independent_evaluation": false,
   "l1_candidate": "discounted_linucb",
   "l2_candidate": "tiny_mlp_residual",
   "l2_gate_passed": false,
@@ -10,7 +12,31 @@
     "multihead_mlp",
     "ssl_transfer"
   ],
+  "model_artifact": "research-artifacts/1.10-intelligence/formal/models/tiny_mlp_residual-final-1101.export.json",
+  "model_sha256": "66f70811617f9eb7e0d751bdea62288151a1c231c87e6bcacaa09e4559f0c67a",
+  "promotion_eligible": false,
   "protocol_sha256": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
+  "qualification": {
+    "checks": {
+      "model matches the API report": true,
+      "neural at least 4/5 seeds": true,
+      "neural interval lower bound > 0": false,
+      "neural relative gain >= 5%": false,
+      "product API report passed": true,
+      "product at least 4/5 seeds": true,
+      "product interval lower bound > 0": true,
+      "product relative gain >= 5%": false,
+      "validation rounds within budget": true
+    },
+    "development_candidate_frozen": true,
+    "failed": [
+      "neural relative gain >= 5%",
+      "neural interval lower bound > 0",
+      "product relative gain >= 5%"
+    ],
+    "independent_evaluation": false,
+    "promotion_eligible": false
+  },
   "schema": "rillml-intelligence-freeze-v1",
   "validation_rounds_used": 1
 }

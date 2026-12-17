@@ -82,8 +82,9 @@ python3 -m unittest discover -s tools -p "test_*.py"
 
 输入：
 
-- 冻结候选 `research-artifacts/1.10-intelligence/formal/models/tiny_mlp_residual-final-1101.json`，
-  SHA-256 `7c0fb83ac3a8de6f6b4cafa5b99d44b14544a0b44cfa902ce3e790b9721df1ab`；回退 `discounted_linucb`。
+- 冻结候选 `research-artifacts/1.10-intelligence/formal/models/tiny_mlp_residual-final-1101.export.json`
+  （版本化导出，生产 Runtime 直接加载；SHA-256 记录在 `evidence/S5-freeze.json` 的 `model_sha256`）；
+  回退 `discounted_linucb`。同一目录的 `.conformance.json` 是训练端固定序列的分数/动作/更新参考。
 - 协议 `protocol/protocol.json`（SHA-256 `70537a6a…87607c`）与冻结记录 `evidence/S5-freeze.json`。
 - 独立执行者按 v1.3 数据契约（`DATA_GENERATION.md`，随开发包提供）生成
   `research-artifacts/1.10-intelligence/holdout/manifest-holdout.json`，并在评价前记录种子承诺。
@@ -105,8 +106,16 @@ RILLML_HOLDOUT_EXECUTOR=independent scripts/run_formal.sh holdout
 ```bash
 cargo build --release -p rill-runtime --bin rill-intelligence-runtime
 target/release/rill-intelligence-runtime --enabled \
-  --model research-artifacts/1.10-intelligence/formal/models/tiny_mlp_residual-final-1101.json \
-  --model-sha256 7c0fb83a… --state-dir <state>
+  --model research-artifacts/1.10-intelligence/formal/models/tiny_mlp_residual-final-1101.export.json \
+  --model-sha256 "$(python3 -c 'import json;print(json.load(open("research/1.10-intelligence/evidence/S5-freeze.json"))["model_sha256"])')" \
+  --state-dir <state>
+```
+
+训练端与 Runtime 的一致性由固定序列对照保证：
+
+```bash
+RILLML_RESIDUAL_MODEL=<export.json> RILLML_RESIDUAL_CONFORMANCE=<conformance.json> \
+  cargo test -p rill-runtime --test intelligence_runtime residual_runtime_matches_training_conformance
 ```
 
 由授权方用真实任务驱动该进程并记录配对结果，写回 `evidence/REAL_CONFIRM.json`

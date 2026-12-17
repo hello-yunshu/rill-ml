@@ -167,7 +167,7 @@
     "id": "D6",
     "status": "PASS",
     "path": "D6.json",
-    "sha256": "da0c38713b28544e566f091bd2eabc74175870d34be3958dff3982594491acfc",
+    "sha256": "b66130e42b48d40003bca96dab726bbe2936c52080904e5edf072a02929a178e",
     "evidence": {
       "gate": "D6",
       "status": "PASS",
@@ -178,12 +178,12 @@
       "l3_t_tiers": 4,
       "capacity_points": 3,
       "reliability_guards": 2,
-      "validation_runs": 10
+      "validation_runs": 15
     },
     "artifacts": [
       {
         "path": "research/1.10-intelligence/README.md",
-        "sha256": "27c2d19db069b256dfcfe114efbd83dfc9c7b0cc5528aa535402237a6f33c5b4"
+        "sha256": "417b085c491cae1cdfe8c9bc31058d7da0c886e2deb5e44c56bab5928441d2ab"
       }
     ]
   },
@@ -886,23 +886,23 @@
     "id": "C9",
     "status": "PASS",
     "path": "C9.json",
-    "sha256": "efd2b02a9d435627b601361fd21c528e6624146323017bfeffcd97d30455e776",
+    "sha256": "b6a91d5e386893e95e0dd4e39931dd273fbf1b5bd2b8ef05ebb4ee422e0df92a",
     "evidence": {
       "gate": "C9",
       "status": "PASS",
       "passed": true,
       "measurements": {
         "max_model_bytes": 9192,
-        "max_state_bytes": 21224,
-        "decision_p95_us": 24.820999999999998,
-        "learn_p95_us": 19.193
+        "max_state_bytes": 32608,
+        "decision_p95_us": 24.476,
+        "learn_p95_us": 16.084
       },
       "artifact": "research-artifacts/1.10-intelligence/preflight.json"
     },
     "artifacts": [
       {
         "path": "research-artifacts/1.10-intelligence/preflight.json",
-        "sha256": "9eaa3d44b6f422436ffdb3ca21cba8f8237847e89d6848291c336852534c950c"
+        "sha256": "9565dd3321b909b7096ee521cf37bb85baa1da89d7737f2c3d4c0c913797ccf3"
       }
     ]
   },
@@ -1011,7 +1011,7 @@
     "artifacts": [
       {
         "path": "research-artifacts/1.10-intelligence/preflight.json",
-        "sha256": "9eaa3d44b6f422436ffdb3ca21cba8f8237847e89d6848291c336852534c950c"
+        "sha256": "9565dd3321b909b7096ee521cf37bb85baa1da89d7737f2c3d4c0c913797ccf3"
       }
     ]
   },
@@ -1019,7 +1019,7 @@
     "id": "L1",
     "status": "PASS",
     "path": "L1.json",
-    "sha256": "d4e0634bbbd79eaae0d53e4de5df8ac75ccbdc368876f5868c85f1150cd84d35",
+    "sha256": "436d94ce9573dd041d3a404eff13cf78179fa57969be7a31b977575aa7039159",
     "evidence": {
       "gate": "L1",
       "status": "PASS",
@@ -1028,183 +1028,183 @@
       "runs": [
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/action_ewma-1101.json",
-          "sha256": "94351be53afe220d3df2d8ae2f8440a31098d3893b839b6abf35244960fd6ef8"
+          "sha256": "9ab2e4fa73421087e2c353898d3fb31c93898830f61146bf427245935c2b4d1c"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/action_ewma-2202.json",
-          "sha256": "3e2bad2c88b5c78f8881ca0263c950ad99a36a12d61c6403a6f9e3d84ba8248b"
+          "sha256": "8c4c4dfee7050283b2c9921e979c8ba3ba5daf4110e0482b51488987dc96987c"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/action_ewma-3303.json",
-          "sha256": "8684b3e7d28173e576e402266b4cc0c5a52182a0de3478766a7bdb889e3742b9"
+          "sha256": "0afa823079fbd453f8692e06a29065dadd22207ccc250a6dcba1b37122c73251"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/action_ewma-4404.json",
-          "sha256": "a8c2806c1381afbd505a46d9f7dcfe98ef41dc529365c6fa81b4f6c066497c55"
+          "sha256": "fefb65274bd025d1fa959b70b70d8f5bdc48a6cef41e8bf289a3c04b9ac16f82"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/action_ewma-5505.json",
-          "sha256": "8367e59275417794ef158a33da8186ca181fb2dbc227413da6257930235f9cdc"
+          "sha256": "b9e916af2abea2fbfebce3c5ac471bb7c2adb19d3bd1e47231a8a14616ef446c"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/context_ewma-1101.json",
-          "sha256": "4e647e8358d58531146ce36e1efddfb0f8205a2fac6cb879e4bee1035132f44f"
+          "sha256": "e319be9d5dd524d9e50337cae2685776bc0bf3bce8a985d892934569af98bfac"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/context_ewma-2202.json",
-          "sha256": "3bfe71b2937d3ec86ee88bb6de0c019e0054e65b3599178bdf9937392bd284d5"
+          "sha256": "1ce4858679ea4bc4372c4ca621f0f0a075716a51b5d895a0162df5bc7f64a1a6"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/context_ewma-3303.json",
-          "sha256": "27d217635ea5ba5a20eed42cd5df051037939059ce0af62ec62828092fd89e01"
+          "sha256": "0fef360b255ce834bcab2aef595f2ca777026d0410043d7c3eb7b74eeb521c7e"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/context_ewma-4404.json",
-          "sha256": "250384a55de24738044b66f7a27c907ad5b9c4776312db11be6c76c915d3014f"
+          "sha256": "c2a9edff8b5852da28336da147840adc5874e880f7e5420af718e2f8db168f9f"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/context_ewma-5505.json",
-          "sha256": "3e4b8296a30f79455a9c364f6d9147f89da1d7fa13c47a1914bb054b2a6eddfe"
+          "sha256": "c7e41cd22aa470610773a687c9292ab284fedef58595bc5f0aae8a009d3f76a9"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/discounted_linucb-1101.json",
-          "sha256": "965efd0a97afe234fa4b749ad320901f578cc22640135f872d908ba1e551c3d6"
+          "sha256": "359661f946147872281bfe9ccafad8664502e672c678bc444b202ce0b7f9e3c7"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/discounted_linucb-2202.json",
-          "sha256": "3508fb33b2809964c30ecc3f18f7e1bbbda3d4565e4ca9f60c5e8e207cdf2961"
+          "sha256": "6925bd452eb0c0b36f0df4fa2ffb919460efefb565609313870ec686186d2be4"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/discounted_linucb-3303.json",
-          "sha256": "b7e3eed105eae514768c2f8b3ad5b96fa9cc9f034bed1fc73b7147843cbc20d3"
+          "sha256": "ba07c4044784bb3b77de8b5f2e8e48db477e738281e8df2e8492b0814a88c335"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/discounted_linucb-4404.json",
-          "sha256": "f6990434b72bf24dab053fde67ef01828b785bdeb0eceaf09db8a70674ea9b44"
+          "sha256": "d2059509dfe295ec5a42eee22cdd2a27e334758f5735392801a46d42bc40453c"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/discounted_linucb-5505.json",
-          "sha256": "1e43e71be7d644d903f36f158fe93fc420bfac068ffbc76b50c7d0c778ac0636"
+          "sha256": "b6e64064a32681661b62ae672db234c125e4cd09c62d20bbb3bb84bd56b8b0d2"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/exp4-1101.json",
-          "sha256": "a76bd05403a3b17aafabc815c280eec1cadd27f13c6c230bdb4c33cb1514c1fe"
+          "sha256": "f6c562e82f47360b134a6aa700f44b0c44f4559d69a3b8a6632a608e9f576273"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/exp4-2202.json",
-          "sha256": "58141189b8685e409b342336fdb235c3d5fd95bb20bd5d49fac125918d99973d"
+          "sha256": "dde9a9683c61885fb3b32ef740625b8989465be9063452a83b6490fadac01ba3"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/exp4-3303.json",
-          "sha256": "31993753a7b43db97c0370f4ca51ce1320d9c68011b8350fc4c586baf19941a3"
+          "sha256": "07cbe0d85b6fd65975cdc50e705bb3c33d227933fe28aaf27324f520e68f3c13"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/exp4-4404.json",
-          "sha256": "6fc4a144a131b5de072094fe511cfc6035b64562abf5251a93e6bf39ea8bb9eb"
+          "sha256": "91153f7be8e29af92012d5848a7b7421ab8831a30ace2a82bf3a7bae52e6ea9d"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/exp4-5505.json",
-          "sha256": "7cd94841683543d51b1957f094d3743711379b5ca384584f06d87f24b58a718d"
+          "sha256": "1b16325cdbfe8438620f5875b0b6d6f1d0fb67f271cbe0c36404930fb11bfe95"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/gating-1101.json",
-          "sha256": "c0126d9a91e6320c2dc580c21249851bc82c878ed85d9e4499cd0993b1b04095"
+          "sha256": "9d9f0d7bbbcc63f6750e91b5d84ed3da263dd65817055b5ed28e3518f4342abd"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/gating-2202.json",
-          "sha256": "ce4873718fdb6f6425783706a440be84b07e5473b42f81c9979c1d6821c221ef"
+          "sha256": "d60b18501d1ec1d1caf510901d745a3e545edc7157ad4fa6479decadb72cbd98"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/gating-3303.json",
-          "sha256": "ab5948c7656c9c1bb193396349c25c79b44ca13baca58f017c81a3c64a18d4d0"
+          "sha256": "81ee902ebbc6d36e54fbdd187ba0543ef9ba68c0078c83befba01541e9aa2c62"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/gating-4404.json",
-          "sha256": "f0c86b4d672a0b3b5f6037e80895fefcd1b2ecdb4aeabf1510af903da2b8bbfe"
+          "sha256": "d89d43ceefd734f76919378c900a4b12c40f6a3aa8bd9984a1c61e4065c9528e"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/gating-5505.json",
-          "sha256": "e4318df19643346b22725f57d489ccf78c42e4e3c66f4367e412b8998213c461"
+          "sha256": "3b0e76f2d8acb5009c961fda9a03f9c9ab09970ecc49e43cf46b7e7bc9e4eeca"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/linear_residual-1101.json",
-          "sha256": "cef2de190c75b6d3e51180f71ec554a1ceeabc3d9fad72a7850b4a8c64907948"
+          "sha256": "a8bc14f34c3fe1059b058b68241988b877dd70d39b8dd0390a1766d0f7d9b336"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/linear_residual-2202.json",
-          "sha256": "dabeb278472dbaf637b7b05a56a593d6e1bbe975109d3a0d17a01c6a3f80d207"
+          "sha256": "bda64f565e4899f6f9c61661520128771d8458d44723742170e64bcc4260baf7"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/linear_residual-3303.json",
-          "sha256": "c973ce733419538110102a6066d68178ab5050a4f86497a929690fe76690763e"
+          "sha256": "fcae15b35354bc234beace6f26c7a97783c401a3f1a918f45672179748bebd94"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/linear_residual-4404.json",
-          "sha256": "ce8dd58474b909991b0188695035a24f0ac5f4902e37e55e4011bd0ae6f0dc16"
+          "sha256": "ebdc2d37cfcba175b814eec5f85876cb13844f1af7a2ed643ddb8c9100842c21"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/linear_residual-5505.json",
-          "sha256": "e62117d4fd1b7ee0f1df707175ff9bbf6a1778ba96a841788652668e15cb8e21"
+          "sha256": "8562db688d2c9fa80a9cbeddc8dccabc97ab6edf54aa88b149d01e4edc89a54d"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/residual_fusion-1101.json",
-          "sha256": "10256a4004dafa2b688ab7034c46768bff2ea20cded8ca71a516264eda8a8d50"
+          "sha256": "21709b559b15980597afd063f66d53f377853f4159eed0ed34d08c7217ae0c63"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/residual_fusion-2202.json",
-          "sha256": "0db1881f01066d99648a9c7af926cf905d299b6bf5349e4602a3e4053da7e324"
+          "sha256": "017ede1e7631b0ad619f4fd92c692580e5e50bd738d30a2f4cda741744a7f98c"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/residual_fusion-3303.json",
-          "sha256": "9a47c2a5d68330a87fcd1a119b7ab9f846460273453bb367c95e693ed169fe66"
+          "sha256": "10096009dbb505ec19b53d3c5f163657e1e68ff8b3a8e19f82871397e199a9fb"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/residual_fusion-4404.json",
-          "sha256": "b1573f5fbda8a8314a70f905b99c3e59620da7e5d79317b8210a874d9e229f81"
+          "sha256": "becfeb94fe3b32f56b25c9030c2be4bff2fb5199edb0f476a172a05ac3b99f17"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/residual_fusion-5505.json",
-          "sha256": "b8b3393afc9ddf441868a58f8cff9844c63a89f678610a033f6bd83a2f7e978c"
+          "sha256": "d70d01706169d592033f0d74827f74e4aff40566b47d5fd69d44fc0238c7f68b"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/shared-1101.json",
-          "sha256": "5786d9e6b7f9e9568191b288ae3486bbd561d41c5ec2657c2cc795f05cadda62"
+          "sha256": "7f871e87da6a1bde019c6661911e1dee707ea138b632a32e42ef2fe43743d6e1"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/shared-2202.json",
-          "sha256": "84690547dbbc2a0cb9b7566b5b026bb8ec2b5fc5ef6437deb47be78053a4e0c1"
+          "sha256": "70975ab5fcd094129b4bb6dad00be42da1bc15fedc31e999788f0c5f084e1a65"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/shared-3303.json",
-          "sha256": "0bcb93282d97ea0021a2cb06b9c35a7d5bf4af5466a013747a4c0b7fb1fe1264"
+          "sha256": "8b613e24ec764477b90a079626cc81e372c52f9a5f20aeccca311356fc8c15ad"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/shared-4404.json",
-          "sha256": "e4b8608282d738a8f523b180c9c22bbd8acc6e944ac97bf4bb21de63ae3c7aa9"
+          "sha256": "3d39b7ee4ccf7afb3e15095b3f83348a378633986062e88d588a0254e2fb5d81"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/shared-5505.json",
-          "sha256": "be6d059698a4e98c52d216671024889b7d24e919758446b0e5e9315e0d7b261c"
+          "sha256": "6ad7e1b23bb7357eb41e5daff885d8ff9d1089eb24d3c5821a29c64ad7d394e5"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/strong_simple-1101.json",
-          "sha256": "c9b28b1361a7a6bdead8391b013dffb7b4e2cccf5ec2aed6e9c2cd9827d44396"
+          "sha256": "4027cffd389c9ead08c00147d0b963b7a450e199ed045b9aacfad6a81897006f"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/strong_simple-2202.json",
-          "sha256": "f6d5d313d7825a9ec9fa5c82d6f0fe4714f6896462ffd3578e0629bd93e728bf"
+          "sha256": "5bab1d806f110f9267b5f4787d0a72bf416e8b859c4320d2941e89767f33cf41"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/strong_simple-3303.json",
-          "sha256": "59fe1024efe1b4f125108fc6e0d4f0235a82972f7ac0d599e6c6db0a661725b3"
+          "sha256": "4481beb94508e3dd440c291a991a165343598be458d6767443714991b5378611"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/strong_simple-4404.json",
-          "sha256": "4377ff25993c48f82802f2d1c84435a4e3f105f43fbb9aca52abc0f669da33b6"
+          "sha256": "cd8c25008060dcc3136b87862267259369711a57d96b0d30566e62c490dcaad6"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/strong_simple-5505.json",
-          "sha256": "6116ff108edcf6d8d6df057586f0e6a4722a442ba440884ba7502838b754f9b9"
+          "sha256": "3cc3df6f77b8fa731ce959771b7702905409f14d54b782deac51fee44830aabc"
         }
       ],
       "model_seeds": [
@@ -1236,14 +1236,14 @@
       "best_candidate": "discounted_linucb",
       "best_candidate_score": 0.8254840919540536,
       "provenance": {
-        "source_sha": "73fd89f994345698f1365b8c09e0394671d89cf2",
+        "source_sha": "c3ba2b8f91e1095dcdc84c7173bd6956b8c9aa56",
         "protocol_sha256": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
         "dataset_manifest": "research-artifacts/1.10-intelligence/corpus/train/manifest-train.json",
         "dataset_manifest_sha256": "6142b27b5cab1104817fd1acdfd87e899a572c4db604a45282709e4e104da546",
         "command": "run_formal.sh train (L1, 6.336M interactions)",
-        "toolchain": "rustc 1.96.0 (ac68faa20 2026-05-25)",
+        "toolchain": "unrecorded: rustc/cargo not on PATH",
         "exit_code": 0,
-        "log_sha256": "c87883f1a6bb04081e4d0e517a075f60bfea1697bb58aa92a80ca6bb94e6fef5",
+        "log_sha256": "cf94c4df0dd4b82da99114c15f14c07ec367fbf04bb380dbfb01651b9666c306",
         "artifact_sha256": "6142b27b5cab1104817fd1acdfd87e899a572c4db604a45282709e4e104da546"
       }
     },
@@ -1258,7 +1258,7 @@
     "id": "L2",
     "status": "FAIL",
     "path": "L2.json",
-    "sha256": "6823c2cbfef9aa694dc33f01ba3810b6f0992e0010939145ac6c0ebbaa788c69",
+    "sha256": "ec68cc817ca33512d9870eacb8dcf80d7b1a66b7241626f953d97add9ce28cad",
     "evidence": {
       "gate": "L2",
       "status": "FAIL",
@@ -1267,63 +1267,88 @@
       "runs": [
         {
           "path": "research-artifacts/1.10-intelligence/formal/finalist/tiny_mlp_residual-1101.json",
-          "sha256": "e30b8a1c03a214e34ae5f3b2481d74df8a183cc8b26624a9f85b740b10537b13"
+          "sha256": "986f4030b16ec2e9a3347656cea8f68660704c042bf6b76d70d9a31cfe50b590"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/finalist/tiny_mlp_residual-2202.json",
-          "sha256": "598225ab0d1dc66e1731f933cba4a4abdc8e30f97ecf46177c869b8ce19e4fce"
+          "sha256": "dcd60dbd6293b942a5cfae3abf61181a4a01def0c813f5ca9ce9a7ae108f24cf"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/finalist/tiny_mlp_residual-3303.json",
-          "sha256": "9a06a9d207c734b7aacaab4900d40817dcce56ee8011beaedb0dfaf64f1a1e86"
+          "sha256": "9db4fae4459093331792926e6ca427d2fead03942eacb0736282ea0517020311"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/finalist/tiny_mlp_residual-4404.json",
-          "sha256": "9f451f71b210300ed4865ffbb9c0df7a175da0af6da52ab77f4d3800c6d2e8dc"
+          "sha256": "b2b7b73be53332b2be802b690b1ba80f2e21d6731afab151bbdf4c9e95317722"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/finalist/tiny_mlp_residual-5505.json",
-          "sha256": "21685f3f64dd838374aa04176c7de2ed5ef5476c5a980afaea7360e97ffbf16e"
+          "sha256": "11eb802c04bcec63b24bfe230294ed30de837d0fd17004f9ed717226006889db"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/discounted_linucb-1101.json",
-          "sha256": "965efd0a97afe234fa4b749ad320901f578cc22640135f872d908ba1e551c3d6"
+          "sha256": "359661f946147872281bfe9ccafad8664502e672c678bc444b202ce0b7f9e3c7"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/discounted_linucb-2202.json",
-          "sha256": "3508fb33b2809964c30ecc3f18f7e1bbbda3d4565e4ca9f60c5e8e207cdf2961"
+          "sha256": "6925bd452eb0c0b36f0df4fa2ffb919460efefb565609313870ec686186d2be4"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/discounted_linucb-3303.json",
-          "sha256": "b7e3eed105eae514768c2f8b3ad5b96fa9cc9f034bed1fc73b7147843cbc20d3"
+          "sha256": "ba07c4044784bb3b77de8b5f2e8e48db477e738281e8df2e8492b0814a88c335"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/discounted_linucb-4404.json",
-          "sha256": "f6990434b72bf24dab053fde67ef01828b785bdeb0eceaf09db8a70674ea9b44"
+          "sha256": "d2059509dfe295ec5a42eee22cdd2a27e334758f5735392801a46d42bc40453c"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/l1/discounted_linucb-5505.json",
-          "sha256": "1e43e71be7d644d903f36f158fe93fc420bfac068ffbc76b50c7d0c778ac0636"
+          "sha256": "b6e64064a32681661b62ae672db234c125e4cd09c62d20bbb3bb84bd56b8b0d2"
         }
       ],
       "provenance": {
-        "source_sha": "73fd89f994345698f1365b8c09e0394671d89cf2",
+        "source_sha": "c3ba2b8f91e1095dcdc84c7173bd6956b8c9aa56",
         "protocol_sha256": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
         "dataset_manifest": "research-artifacts/1.10-intelligence/corpus/train/manifest-train.json",
         "dataset_manifest_sha256": "6142b27b5cab1104817fd1acdfd87e899a572c4db604a45282709e4e104da546",
         "command": "run_formal.sh train (full-budget finalist vs full-budget L1)",
-        "toolchain": "rustc 1.96.0 (ac68faa20 2026-05-25)",
+        "toolchain": "unrecorded: rustc/cargo not on PATH",
         "exit_code": 0,
-        "log_sha256": "c87883f1a6bb04081e4d0e517a075f60bfea1697bb58aa92a80ca6bb94e6fef5",
+        "log_sha256": "cf94c4df0dd4b82da99114c15f14c07ec367fbf04bb380dbfb01651b9666c306",
         "artifact_sha256": "6142b27b5cab1104817fd1acdfd87e899a572c4db604a45282709e4e104da546"
       },
       "validation_rounds_used": 1,
+      "product_api": {
+        "available": true,
+        "report": "research-artifacts/1.10-intelligence/product/integration.json",
+        "report_sha256": "a8f8415c10c9f0133346038f203cf4061e0f52766507508b99f70e21ae21c3b8",
+        "model_sha256": "66f70811617f9eb7e0d751bdea62288151a1c231c87e6bcacaa09e4559f0c67a",
+        "checks": {
+          "passed": true,
+          "exit code": true,
+          "command": true,
+          "candidate": true,
+          "residual mode": true,
+          "hidden width 40": true,
+          "config digest": true,
+          "model digest": true,
+          "IPC": true,
+          "state lifecycle": true,
+          "feedback attacks": true,
+          "isolation": true,
+          "resources": true,
+          "instances": true,
+          "real process": true
+        },
+        "problems": []
+      },
       "product_api_available": true,
       "product_relative_gain": 0.038308545660683084,
       "product_seed_wins": 5,
+      "product_seed_total": 5,
       "product_ci_low": 0.025685547329619283,
-      "model_artifact": "research-artifacts/1.10-intelligence/formal/models/tiny_mlp_residual-final-1101.json",
-      "model_sha256": "7c0fb83ac3a8de6f6b4cafa5b99d44b14544a0b44cfa902ce3e790b9721df1ab",
+      "model_artifact": "research-artifacts/1.10-intelligence/formal/models/tiny_mlp_residual-final-1101.export.json",
+      "model_sha256": "66f70811617f9eb7e0d751bdea62288151a1c231c87e6bcacaa09e4559f0c67a",
       "relative_gain": 0.044600672025163386,
       "seed_wins": 5,
       "seed_total": 5,
@@ -1349,23 +1374,47 @@
       "candidate_mean": 0.8614678656058035,
       "baseline_mean": 0.8246863023127096,
       "validation_modes": {
-        "cold_start": {
+        "random_online": {
+          "regime": "online",
           "neural_relative_gain": 0.02543191960391005,
           "neural_seed_wins": 5,
           "primary_relative_gain": 0.011056268689840073,
           "primary_seed_wins": 5
         },
-        "frozen": {
-          "neural_relative_gain": -0.07240559186743009,
-          "neural_seed_wins": 0,
-          "primary_relative_gain": -0.0917130411849244,
-          "primary_seed_wins": 0
-        },
-        "online_from_checkpoint": {
-          "neural_relative_gain": 0.03804394928144686,
+        "pretrained_online": {
+          "regime": "online",
+          "neural_relative_gain": 0.039160555659051285,
           "neural_seed_wins": 5,
-          "primary_relative_gain": 0.017427066555414154,
+          "primary_relative_gain": 0.017777129380049907,
           "primary_seed_wins": 5
+        },
+        "pretrained_frozen": {
+          "regime": "frozen",
+          "neural_relative_gain": 0.0034355793731664598,
+          "neural_seed_wins": 5,
+          "primary_relative_gain": 0.0027058823672691914,
+          "primary_seed_wins": 5
+        },
+        "random_frozen": {
+          "regime": "frozen",
+          "neural_relative_gain": null,
+          "neural_seed_wins": null,
+          "primary_relative_gain": -0.0019413116679244142,
+          "primary_seed_wins": 3
+        }
+      },
+      "pretraining_cells": {
+        "frozen_vs_frozen": {
+          "relative_gain": -0.0032882211782648517,
+          "seed_wins": 3,
+          "relative_ci_low": -0.020272589945973165,
+          "baseline": "tiny_mlp_residual"
+        },
+        "online_vs_online": {
+          "relative_gain": 0.013388149708119235,
+          "seed_wins": 5,
+          "relative_ci_low": 0.009241780751142055,
+          "baseline": "tiny_mlp_residual"
         }
       },
       "neural_domain": [
@@ -1393,6 +1442,28 @@
         "d04_delta_matched": -5.605659973772158e-05,
         "validation_gap": -0.019168752421253335
       },
+      "qualification": {
+        "development_candidate_frozen": true,
+        "promotion_eligible": false,
+        "independent_evaluation": false,
+        "checks": {
+          "neural relative gain >= 5%": false,
+          "neural at least 4/5 seeds": true,
+          "neural interval lower bound > 0": false,
+          "product relative gain >= 5%": false,
+          "product at least 4/5 seeds": true,
+          "product interval lower bound > 0": true,
+          "product API report passed": true,
+          "model matches the API report": true,
+          "validation rounds within budget": true
+        },
+        "failed": [
+          "neural relative gain >= 5%",
+          "neural interval lower bound > 0",
+          "product relative gain >= 5%"
+        ]
+      },
+      "api_problems": [],
       "promotion_gate_passed": false,
       "gate_notes": [],
       "validation_relative_gain": 0.02543191960391005,
@@ -1406,8 +1477,8 @@
         "sha256": "6142b27b5cab1104817fd1acdfd87e899a572c4db604a45282709e4e104da546"
       },
       {
-        "path": "research-artifacts/1.10-intelligence/formal/models/tiny_mlp_residual-final-1101.json",
-        "sha256": "7c0fb83ac3a8de6f6b4cafa5b99d44b14544a0b44cfa902ce3e790b9721df1ab"
+        "path": "research-artifacts/1.10-intelligence/formal/models/tiny_mlp_residual-final-1101.export.json",
+        "sha256": "66f70811617f9eb7e0d751bdea62288151a1c231c87e6bcacaa09e4559f0c67a"
       }
     ]
   },
@@ -1415,7 +1486,7 @@
     "id": "L3",
     "status": "PASS",
     "path": "L3.json",
-    "sha256": "df8d84a5742f76408f85024208d022794c8f4427b6d3611f5271056894ce755e",
+    "sha256": "fc1dbe75d6a6b307ff14a905173ca1fa954bc142c52d97db24f089a090b77ba7",
     "evidence": {
       "gate": "L3",
       "status": "PASS",
@@ -1463,54 +1534,54 @@
       "runs": [
         {
           "path": "research-artifacts/1.10-intelligence/formal/neural/transformer_t3-1101.json",
-          "sha256": "ce6cef20cc132de753c79ec9653e40b76dd6d17fba38d525a887606679e59134"
+          "sha256": "d26b972ddcf58380cdd3826de15b3a3fc8ab21c19a28402a298b44de97ca8c59"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/neural/transformer_t3-2202.json",
-          "sha256": "6c1150ed45b20ebde2914bdbb22084aa91b467fcbe7b7df3916ce30991903d73"
+          "sha256": "79776b1fe633f28dc27bf0e4c192a07cf9b754062c99c251ab4ed088edeeac2c"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/neural/transformer_t3-3303.json",
-          "sha256": "0a2f95e15afa26327758544eef94e7e6f7e14e4af3c61f1eaf51510bb649d93c"
+          "sha256": "97aaf671a819f3923bd79b69ebd60481310a63d3982ca939f1ff3f3315709a34"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/neural/transformer_t3-4404.json",
-          "sha256": "83c8497bdbb440ca4cc44f97920db18e246f0f7666c21bca425e4ab56ad61469"
+          "sha256": "35549a54973c1a8bd8d3e927541a1da994f03053c11bbe0251dba75f122885c6"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/neural/transformer_t3-5505.json",
-          "sha256": "bb9c6f9caa227218874899f33c0aed64e69794fbd393578ddabfac132a2cfeff"
+          "sha256": "af5c876cbcc8d1734efc22aeb16784aa84df7bf6a4e2f30873cdfc63fecb7f5e"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/matched/discounted_linucb-1101.json",
-          "sha256": "a0de07d40446e745545c82add29a40444308180390530f69934f04ee2aec4e3b"
+          "sha256": "e6f3d5c47634a6f72c767b80800672ce2bfd05cf700d9e63f0f37db5d66187f4"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/matched/discounted_linucb-2202.json",
-          "sha256": "e4c4952ac40b0e95816430a27a7478ebd686d98db825fab5384c0221370ea366"
+          "sha256": "e1251666f78ae8889a6c31e66f545d9d089253728768420d10e22eb6f66cd1a2"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/matched/discounted_linucb-3303.json",
-          "sha256": "b2b221d77eb12fe0fdd1958392617104d6ea4aa1eae00e2e939f40cc62871f74"
+          "sha256": "d71f1e601fcb172205553feb4a88e4ec3ea5d79b7270165b2c723aecf2b1db45"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/matched/discounted_linucb-4404.json",
-          "sha256": "bc66e56c753e6d888ed3fd2e4c416d7fa8783b7bd9bf24ccf5a5733752601e85"
+          "sha256": "2ec6b0f26d7156a2b0e625ab7d7dc7b06d94f32c0fbb83456d7de7bd9bc7d0ac"
         },
         {
           "path": "research-artifacts/1.10-intelligence/formal/matched/discounted_linucb-5505.json",
-          "sha256": "b852bf4b86bf80278e90ab8562d55b485fa825ad0afdf7e52ee307c0e626ac86"
+          "sha256": "a3ad97513ba4592a7c0ac1ebd69706e2a88f8bdab68f61ec27cde3d7dafeffae"
         }
       ],
       "provenance": {
-        "source_sha": "73fd89f994345698f1365b8c09e0394671d89cf2",
+        "source_sha": "c3ba2b8f91e1095dcdc84c7173bd6956b8c9aa56",
         "protocol_sha256": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
         "dataset_manifest": "research-artifacts/1.10-intelligence/corpus/train/manifest-train.json",
         "dataset_manifest_sha256": "6142b27b5cab1104817fd1acdfd87e899a572c4db604a45282709e4e104da546",
         "command": "run_formal.sh train (T3 vs matched-budget L1)",
-        "toolchain": "rustc 1.96.0 (ac68faa20 2026-05-25)",
+        "toolchain": "unrecorded: rustc/cargo not on PATH",
         "exit_code": 0,
-        "log_sha256": "c87883f1a6bb04081e4d0e517a075f60bfea1697bb58aa92a80ca6bb94e6fef5",
+        "log_sha256": "cf94c4df0dd4b82da99114c15f14c07ec367fbf04bb380dbfb01651b9666c306",
         "artifact_sha256": "6142b27b5cab1104817fd1acdfd87e899a572c4db604a45282709e4e104da546"
       },
       "model_seeds": [
@@ -1537,21 +1608,51 @@
     "id": "S5",
     "status": "BLOCKED",
     "path": "S5.json",
-    "sha256": "070aceb6c25af7621327f3224e7e86cd244b30706940dadb3c0b419d434aa9cc",
+    "sha256": "357daac106522c40e60fb2cf16ec5747022605ee4ed127cd8beecf1efeec439e",
     "evidence": {
       "gate": "S5",
       "status": "BLOCKED",
       "frozen": true,
-      "freeze_sha256": "6005606170d43c20c2a36837120fca6c85d19b4fd4b3895c6d5c4b980bd4c16f",
+      "development_candidate_frozen": true,
+      "holdout_eligible": false,
+      "freeze_sha256": "f8b034022a3a65022e63dea04ad1fe7b39ab380fa5d0f57fd00af1857bcf6173",
       "freeze_artifact": "research/1.10-intelligence/evidence/S5-freeze.json",
+      "model_artifact": "research-artifacts/1.10-intelligence/formal/models/tiny_mlp_residual-final-1101.export.json",
+      "model_sha256": "66f70811617f9eb7e0d751bdea62288151a1c231c87e6bcacaa09e4559f0c67a",
       "holdout_started": false,
       "l2_gate_passed": false,
-      "blocker": "no candidate reached the 5% gate; the recorded freeze is for reproducibility only and is not eligible for the Holdout"
+      "promotion_eligible": false,
+      "qualification": {
+        "development_candidate_frozen": true,
+        "promotion_eligible": false,
+        "independent_evaluation": false,
+        "checks": {
+          "neural relative gain >= 5%": false,
+          "neural at least 4/5 seeds": true,
+          "neural interval lower bound > 0": false,
+          "product relative gain >= 5%": false,
+          "product at least 4/5 seeds": true,
+          "product interval lower bound > 0": true,
+          "product API report passed": true,
+          "model matches the API report": true,
+          "validation rounds within budget": true
+        },
+        "failed": [
+          "neural relative gain >= 5%",
+          "neural interval lower bound > 0",
+          "product relative gain >= 5%"
+        ]
+      },
+      "blocker": "promotion qualification failed (neural relative gain >= 5%; neural interval lower bound > 0; product relative gain >= 5%); the recorded freeze is for reproducibility only and is not eligible for the Holdout"
     },
     "artifacts": [
       {
         "path": "research/1.10-intelligence/evidence/S5-freeze.json",
-        "sha256": "6005606170d43c20c2a36837120fca6c85d19b4fd4b3895c6d5c4b980bd4c16f"
+        "sha256": "f8b034022a3a65022e63dea04ad1fe7b39ab380fa5d0f57fd00af1857bcf6173"
+      },
+      {
+        "path": "research-artifacts/1.10-intelligence/formal/models/tiny_mlp_residual-final-1101.export.json",
+        "sha256": "66f70811617f9eb7e0d751bdea62288151a1c231c87e6bcacaa09e4559f0c67a"
       }
     ]
   },
@@ -1602,7 +1703,7 @@
     "artifacts": [
       {
         "path": "research-artifacts/1.10-intelligence/product/integration.json",
-        "sha256": "ed21a1e96940bfccfb2ecabdded1b00137e5985c11261216fec5a37322fab034"
+        "sha256": "a8f8415c10c9f0133346038f203cf4061e0f52766507508b99f70e21ae21c3b8"
       }
     ]
   },
@@ -1610,11 +1711,11 @@
     "id": "S6",
     "status": "BLOCKED",
     "path": "S6.json",
-    "sha256": "d01cc9917050d20520410b0c50dc7c7886a9cdb86513a4254947c1ca22f0b902",
+    "sha256": "7fee9392a20407f5317ff06da818e0aa59fc6c75b6202a2d0dd46ba6057a1bf1",
     "evidence": {
       "gate": "S6",
       "status": "BLOCKED",
-      "source_sha": "73fd89f994345698f1365b8c09e0394671d89cf2",
+      "source_sha": "c3ba2b8f91e1095dcdc84c7173bd6956b8c9aa56",
       "workflow_sha": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
       "version": "1.10.0",
       "blocker": "no protected PREPARE/PUBLISH approval or signing key in this sandbox"
@@ -1624,11 +1725,11 @@
     "id": "PREPARE",
     "status": "BLOCKED",
     "path": "PREPARE.json",
-    "sha256": "29151adbec2c421cad42b93822998c99441ae339f12e4a7bc5eab10c1fdd8ddf",
+    "sha256": "f345f175f075abc7fa6e2ede891802f2c5256df32bea673b7ad1a215cef72be4",
     "evidence": {
       "gate": "PREPARE",
       "status": "BLOCKED",
-      "source_sha": "73fd89f994345698f1365b8c09e0394671d89cf2",
+      "source_sha": "c3ba2b8f91e1095dcdc84c7173bd6956b8c9aa56",
       "workflow_sha": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
       "version": "1.10.0",
       "blocker": "no protected PREPARE/PUBLISH approval or signing key in this sandbox"
@@ -1638,11 +1739,11 @@
     "id": "PUBLISH",
     "status": "BLOCKED",
     "path": "PUBLISH.json",
-    "sha256": "f7688a8f3d218bfb38434fd14d064f9c3a087b6f92dfb5f00c7ab70c3bb04792",
+    "sha256": "0cbd1aa6a6ebff5a8bd9c1b6cbb248b1e5f47c1651413e7d6fe8127aa9787f2a",
     "evidence": {
       "gate": "PUBLISH",
       "status": "BLOCKED",
-      "source_sha": "73fd89f994345698f1365b8c09e0394671d89cf2",
+      "source_sha": "c3ba2b8f91e1095dcdc84c7173bd6956b8c9aa56",
       "workflow_sha": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
       "version": "1.10.0",
       "blocker": "no protected PREPARE/PUBLISH approval or signing key in this sandbox"
@@ -1652,11 +1753,11 @@
     "id": "PUBLIC",
     "status": "BLOCKED",
     "path": "PUBLIC.json",
-    "sha256": "4d09594150d550a4bd07922e7aafddd43c846673c84f483d500aac4b399bd993",
+    "sha256": "2e62a7a6e11a5638a37ba52f5a7a80b62572b1b9cfcae4a2fe4d13c34b2785f7",
     "evidence": {
       "gate": "PUBLIC",
       "status": "BLOCKED",
-      "source_sha": "73fd89f994345698f1365b8c09e0394671d89cf2",
+      "source_sha": "c3ba2b8f91e1095dcdc84c7173bd6956b8c9aa56",
       "workflow_sha": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
       "version": "1.10.0",
       "blocker": "release not published; no public asset to re-download"
@@ -1666,11 +1767,11 @@
     "id": "CLOSURE",
     "status": "BLOCKED",
     "path": "CLOSURE.json",
-    "sha256": "ebc1c25f33f78ecf4d202b8c1a37d47900c2f58544ecca13ea6d2d41ca88953c",
+    "sha256": "22c493ef8295ea5183bf115bb3205d23f9f45a82bef092a53522d995116333ce",
     "evidence": {
       "gate": "CLOSURE",
       "status": "BLOCKED",
-      "source_sha": "73fd89f994345698f1365b8c09e0394671d89cf2",
+      "source_sha": "c3ba2b8f91e1095dcdc84c7173bd6956b8c9aa56",
       "workflow_sha": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
       "version": "1.10.0",
       "blocker": "release not produced; branch convergence is deferred"

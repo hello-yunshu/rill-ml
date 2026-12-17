@@ -2,10 +2,10 @@
   "artifact": "research-artifacts/1.10-intelligence/preflight.json",
   "gate": "C9",
   "measurements": {
-    "decision_p95_us": 24.820999999999998,
-    "learn_p95_us": 19.193,
+    "decision_p95_us": 24.476,
+    "learn_p95_us": 16.084,
     "max_model_bytes": 9192,
-    "max_state_bytes": 21224
+    "max_state_bytes": 32608
   },
   "passed": true,
   "status": "PASS"

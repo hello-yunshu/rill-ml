@@ -232,9 +232,6 @@ cmd_validate() {
   # Baselines are re-run inside each regime so that frozen is compared with
   # frozen and online with online; the earlier frozen-versus-online number is
   # kept only for historical comparability.
-  for seed in $SEEDS; do
-    echo "run_one '$LOGS/validation-strong_simple-$seed.log' '$A/validation/strong_simple-$seed.json' strong_simple $seed validation validation 300 384" >>"$queue"
-  done
   for mode in online frozen random-frozen; do
     mkdir -p "$A/validation-$mode"
     : >"$queue"
@@ -308,6 +305,9 @@ cmd_aggregate() {
     "$SUITE" analyze $common --runs "$A/validation-random-frozen" --baseline-runs "$A/validation-random-frozen" \
       --baseline discounted_linucb --scope primary \
       --out "$A/analysis/analysis-validation-random-frozen-primary.json" >"$LOGS/analyze-validation-random-frozen.log" 2>&1 || die "analysis random frozen failed"
+    "$SUITE" analyze $common --runs "$A/validation-random-frozen" --baseline-runs "$A/validation-random-frozen" \
+      --baseline discounted_linucb --scope neural \
+      --out "$A/analysis/analysis-validation-random-frozen-neural.json" >"$LOGS/analyze-validation-random-frozen-neural.log" 2>&1 || die "analysis random frozen neural failed"
   fi
   if [ -d "$A/validation" ]; then
     "$SUITE" analyze $common --runs "$A/validation" --baseline discounted_linucb --scope primary \
@@ -344,6 +344,7 @@ cmd_product() {
 import hashlib, json, re, sys
 
 out, status, log, preflight, model_path, trace_path = sys.argv[1:7]
+status = int(status)
 text = open(log, encoding="utf-8", errors="replace").read()
 tests = sorted(set(re.findall(r"test (\w+) \.\.\. ok", text)))
 

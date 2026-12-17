@@ -28,14 +28,28 @@
 
 - 唯一一轮 Validation 已用于 5 个种子的正式对照；frozen/online 两种模式只评估同一个冻结最终候选，不用于选型，也不构成新一轮验证。按预算规则停止新增变体与调参，剩余的额外变体名额未使用，未再接触 Holdout。
 
-| 验证模式 | 主指标增益 | 神经域增益 |
-| --- | --- | --- |
-| 冷启动 + 在线学习 | +1.11% | +2.54% |
-| 冻结权重推理 | -9.17% | -7.24% |
-| 从检查点在线更新 | +1.74% | +3.80% |
+| 验证单元 | 更新 | 主指标增益 | 神经域增益 |
+| --- | --- | --- | --- |
+| 随机初始化 + 在线 | 在线 | +1.11% | +2.54% |
+| 预训练 + 在线 | 在线 | +1.78% | +3.92% |
+| 预训练 + 冻结 | 冻结 | +0.27% | +0.34% |
+| 随机初始化 + 冻结 | 冻结 | -0.19% | n/a |
 
-- 冻结推理相对在线基线为负，说明增益主要来自在线适应而非已训练权重的泛化；该结果不满足「已训练模型泛化」的晋升条件。
-- 冻结行不回写权重，而基线仍在验证流中在线学习，因此该行只用于衡量「已训练模型泛化」，不作为晋升门槛；晋升判定仍使用已注册的在线协议。
+| 预训练对照 | 口径 | 神经域增益 | 胜出 |
+| --- | --- | --- | --- |
+| 预训练 vs 随机 | 冻结对冻结 | -0.33% | 3/5 |
+| 预训练 vs 随机 | 在线对在线 | +1.34% | 5/5 |
+
+- 旧报告的「冻结 -9.17%」是冻结候选对在线基线，口径不一致，不能用于判断预训练是否有用；预训练效果只从同口径（冻结对冻结、在线对在线）的对照读取。
+- 冻结单元不回写权重；晋升判定仍使用已注册的在线协议，冻结单元只用于诊断泛化。
+- 1.9 实际可用 incumbent 按协议登记为 strong_simple；冻结单元与在线单元都与其同口径对照。
+
+| 单元 | 冷启动 | 稳态 | 最差块 | 最差块后恢复 | 最差组 |
+| --- | --- | --- | --- | --- | --- |
+| 预训练 + 冻结 | 0.7648 | 0.7644 | 0.7644 | n/a | D11 |
+| 预训练 + 在线 | 0.8520 | 0.8529 | 0.8520 | 0.8527 | D11 |
+| 随机 + 冻结 | 0.7587 | 0.7579 | 0.7579 | n/a | D07 |
+| 随机 + 在线 | 0.8455 | 0.8465 | 0.8455 | 0.8463 | D11 |
 
 ### 神经诊断（块级配对差，正值表示候选更好）
 
@@ -129,7 +143,7 @@
 | S2 | PASS | 见 evidence/S2.json |
 | S3 | PASS | 见 evidence/S3.json |
 | S4 | PASS | 见 evidence/S4.json |
-| S5 | BLOCKED | no candidate reached the 5% gate; the recorded freeze is for reproducibility only and is not eligible for the Holdout |
+| S5 | BLOCKED | promotion qualification failed (neural relative gain >= 5%; neural interval lower bound > 0; product relative gain >= 5%); the recorded freeze is for reproducibility only and is not eligible for the Holdout |
 
 ### 智能与产品
 
@@ -155,7 +169,7 @@
 ## 阻断与未运行项
 
 - `L2`：FAIL — 见证据文件
-- `S5`：BLOCKED — no candidate reached the 5% gate; the recorded freeze is for reproducibility only and is not eligible for the Holdout
+- `S5`：BLOCKED — promotion qualification failed (neural relative gain >= 5%; neural interval lower bound > 0; product relative gain >= 5%); the recorded freeze is for reproducibility only and is not eligible for the Holdout
 - `INDEPENDENT`：BLOCKED — no independent-permission executor: this sandbox owns the seeds and can edit the evaluator, so a self-run holdout cannot count
 - `REAL_CONFIRM`：BLOCKED — no authorized real routing/device downstream environment in this sandbox
 - `S6`：BLOCKED — no protected PREPARE/PUBLISH approval or signing key in this sandbox
@@ -191,8 +205,3 @@ Holdout 只能由独立权限执行者运行：`run_formal.sh holdout`（需要 
 - S5: gate is not PASS
 - INDEPENDENT: gate is not PASS
 - REAL_CONFIRM: gate is not PASS
-- S6: gate is not PASS
-- PREPARE: gate is not PASS
-- PUBLISH: gate is not PASS
-- PUBLIC: gate is not PASS
-- CLOSURE: gate is not PASS

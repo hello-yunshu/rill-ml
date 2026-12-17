@@ -1,10 +1,36 @@
 {
-  "blocker": "no candidate reached the 5% gate; the recorded freeze is for reproducibility only and is not eligible for the Holdout",
+  "blocker": "promotion qualification failed (neural relative gain >= 5%; neural interval lower bound > 0; product relative gain >= 5%); the recorded freeze is for reproducibility only and is not eligible for the Holdout",
+  "development_candidate_frozen": true,
   "freeze_artifact": "research/1.10-intelligence/evidence/S5-freeze.json",
-  "freeze_sha256": "6005606170d43c20c2a36837120fca6c85d19b4fd4b3895c6d5c4b980bd4c16f",
+  "freeze_sha256": "f8b034022a3a65022e63dea04ad1fe7b39ab380fa5d0f57fd00af1857bcf6173",
   "frozen": true,
   "gate": "S5",
+  "holdout_eligible": false,
   "holdout_started": false,
   "l2_gate_passed": false,
+  "model_artifact": "research-artifacts/1.10-intelligence/formal/models/tiny_mlp_residual-final-1101.export.json",
+  "model_sha256": "66f70811617f9eb7e0d751bdea62288151a1c231c87e6bcacaa09e4559f0c67a",
+  "promotion_eligible": false,
+  "qualification": {
+    "checks": {
+      "model matches the API report": true,
+      "neural at least 4/5 seeds": true,
+      "neural interval lower bound > 0": false,
+      "neural relative gain >= 5%": false,
+      "product API report passed": true,
+      "product at least 4/5 seeds": true,
+      "product interval lower bound > 0": true,
+      "product relative gain >= 5%": false,
+      "validation rounds within budget": true
+    },
+    "development_candidate_frozen": true,
+    "failed": [
+      "neural relative gain >= 5%",
+      "neural interval lower bound > 0",
+      "product relative gain >= 5%"
+    ],
+    "independent_evaluation": false,
+    "promotion_eligible": false
+  },
   "status": "BLOCKED"
 }

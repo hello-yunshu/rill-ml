@@ -803,7 +803,7 @@ def main() -> int:
     ]
     l2_base_paths = [l1_seed.get(L2_BASELINE, {}).get(seed) for seed in SEEDS]
     l2_complete = all(path is not None for path in l2_paths + l2_base_paths)
-    model_path = ART / "formal" / "models" / f"{L2_CANDIDATE}-final-1101.json"
+    model_path = ART / "formal" / "models" / f"{L2_CANDIDATE}-final-{SEEDS[0]}.export.json"
     l2_metrics = None
     l2_problems: list[str] = []
     qualification: dict[str, Any] | None = None
@@ -991,7 +991,7 @@ def main() -> int:
     # The development candidate is frozen even when promotion fails: the freeze
     # records what was measured and stays ineligible for the Holdout unless the
     # shared qualification says otherwise. It never feeds the qualification.
-    model_path = ART / "formal" / "models" / f"{L2_CANDIDATE}-final-1101.json"
+    model_path = ART / "formal" / "models" / f"{L2_CANDIDATE}-final-{SEEDS[0]}.export.json"
     model_digest = sha(model_path) if model_path.is_file() else ""
     promoted = bool(qualification and qualification["promotion_eligible"])
     freeze = {
@@ -1282,6 +1282,9 @@ def write_report(
         )
         lines.append(
             "- 冻结单元不回写权重；晋升判定仍使用已注册的在线协议，冻结单元只用于诊断泛化。"
+        )
+        lines.append(
+            "- 1.9 实际可用 incumbent 按协议登记为 strong_simple；冻结单元与在线单元都与其同口径对照。"
         )
         cells = load(ART / "analysis" / "analysis-validation-cells.json")
         if isinstance(cells, dict) and cells.get("cells"):

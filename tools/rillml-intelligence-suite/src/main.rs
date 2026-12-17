@@ -542,7 +542,17 @@ fn analyze(
     stage_filter: Option<&str>,
 ) -> Result<serde_json::Value, String> {
     let mut reports = load_reports(runs)?;
+    let same_directory = baseline_runs
+        .map(|path| {
+            std::fs::canonicalize(path).ok() == std::fs::canonicalize(runs).ok()
+        })
+        .unwrap_or(false);
     let mut baseline_reports = match baseline_runs {
+        Some(path) if same_directory => {
+            // The registered baselines are already part of the run directory;
+            // chaining a second copy would make every pair ambiguous.
+            Vec::new()
+        }
         Some(path) => {
             // A separate baseline directory may contain the same candidate as
             // the run directory (for example a cold-start reference that also
@@ -570,17 +580,20 @@ fn analyze(
 
     let mut points: BTreeMap<String, stats::BlockPoints> = BTreeMap::new();
     let mut resources: BTreeMap<String, serde_json::Value> = BTreeMap::new();
-    let mut seen: BTreeMap<(String, u64), ()> = BTreeMap::new();
+    let mut baseline_only: BTreeMap<String, stats::BlockPoints> = BTreeMap::new();
     let mut scopes = std::collections::BTreeSet::new();
-    let combined: Vec<&harness::RunReport> = if baseline_runs.is_some() {
-        reports.iter().chain(baseline_reports.iter()).collect()
-    } else {
-        reports.iter().collect()
-    };
-    for report in combined {
-        if seen
-            .insert((report.candidate.clone(), report.model_seed), ())
-            .is_some()
+
+    fn ingest(
+        report: &harness::RunReport,
+        points: &mut BTreeMap<String, stats::BlockPoints>,
+        resources: &mut BTreeMap<String, serde_json::Value>,
+        scopes: &mut std::collections::BTreeSet<String>,
+        scope_families: &[String],
+    ) -> Result<(), String> {
+        if points
+            .get(&report.candidate)
+            .map(|seeds| seeds.contains_key(&report.model_seed))
+            .unwrap_or(false)
         {
             return Err(format!(
                 "ambiguous run for candidate {} seed {} (mixed stage/split/budget)",
@@ -614,16 +627,53 @@ fn analyze(
                 "steps": report.steps,
             }),
         );
+        Ok(())
     }
-    let baseline_points = points
+
+    for report in &reports {
+        ingest(
+            report,
+            &mut points,
+            &mut resources,
+            &mut scopes,
+            &scope_families,
+        )?;
+    }
+    // Same-candidate cross-regime comparisons (pretrained vs random) put the
+    // baseline copy in its own map instead of colliding with the candidate.
+    for report in &baseline_reports {
+        let collide = points
+            .get(&report.candidate)
+            .map(|seeds| seeds.contains_key(&report.model_seed))
+            .unwrap_or(false);
+        if collide {
+            ingest(
+                report,
+                &mut baseline_only,
+                &mut resources,
+                &mut scopes,
+                &scope_families,
+            )?;
+        } else {
+            ingest(
+                report,
+                &mut points,
+                &mut resources,
+                &mut scopes,
+                &scope_families,
+            )?;
+        }
+    }
+    let baseline_points = baseline_only
         .get(baseline)
+        .or_else(|| points.get(baseline))
         .ok_or_else(|| format!("baseline {baseline} missing"))?
         .clone();
     let mut comparisons = Vec::new();
     let mut summaries = BTreeMap::new();
     let mut family_reports = BTreeMap::new();
     for (candidate, candidate_points) in &points {
-        if candidate == baseline {
+        if candidate == baseline && !baseline_only.contains_key(baseline) {
             continue;
         }
         let comparison = stats::paired_bootstrap(

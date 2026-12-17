@@ -41,7 +41,7 @@ pub const INTELLIGENCE_CAPABILITIES: [&str; 2] = ["decide", "feedback"];
 /// Stable handler id reported for the bandit model.
 pub const INTELLIGENCE_HANDLER_ID: &str = "rillml.intelligence.discounted-linucb";
 /// Stable handler id reported for the residual model.
-pub const INTELLIGENCE_RESIDUAL_HANDLER_ID: &str = "rillml.intelligence.tiny-mlp-residual";
+pub(crate) const INTELLIGENCE_RESIDUAL_HANDLER_ID: &str = "rillml.intelligence.tiny-mlp-residual";
 /// State schema version written by this handler. Version 1 states (bandit only)
 /// are migrated on read.
 pub const INTELLIGENCE_STATE_SCHEMA_VERSION: u32 = 2;
@@ -326,11 +326,6 @@ impl IntelligenceHandler {
     /// Pinned model digest, exposed for the IPC handshake/explanation.
     pub fn model_sha256(&self) -> &str {
         &self.model_sha256
-    }
-
-    /// Handler id for the loaded model family.
-    pub fn handler_id(&self) -> &str {
-        self.handler_id
     }
 
     /// State bytes for a fresh policy derived from the pinned model.
@@ -920,7 +915,7 @@ mod tests {
     #[test]
     fn residual_model_participates_in_decisions_and_updates() {
         let (handler, policy) = residual_handler();
-        assert_eq!(handler.handler_id(), INTELLIGENCE_RESIDUAL_HANDLER_ID);
+        assert_eq!(handler.metadata().id, INTELLIGENCE_RESIDUAL_HANDLER_ID);
         let state = handler.initial_state();
         let context: [f64; 18] = std::array::from_fn(|slot| (slot as f64) * 0.03);
         let event = serde_json::to_vec(&json!({

@@ -33,191 +33,191 @@
     "dataset_manifest": "research-artifacts/1.10-intelligence/corpus/train/manifest-train.json",
     "dataset_manifest_sha256": "6142b27b5cab1104817fd1acdfd87e899a572c4db604a45282709e4e104da546",
     "exit_code": 0,
-    "log_sha256": "c87883f1a6bb04081e4d0e517a075f60bfea1697bb58aa92a80ca6bb94e6fef5",
+    "log_sha256": "cf94c4df0dd4b82da99114c15f14c07ec367fbf04bb380dbfb01651b9666c306",
     "protocol_sha256": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
-    "source_sha": "73fd89f994345698f1365b8c09e0394671d89cf2",
-    "toolchain": "rustc 1.96.0 (ac68faa20 2026-05-25)"
+    "source_sha": "c3ba2b8f91e1095dcdc84c7173bd6956b8c9aa56",
+    "toolchain": "unrecorded: rustc/cargo not on PATH"
   },
   "runs": [
     {
       "path": "research-artifacts/1.10-intelligence/formal/l1/action_ewma-1101.json",
-      "sha256": "94351be53afe220d3df2d8ae2f8440a31098d3893b839b6abf35244960fd6ef8"
+      "sha256": "9ab2e4fa73421087e2c353898d3fb31c93898830f61146bf427245935c2b4d1c"
     },
     {
       "path": "research-artifacts/1.10-intelligence/formal/l1/action_ewma-2202.json",
-      "sha256": "3e2bad2c88b5c78f8881ca0263c950ad99a36a12d61c6403a6f9e3d84ba8248b"
+      "sha256": "8c4c4dfee7050283b2c9921e979c8ba3ba5daf4110e0482b51488987dc96987c"
     },
     {
       "path": "research-artifacts/1.10-intelligence/formal/l1/action_ewma-3303.json",
-      "sha256": "8684b3e7d28173e576e402266b4cc0c5a52182a0de3478766a7bdb889e3742b9"
+      "sha256": "0afa823079fbd453f8692e06a29065dadd22207ccc250a6dcba1b37122c73251"
     },
     {
       "path": "research-artifacts/1.10-intelligence/formal/l1/action_ewma-4404.json",
-      "sha256": "a8c2806c1381afbd505a46d9f7dcfe98ef41dc529365c6fa81b4f6c066497c55"
+      "sha256": "fefb65274bd025d1fa959b70b70d8f5bdc48a6cef41e8bf289a3c04b9ac16f82"
     },
     {
       "path": "research-artifacts/1.10-intelligence/formal/l1/action_ewma-5505.json",
-      "sha256": "8367e59275417794ef158a33da8186ca181fb2dbc227413da6257930235f9cdc"
+      "sha256": "b9e916af2abea2fbfebce3c5ac471bb7c2adb19d3bd1e47231a8a14616ef446c"
     },
     {
       "path": "research-artifacts/1.10-intelligence/formal/l1/context_ewma-1101.json",
-      "sha256": "4e647e8358d58531146ce36e1efddfb0f8205a2fac6cb879e4bee1035132f44f"
+      "sha256": "e319be9d5dd524d9e50337cae2685776bc0bf3bce8a985d892934569af98bfac"
     },
     {
       "path": "research-artifacts/1.10-intelligence/formal/l1/context_ewma-2202.json",
-      "sha256": "3bfe71b2937d3ec86ee88bb6de0c019e0054e65b3599178bdf9937392bd284d5"
+      "sha256": "1ce4858679ea4bc4372c4ca621f0f0a075716a51b5d895a0162df5bc7f64a1a6"
     },
     {
       "path": "research-artifacts/1.10-intelligence/formal/l1/context_ewma-3303.json",
-      "sha256": "27d217635ea5ba5a20eed42cd5df051037939059ce0af62ec62828092fd89e01"
+      "sha256": "0fef360b255ce834bcab2aef595f2ca777026d0410043d7c3eb7b74eeb521c7e"
     },
     {
       "path": "research-artifacts/1.10-intelligence/formal/l1/context_ewma-4404.json",
-      "sha256": "250384a55de24738044b66f7a27c907ad5b9c4776312db11be6c76c915d3014f"
+      "sha256": "c2a9edff8b5852da28336da147840adc5874e880f7e5420af718e2f8db168f9f"
     },
     {
       "path": "research-artifacts/1.10-intelligence/formal/l1/context_ewma-5505.json",
-      "sha256": "3e4b8296a30f79455a9c364f6d9147f89da1d7fa13c47a1914bb054b2a6eddfe"
+      "sha256": "c7e41cd22aa470610773a687c9292ab284fedef58595bc5f0aae8a009d3f76a9"
     },
     {
       "path": "research-artifacts/1.10-intelligence/formal/l1/discounted_linucb-1101.json",
-      "sha256": "965efd0a97afe234fa4b749ad320901f578cc22640135f872d908ba1e551c3d6"
+      "sha256": "359661f946147872281bfe9ccafad8664502e672c678bc444b202ce0b7f9e3c7"
     },
     {
       "path": "research-artifacts/1.10-intelligence/formal/l1/discounted_linucb-2202.json",
-      "sha256": "3508fb33b2809964c30ecc3f18f7e1bbbda3d4565e4ca9f60c5e8e207cdf2961"
+      "sha256": "6925bd452eb0c0b36f0df4fa2ffb919460efefb565609313870ec686186d2be4"
     },
     {
       "path": "research-artifacts/1.10-intelligence/formal/l1/discounted_linucb-3303.json",
-      "sha256": "b7e3eed105eae514768c2f8b3ad5b96fa9cc9f034bed1fc73b7147843cbc20d3"
+      "sha256": "ba07c4044784bb3b77de8b5f2e8e48db477e738281e8df2e8492b0814a88c335"
     },
     {
       "path": "research-artifacts/1.10-intelligence/formal/l1/discounted_linucb-4404.json",
-      "sha256": "f6990434b72bf24dab053fde67ef01828b785bdeb0eceaf09db8a70674ea9b44"
+      "sha256": "d2059509dfe295ec5a42eee22cdd2a27e334758f5735392801a46d42bc40453c"
     },
     {
       "path": "research-artifacts/1.10-intelligence/formal/l1/discounted_linucb-5505.json",
-      "sha256": "1e43e71be7d644d903f36f158fe93fc420bfac068ffbc76b50c7d0c778ac0636"
+      "sha256": "b6e64064a32681661b62ae672db234c125e4cd09c62d20bbb3bb84bd56b8b0d2"
     },
     {
       "path": "research-artifacts/1.10-intelligence/formal/l1/exp4-1101.json",
-      "sha256": "a76bd05403a3b17aafabc815c280eec1cadd27f13c6c230bdb4c33cb1514c1fe"
+      "sha256": "f6c562e82f47360b134a6aa700f44b0c44f4559d69a3b8a6632a608e9f576273"
     },
     {
       "path": "research-artifacts/1.10-intelligence/formal/l1/exp4-2202.json",
-      "sha256": "58141189b8685e409b342336fdb235c3d5fd95bb20bd5d49fac125918d99973d"
+      "sha256": "dde9a9683c61885fb3b32ef740625b8989465be9063452a83b6490fadac01ba3"
     },
     {
       "path": "research-artifacts/1.10-intelligence/formal/l1/exp4-3303.json",
-      "sha256": "31993753a7b43db97c0370f4ca51ce1320d9c68011b8350fc4c586baf19941a3"
+      "sha256": "07cbe0d85b6fd65975cdc50e705bb3c33d227933fe28aaf27324f520e68f3c13"
     },
     {
       "path": "research-artifacts/1.10-intelligence/formal/l1/exp4-4404.json",
-      "sha256": "6fc4a144a131b5de072094fe511cfc6035b64562abf5251a93e6bf39ea8bb9eb"
+      "sha256": "91153f7be8e29af92012d5848a7b7421ab8831a30ace2a82bf3a7bae52e6ea9d"
     },
     {
       "path": "research-artifacts/1.10-intelligence/formal/l1/exp4-5505.json",
-      "sha256": "7cd94841683543d51b1957f094d3743711379b5ca384584f06d87f24b58a718d"
+      "sha256": "1b16325cdbfe8438620f5875b0b6d6f1d0fb67f271cbe0c36404930fb11bfe95"
     },
     {
       "path": "research-artifacts/1.10-intelligence/formal/l1/gating-1101.json",
-      "sha256": "c0126d9a91e6320c2dc580c21249851bc82c878ed85d9e4499cd0993b1b04095"
+      "sha256": "9d9f0d7bbbcc63f6750e91b5d84ed3da263dd65817055b5ed28e3518f4342abd"
     },
     {
       "path": "research-artifacts/1.10-intelligence/formal/l1/gating-2202.json",
-      "sha256": "ce4873718fdb6f6425783706a440be84b07e5473b42f81c9979c1d6821c221ef"
+      "sha256": "d60b18501d1ec1d1caf510901d745a3e545edc7157ad4fa6479decadb72cbd98"
     },
     {
       "path": "research-artifacts/1.10-intelligence/formal/l1/gating-3303.json",
-      "sha256": "ab5948c7656c9c1bb193396349c25c79b44ca13baca58f017c81a3c64a18d4d0"
+      "sha256": "81ee902ebbc6d36e54fbdd187ba0543ef9ba68c0078c83befba01541e9aa2c62"
     },
     {
       "path": "research-artifacts/1.10-intelligence/formal/l1/gating-4404.json",
-      "sha256": "f0c86b4d672a0b3b5f6037e80895fefcd1b2ecdb4aeabf1510af903da2b8bbfe"
+      "sha256": "d89d43ceefd734f76919378c900a4b12c40f6a3aa8bd9984a1c61e4065c9528e"
     },
     {
       "path": "research-artifacts/1.10-intelligence/formal/l1/gating-5505.json",
-      "sha256": "e4318df19643346b22725f57d489ccf78c42e4e3c66f4367e412b8998213c461"
+      "sha256": "3b0e76f2d8acb5009c961fda9a03f9c9ab09970ecc49e43cf46b7e7bc9e4eeca"
     },
     {
       "path": "research-artifacts/1.10-intelligence/formal/l1/linear_residual-1101.json",
-      "sha256": "cef2de190c75b6d3e51180f71ec554a1ceeabc3d9fad72a7850b4a8c64907948"
+      "sha256": "a8bc14f34c3fe1059b058b68241988b877dd70d39b8dd0390a1766d0f7d9b336"
     },
     {
       "path": "research-artifacts/1.10-intelligence/formal/l1/linear_residual-2202.json",
-      "sha256": "dabeb278472dbaf637b7b05a56a593d6e1bbe975109d3a0d17a01c6a3f80d207"
+      "sha256": "bda64f565e4899f6f9c61661520128771d8458d44723742170e64bcc4260baf7"
     },
     {
       "path": "research-artifacts/1.10-intelligence/formal/l1/linear_residual-3303.json",
-      "sha256": "c973ce733419538110102a6066d68178ab5050a4f86497a929690fe76690763e"
+      "sha256": "fcae15b35354bc234beace6f26c7a97783c401a3f1a918f45672179748bebd94"
     },
     {
       "path": "research-artifacts/1.10-intelligence/formal/l1/linear_residual-4404.json",
-      "sha256": "ce8dd58474b909991b0188695035a24f0ac5f4902e37e55e4011bd0ae6f0dc16"
+      "sha256": "ebdc2d37cfcba175b814eec5f85876cb13844f1af7a2ed643ddb8c9100842c21"
     },
     {
       "path": "research-artifacts/1.10-intelligence/formal/l1/linear_residual-5505.json",
-      "sha256": "e62117d4fd1b7ee0f1df707175ff9bbf6a1778ba96a841788652668e15cb8e21"
+      "sha256": "8562db688d2c9fa80a9cbeddc8dccabc97ab6edf54aa88b149d01e4edc89a54d"
     },
     {
       "path": "research-artifacts/1.10-intelligence/formal/l1/residual_fusion-1101.json",
-      "sha256": "10256a4004dafa2b688ab7034c46768bff2ea20cded8ca71a516264eda8a8d50"
+      "sha256": "21709b559b15980597afd063f66d53f377853f4159eed0ed34d08c7217ae0c63"
     },
     {
       "path": "research-artifacts/1.10-intelligence/formal/l1/residual_fusion-2202.json",
-      "sha256": "0db1881f01066d99648a9c7af926cf905d299b6bf5349e4602a3e4053da7e324"
+      "sha256": "017ede1e7631b0ad619f4fd92c692580e5e50bd738d30a2f4cda741744a7f98c"
     },
     {
       "path": "research-artifacts/1.10-intelligence/formal/l1/residual_fusion-3303.json",
-      "sha256": "9a47c2a5d68330a87fcd1a119b7ab9f846460273453bb367c95e693ed169fe66"
+      "sha256": "10096009dbb505ec19b53d3c5f163657e1e68ff8b3a8e19f82871397e199a9fb"
     },
     {
       "path": "research-artifacts/1.10-intelligence/formal/l1/residual_fusion-4404.json",
-      "sha256": "b1573f5fbda8a8314a70f905b99c3e59620da7e5d79317b8210a874d9e229f81"
+      "sha256": "becfeb94fe3b32f56b25c9030c2be4bff2fb5199edb0f476a172a05ac3b99f17"
     },
     {
       "path": "research-artifacts/1.10-intelligence/formal/l1/residual_fusion-5505.json",
-      "sha256": "b8b3393afc9ddf441868a58f8cff9844c63a89f678610a033f6bd83a2f7e978c"
+      "sha256": "d70d01706169d592033f0d74827f74e4aff40566b47d5fd69d44fc0238c7f68b"
     },
     {
       "path": "research-artifacts/1.10-intelligence/formal/l1/shared-1101.json",
-      "sha256": "5786d9e6b7f9e9568191b288ae3486bbd561d41c5ec2657c2cc795f05cadda62"
+      "sha256": "7f871e87da6a1bde019c6661911e1dee707ea138b632a32e42ef2fe43743d6e1"
     },
     {
       "path": "research-artifacts/1.10-intelligence/formal/l1/shared-2202.json",
-      "sha256": "84690547dbbc2a0cb9b7566b5b026bb8ec2b5fc5ef6437deb47be78053a4e0c1"
+      "sha256": "70975ab5fcd094129b4bb6dad00be42da1bc15fedc31e999788f0c5f084e1a65"
     },
     {
       "path": "research-artifacts/1.10-intelligence/formal/l1/shared-3303.json",
-      "sha256": "0bcb93282d97ea0021a2cb06b9c35a7d5bf4af5466a013747a4c0b7fb1fe1264"
+      "sha256": "8b613e24ec764477b90a079626cc81e372c52f9a5f20aeccca311356fc8c15ad"
     },
     {
       "path": "research-artifacts/1.10-intelligence/formal/l1/shared-4404.json",
-      "sha256": "e4b8608282d738a8f523b180c9c22bbd8acc6e944ac97bf4bb21de63ae3c7aa9"
+      "sha256": "3d39b7ee4ccf7afb3e15095b3f83348a378633986062e88d588a0254e2fb5d81"
     },
     {
       "path": "research-artifacts/1.10-intelligence/formal/l1/shared-5505.json",
-      "sha256": "be6d059698a4e98c52d216671024889b7d24e919758446b0e5e9315e0d7b261c"
+      "sha256": "6ad7e1b23bb7357eb41e5daff885d8ff9d1089eb24d3c5821a29c64ad7d394e5"
     },
     {
       "path": "research-artifacts/1.10-intelligence/formal/l1/strong_simple-1101.json",
-      "sha256": "c9b28b1361a7a6bdead8391b013dffb7b4e2cccf5ec2aed6e9c2cd9827d44396"
+      "sha256": "4027cffd389c9ead08c00147d0b963b7a450e199ed045b9aacfad6a81897006f"
     },
     {
       "path": "research-artifacts/1.10-intelligence/formal/l1/strong_simple-2202.json",
-      "sha256": "f6d5d313d7825a9ec9fa5c82d6f0fe4714f6896462ffd3578e0629bd93e728bf"
+      "sha256": "5bab1d806f110f9267b5f4787d0a72bf416e8b859c4320d2941e89767f33cf41"
     },
     {
       "path": "research-artifacts/1.10-intelligence/formal/l1/strong_simple-3303.json",
-      "sha256": "59fe1024efe1b4f125108fc6e0d4f0235a82972f7ac0d599e6c6db0a661725b3"
+      "sha256": "4481beb94508e3dd440c291a991a165343598be458d6767443714991b5378611"
     },
     {
       "path": "research-artifacts/1.10-intelligence/formal/l1/strong_simple-4404.json",
-      "sha256": "4377ff25993c48f82802f2d1c84435a4e3f105f43fbb9aca52abc0f669da33b6"
+      "sha256": "cd8c25008060dcc3136b87862267259369711a57d96b0d30566e62c490dcaad6"
     },
     {
       "path": "research-artifacts/1.10-intelligence/formal/l1/strong_simple-5505.json",
-      "sha256": "6116ff108edcf6d8d6df057586f0e6a4722a442ba440884ba7502838b754f9b9"
+      "sha256": "3cc3df6f77b8fa731ce959771b7702905409f14d54b782deac51fee44830aabc"
     }
   ],
   "status": "PASS",
