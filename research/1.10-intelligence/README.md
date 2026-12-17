@@ -83,8 +83,8 @@ python3 -m unittest discover -s tools -p "test_*.py"
 - 冻结候选 `research-artifacts/1.10-intelligence/formal/models/tiny_mlp_residual-final-1101.json`，
   SHA-256 `7c0fb83ac3a8de6f6b4cafa5b99d44b14544a0b44cfa902ce3e790b9721df1ab`；回退 `discounted_linucb`。
 - 协议 `protocol/protocol.json`（SHA-256 `70537a6a…87607c`）与冻结记录 `evidence/S5-freeze.json`。
-- 独立执行者按 `contracts/DATA_GENERATION.md` 生成 `research-artifacts/1.10-intelligence/holdout/manifest-holdout.json`，
-  并在评价前记录种子承诺。
+- 独立执行者按 v1.3 数据契约（`DATA_GENERATION.md`，随开发包提供）生成
+  `research-artifacts/1.10-intelligence/holdout/manifest-holdout.json`，并在评价前记录种子承诺。
 
 命令（每个预注册候选只评价一次，不得重抽）：
 
