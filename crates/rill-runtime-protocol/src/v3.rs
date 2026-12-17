@@ -748,7 +748,7 @@ mod tests {
         let encoded = serde_json::to_value(&envelope).unwrap();
         assert!(encoded["request"]["reward"].is_null());
 
-        let mut non_finite = feedback_envelope(Some(f64::NAN));
+        let non_finite = feedback_envelope(Some(f64::NAN));
         assert_eq!(non_finite.validate(), Err(ProtocolV3Error::NonFiniteReward));
 
         let mut empty_id = feedback_envelope(Some(0.0));

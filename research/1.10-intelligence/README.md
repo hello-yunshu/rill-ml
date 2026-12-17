@@ -8,14 +8,28 @@
 
 `BLOCKED_NOT_RELEASED`
 
-- 数据生成、质量门禁、C1–C9 纠偏、L1 三种融合、L2/L3 神经实验、产品行为预验收均已在本沙箱
-  实际执行，结果与失败项见 [REPORT.md](report/REPORT.md) 与 `evidence/`。
-- S5 之后的独立 Holdout、真实下游确认、受保护签名与 1.10.0 发布被阻断：本沙箱没有独立权限
-  执行者、没有受保护审批与签名密钥、没有授权真实环境。未用自运行结果冒充独立 Holdout。
-- 未提升版本号、未打 tag、未发布、未改 1.9.0 资产。
-- 证据的 `source_sha` 绑定生成证据时的提交；v1.4 的 Runtime 直接加载版本化
-  `tiny_mlp_residual-final-1101.export.json`，训练端与 Runtime 由固定序列一致性测试对照。
-- L2 仍未达到 5% 门槛（4.46%），因此冻结仅用于复现，不具备 Holdout 资格；未接触 Holdout。
+v1.6 开发轮（`protocol-dev-v16.json` / 1.3.0-dev / `FROZEN_DEV`）已实跑，结论见
+[report/REPORT-dev2.md](report/REPORT-dev2.md)：
+
+- Runtime 反馈闭环已落地：`Feedback.reward` 允许 null，`feedback_id` 去重、观察窗口成熟、
+  过期/无效/缺失分流，inspect 暴露 outcome 计数与兼容矩阵；真实导出模型与训练端固定序列
+  逐步一致（`residual_runtime_matches_training_conformance` 通过）。
+- dev2 单轮开发筛选（11 family × 375 轨迹 × 384 步 × 5 种子，55 次运行，追加式账本）：
+  `tiny_mlp_residual` 神经域相对 `discounted_linucb` +2.58%（5/5 胜出，95% 下界 -0.26%），
+  四个 D03 机制变体（多尺度/误差门控/漂移遗忘/组合）未超过基线残差，全部候选未达 5% 门槛，
+  按预注册规则**不冻结、不进入开发验证、不接触 Holdout**。
+- 容量四档实测（导出文件字节）：32 KiB=24,123B、64 KiB=45,511B、128 KiB=80,129B、
+  192 宽=114,838B；256 KiB 档没有独立成员（单隐层上限 192，最大导出仍 <128 KiB），
+  四档相对增益分别 +2.88%/+2.39%/+2.16%/+1.13%，均未达 5%。
+- 数据质量按冻结阈值原样记录两处偏差（dev2 D09 gap 0.0976<0.1；dev2-validation D07
+  dominance 0.9264>0.8），未改阈值、未重抽 split。
+- 真实数据离线诊断已完成：Mira 电量预测（H=30/60 分钟，四类模型 + 消融）与 OpenWrt
+  无奖励回放（68 事件 / 7 boot / 8 提交全部配对）；私有汇总只写
+  `research-artifacts/1.10-intelligence/realdata/`，不进入提交。
+- 未提升版本号、未打 tag、未发布、未改 1.9.0 资产；正式 Holdout 仍封存。
+
+历史 v1.2 正式记录（6.336M 交互步）保持不变：L1=PASS、L2=FAIL（4.46%）、L3=PASS，
+见 [REPORT.md](report/REPORT.md) 与 `evidence/`；dev2 轮不重算、不冒充旧成绩。
 
 ## 目录
 
@@ -61,6 +75,7 @@ scripts/run_formal.sh validate     # 唯一一轮 Validation
 scripts/run_formal.sh aggregate    # 块→family→种子的分层统计
 scripts/run_formal.sh product      # 真实进程 IPC/重启/回滚集成测试
 scripts/run_formal.sh evidence     # 生成证据与报告
+scripts/run_formal.sh dev2         # v1.6 单轮开发选型（dev2/dev2-validation + 追加式账本）
 scripts/run_formal.sh resume       # 只补跑缺失或失效的运行
 scripts/run_formal.sh clean-dir <name>
 scripts/run_formal.sh holdout      # 独立入口，需 RILLML_HOLDOUT_EXECUTOR=independent
@@ -79,6 +94,21 @@ python3 -m unittest discover -s tools -p "test_*.py"
 
 语料与研究输出落在 `research-artifacts/1.10-intelligence/`（已 gitignore，可再生），不进入
 发行资产，也不作为训练产物的唯一副本。
+
+## 真实数据（私有离线诊断，不入库）
+
+`realdata/` 只含通用代码与合成单测；输入从私有目录读取，输出写仓库外或
+`research-artifacts/1.10-intelligence/realdata/`（gitignore）。
+
+```bash
+python3 realdata/mira_predict.py --data-dir <private> --out <mira_report.json>
+python3 realdata/openwrt_replay.py --data-dir <private> --out <openwrt_report.json>
+python3 -m unittest realdata/test_mira.py realdata/test_openwrt.py
+```
+
+Mira 只处理 mouse 组件，60/20/20 时间切分、H=30/60 分钟标签窗口、A/B/C/D 四类模型与
+"仅历史 vs 历史+上下文"消融；OpenWrt 按 boot 回放并核对 reward=null、有效奖励 0、
+奖励更新 0、学习参数不变。执行成功、未回滚、零置信度、持平电量都不转成奖励。
 
 ## 交接（本沙箱无权限项的命令与输入）
 

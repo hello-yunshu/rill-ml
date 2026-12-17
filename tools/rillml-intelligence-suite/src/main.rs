@@ -1,8 +1,8 @@
 //! 1.10 intelligence research CLI: data generation, quality gates, online
 //! experiments, analysis and preflight measurements.
 
-mod corrections;
 mod conformance;
+mod corrections;
 mod env;
 mod generate;
 mod harness;
@@ -411,7 +411,11 @@ fn main() {
                         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
                     }
                     fs::write(path, &export).map_err(|e| e.to_string())?;
-                    println!("residual export -> {} ({} bytes)", path.display(), export.len());
+                    println!(
+                        "residual export -> {} ({} bytes)",
+                        path.display(),
+                        export.len()
+                    );
                 }
                 if let Some(path) = &dump_conformance {
                     let trace = conformance::trace(&residual, &export)?;
@@ -453,7 +457,11 @@ fn main() {
             println!("{}", serde_json::to_string_pretty(&comparisons).unwrap());
             Ok(())
         })(),
-        Command::Reliability { protocol, model, out } => (|| -> Result<(), String> {
+        Command::Reliability {
+            protocol,
+            model,
+            out,
+        } => (|| -> Result<(), String> {
             let protocol = Protocol::load(&protocol)?;
             let candidate = match model {
                 Some(path) => reliability::Candidate::from_export(&path.to_string_lossy())?,
@@ -543,9 +551,7 @@ fn analyze(
 ) -> Result<serde_json::Value, String> {
     let mut reports = load_reports(runs)?;
     let same_directory = baseline_runs
-        .map(|path| {
-            std::fs::canonicalize(path).ok() == std::fs::canonicalize(runs).ok()
-        })
+        .map(|path| std::fs::canonicalize(path).ok() == std::fs::canonicalize(runs).ok())
         .unwrap_or(false);
     let mut baseline_reports = match baseline_runs {
         Some(path) if same_directory => {

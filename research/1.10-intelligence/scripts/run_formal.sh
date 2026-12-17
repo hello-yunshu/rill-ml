@@ -2,17 +2,23 @@
 # RillML 1.10 intelligence — single formal entry point.
 #
 #   run_formal.sh [smoke|generate|verify|train|validate|aggregate|product|
-#                  evidence|resume|clean-dir <name>|holdout|all]
+#                  evidence|dev2|resume|clean-dir <name>|holdout|all]
 #
 # Everything is deterministic and resumable: an existing, parseable run report
 # for the same candidate/seed/stage is reused. Caches are keyed by the full
 # protocol digest and by the pretraining configuration, so a protocol change
-# never reuses stale weights. `holdout` is a separate entry point and refuses to
-# run unless an independent executor is registered in this environment.
+# never reuses stale weights. `dev2` is the v1.6 single development round under
+# protocol-dev-v16.json with its own append-only run ledger; `holdout` is a
+# separate one-shot entry that needs a protected identity file, the model freeze
+# list and an explicit acknowledgement.
 set -u
 
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
-PROTO="$ROOT/research/1.10-intelligence/protocol/protocol.json"
+PROTO=${RILLML_PROTOCOL:-$ROOT/research/1.10-intelligence/protocol/protocol.json}
+DEV_PROTO=${RILLML_DEV_PROTOCOL:-$ROOT/research/1.10-intelligence/protocol/protocol-dev-v16.json}
+BUILD="$ROOT/research/1.10-intelligence/scripts/build_evidence.py"
+CHECK="$ROOT/research/1.10-intelligence/tools/check_evidence.py"
+HOLDOUT_ENTRY="$ROOT/research/1.10-intelligence/tools/holdout_entry.py"
 SUITE=${RILLML_SUITE:-$ROOT/tools/rillml-intelligence-suite/target/release/rillml-intelligence-suite}
 A=${RILLML_ARTIFACTS:-$ROOT/research-artifacts/1.10-intelligence}
 JOBS=${RILLML_JOBS:-5}
@@ -21,6 +27,14 @@ L1_CANDIDATES="shared action_ewma context_ewma strong_simple exp4 gating residua
 NEURAL_CANDIDATES="tiny_mlp_direct tiny_mlp_residual pooling transformer_t0 transformer_t1 transformer_t2 transformer_t3 multihead_mlp ssl_transfer ssl_frozen"
 CAPACITY_CANDIDATES="mlp_capacity_small mlp_capacity_large mlp_capacity_xl"
 RELIABILITY_CANDIDATES="tiny_mlp_replay tiny_mlp_anchor"
+# v1.6 development round (separate protocol, data version, artifacts subtree).
+DEV_A=${RILLML_DEV_ARTIFACTS:-$A/dev-v16}
+DEV_DATA_VERSION=dev2
+DEV_PURPOSE=dev2-selection
+DEV_FAMILIES=11
+DEV_SCREENING_CANDIDATES="strong_simple discounted_linucb tiny_mlp_residual tiny_mlp_residual_ms tiny_mlp_residual_gate tiny_mlp_residual_drift tiny_mlp_residual_combo"
+DEV_CAPACITY_CANDIDATES="mlp_capacity_small mlp_capacity_large mlp_capacity_xl mlp_capacity_max"
+DEV2_SAW=${RILLML_DEV2_SAW_RESULTS:-0}
 
 if [ -f "$PROTO" ]; then
   PROTO_SHA=$(sha256sum "$PROTO" | cut -c1-12)
@@ -87,6 +101,67 @@ run_pool() { # run_pool <label> <function-call-lines-file>
   export -f run_one
   # shellcheck disable=SC2016
   xargs -P "$JOBS" -d '\n' -I CMD bash -c CMD <"$file"
+}
+
+# ---------------------------------------------------------------- dev2 round
+# Rounds come from the append-only run ledger (artifacts/ledger/run-ledger.jsonl),
+# never from "a file exists". A reused artifact must already be registered.
+
+dev2_round() {
+  python3 "$BUILD" --artifacts "$A" --ledger-round --purpose "$DEV_PURPOSE"
+}
+
+dev2_ledger_has() { # dev2_ledger_has <experiment> <artifact>
+  python3 "$BUILD" --artifacts "$A" --ledger-check \
+    --experiment-id "$1" --artifact "$2" >/dev/null 2>&1
+}
+
+dev2_options() { # dev2_options <candidate>
+  case $1 in
+    tiny_mlp_residual|tiny_mlp_residual_ms|tiny_mlp_residual_gate|tiny_mlp_residual_drift|tiny_mlp_residual_combo)
+      echo "--hidden 40 --learning-rate 0.1" ;;
+    mlp_capacity_small|mlp_capacity_large|mlp_capacity_xl|mlp_capacity_max)
+      echo "--learning-rate 0.1" ;;
+    *) echo "" ;;
+  esac
+}
+
+dev2_dump() { # dev2_dump <candidate> <out>
+  case $1 in
+    tiny_mlp_*|mlp_capacity_*) echo "--dump-model $2" ;;
+    *) echo "" ;;
+  esac
+}
+
+dev2_run() { # dev2_run <log> <out> <experiment> <candidate> <seed> <stage> <split> <trajectories> <steps> <saw_results> [extra...]
+  local log=$1 out=$2 experiment=$3 candidate=$4 seed=$5 stage=$6 split=$7 trajectories=$8 steps=$9 saw=${10}
+  shift 10
+  local budget=$((trajectories * steps * DEV_FAMILIES))
+  if dev2_ledger_has "$experiment" "$out"; then
+    echo "reuse (ledger) $out"
+    return 0
+  fi
+  if [ -f "$out" ]; then
+    echo "error: $out exists but the run ledger has no successful record for $experiment; delete it or register it explicitly (never re-register by hand)" >&2
+    return 1
+  fi
+  local started status outcome round
+  local -a ledger
+  started=$(date -u +%FT%TZ)
+  run_one "$log" "$out" "$candidate" "$seed" "$stage" "$split" "$trajectories" "$steps" "$@"
+  status=$?
+  outcome=SUCCESS
+  [ $status -ne 0 ] && outcome=FAILED
+  round=$(dev2_round) || round=1
+  ledger=(python3 "$BUILD" --artifacts "$A" --ledger-record
+    --experiment-id "$experiment" --round "$round" --candidate "$candidate"
+    --data-version "$DEV_DATA_VERSION" --generator "$DEV_GENERATOR"
+    --protocol "$DEV_PROTO" --model-seed "$seed" --purpose "$DEV_PURPOSE"
+    --budget "$budget" --started-at "$started" --artifact "$out" --outcome "$outcome")
+  [ -n "${RILLML_DEV2_RETRY_OF:-}" ] && ledger+=(--retry-of "$RILLML_DEV2_RETRY_OF")
+  [ "$saw" = 1 ] && ledger+=(--saw-results)
+  "${ledger[@]}" || { echo "ledger append refused for $experiment" >&2; return 1; }
+  return $status
 }
 
 # ---------------------------------------------------------------- commands
@@ -422,27 +497,163 @@ cmd_clean_dir() {
 }
 
 cmd_holdout() {
-  # Sealed Holdout: only an independent executor may unlock it.
+  # Sealed Holdout: one-shot, independent executor only. The environment
+  # variable is necessary but never sufficient: a protected identity file, the
+  # model freeze list and an explicit acknowledgement are required as well, and
+  # the registration is atomic (O_CREAT|O_EXCL) so a second evaluation cannot
+  # start. Results and failure trails are never overwritten.
+  [ -x "$SUITE" ] || die "suite binary missing: $SUITE (cargo build --release in tools/rillml-intelligence-suite)"
+  [ -f "$PROTO" ] || die "protocol missing: $PROTO"
+  [ -f "$HOLDOUT_ENTRY" ] || die "holdout entry tool missing: $HOLDOUT_ENTRY"
+  local identity=${RILLML_HOLDOUT_IDENTITY:-}
+  local freeze=${RILLML_HOLDOUT_FREEZE_LIST:-$DEV_A/freeze/freeze-list.json}
   [ "${RILLML_HOLDOUT_EXECUTOR:-}" = "independent" ] \
-    || die "holdout is sealed: no independent executor registered (set RILLML_HOLDOUT_EXECUTOR=independent in the protected environment)"
-  [ -f "$A/holdout/manifest-holdout.json" ] \
-    || die "holdout corpus missing: the independent executor must generate it from the sealed seed commitment"
+    || die "holdout is sealed: set RILLML_HOLDOUT_EXECUTOR=independent in the protected environment (never enough on its own)"
+  [ -n "$identity" ] \
+    || die "holdout needs --holdout-identity: set RILLML_HOLDOUT_IDENTITY to the protected read-only identity JSON"
+  [ -f "$freeze" ] \
+    || die "holdout needs the model freeze list (five seed checkpoints + unique delivered model + selection rule): $freeze"
+  [ "${RILLML_HOLDOUT_ACKNOWLEDGE_ONE_SHOT:-}" = "one-shot" ] \
+    || die "holdout needs an explicit acknowledgement: set RILLML_HOLDOUT_ACKNOWLEDGE_ONE_SHOT=one-shot"
+  python3 "$HOLDOUT_ENTRY" \
+    --artifacts "$A" --repo "$ROOT" \
+    --holdout-identity "$identity" \
+    --holdout-freeze-list "$freeze" \
+    --acknowledge-one-shot \
+    --suite "$SUITE" --protocol "$PROTO" \
+    --split holdout --trajectories 600 --steps 512 \
+    || die "holdout refused or failed; see $A/holdout (registration, access log, failure trail)"
+  echo "holdout: one evaluation recorded under $A/holdout (results are immutable)"
+}
+
+cmd_dev2() {
+  # v1.6 single development round: protocol-dev-v16.json, split dev2 /
+  # dev2-validation, artifacts under dev-v16 and an append-only run ledger.
+  # The formal train/validate/holdout commands are untouched by this path.
+  [ -f "$DEV_PROTO" ] || die "dev2 protocol missing: $DEV_PROTO"
   require_suite
-  mkdir -p "$A/holdout-runs" "$LOGS"
+  PROTO=$DEV_PROTO
+  PROTO_SHA=$(sha256sum "$PROTO" | cut -c1-12)
+  CACHE="$DEV_A/cache/$PROTO_SHA"
+  LOGS="$A/logs/dev2"
+  mkdir -p "$DEV_A"/{corpus,formal/screening,formal/capacity,formal/finalist,formal/models,analysis,freeze} "$LOGS"
+  : >"$LOGS/status.txt"
+
+  # ---- corpora: new splits only, the sealed Holdout is never generated ----
+  if [ ! -f "$DEV_A/corpus/dev2/manifest-dev2.json" ]; then
+    "$SUITE" generate --protocol "$DEV_PROTO" --split dev2 --out "$DEV_A/corpus/dev2" \
+      --trajectories 375 --steps 384 --blocks 5 >"$LOGS/generate-dev2.log" 2>&1 \
+      || die "dev2 corpus generation failed"
+    tail -3 "$LOGS/generate-dev2.log"
+  else
+    echo "dev2 corpus exists: $DEV_A/corpus/dev2"
+  fi
+  if [ ! -f "$DEV_A/corpus/dev2-validation/manifest-dev2-validation.json" ]; then
+    "$SUITE" generate --protocol "$DEV_PROTO" --split dev2-validation \
+      --out "$DEV_A/corpus/dev2-validation" --trajectories 300 --steps 384 --blocks 5 \
+      >"$LOGS/generate-dev2-validation.log" 2>&1 || die "dev2-validation corpus generation failed"
+    tail -3 "$LOGS/generate-dev2-validation.log"
+  else
+    echo "dev2-validation corpus exists: $DEV_A/corpus/dev2-validation"
+  fi
+  # Registered data gates are reported verbatim at full-split sample size. A dev
+  # split that misses one gate is recorded as a deviation in REPORT-dev2.md; the
+  # threshold itself is never re-tuned and the promotion gate stays unchanged.
+  "$SUITE" quality --protocol "$DEV_PROTO" --dataset "$DEV_A/corpus/dev2" --split dev2 \
+    --max-trajectories 375 --out "$DEV_A/corpus/quality-dev2.json" >"$LOGS/quality-dev2.log" 2>&1 \
+    || die "dev2 quality evaluation failed to run"
+  "$SUITE" quality --protocol "$DEV_PROTO" --dataset "$DEV_A/corpus/dev2-validation" \
+    --split dev2-validation --max-trajectories 300 \
+    --out "$DEV_A/corpus/quality-dev2-validation.json" >"$LOGS/quality-dev2-validation.log" 2>&1 \
+    || die "dev2-validation quality evaluation failed to run"
+  grep -q '"passed": true' "$DEV_A/corpus/quality-dev2.json" \
+    || echo "dev2 quality: registered deviation recorded (see REPORT-dev2.md)"
+  grep -q '"passed": true' "$DEV_A/corpus/quality-dev2-validation.json" \
+    || echo "dev2-validation quality: registered deviation recorded (see REPORT-dev2.md)"
+  "$SUITE" verify-stream --protocol "$DEV_PROTO" --dataset "$DEV_A/corpus/dev2" --split dev2 \
+    --sample 3 --out "$DEV_A/corpus/stream-dev2.json" >"$LOGS/stream-dev2.log" 2>&1 \
+    || die "dev2 stream verification failed"
+  "$SUITE" corrections --protocol "$DEV_PROTO" --out "$DEV_A/corrections.json" \
+    >"$LOGS/corrections.log" 2>&1 || die "dev2 corrections failed"
+  "$SUITE" reliability --protocol "$DEV_PROTO" --out "$DEV_A/preflight.json" \
+    >"$LOGS/preflight.log" 2>&1 || die "dev2 preflight failed"
+
+  DEV_GENERATOR=$(python3 - "$DEV_A/corpus/dev2/manifest-dev2.json" <<'PY'
+import json, sys
+print(json.load(open(sys.argv[1]))["generator_source_sha256"])
+PY
+  ) || die "dev2 corpus manifest has no generator digest"
+
+  # ---- screening: 11 registered candidates x 5 seeds, same split and budget --
+  local queue="$LOGS/queue-dev2.txt" candidate seed winner baseline
+  : >"$queue"
   for seed in $SEEDS; do
-    "$SUITE" run --protocol "$PROTO" --candidate discounted_linucb --stage holdout --split holdout \
-      --trajectories 600 --steps 512 --blocks 5 --seed "$seed" --pretrain-cache "$CACHE" \
-      --out "$A/holdout-runs/discounted_linucb-$seed.json" >"$LOGS/holdout-l1-$seed.log" 2>&1 \
-      || die "holdout baseline run failed"
-    "$SUITE" run --protocol "$PROTO" --candidate tiny_mlp_residual --stage holdout --split holdout \
-      --trajectories 600 --steps 512 --blocks 5 --seed "$seed" --hidden 40 --learning-rate 0.1 \
-      --pretrain-cache "$CACHE" --out "$A/holdout-runs/tiny_mlp_residual-$seed.json" \
-      >"$LOGS/holdout-neural-$seed.log" 2>&1 || die "holdout candidate run failed"
+    for candidate in $DEV_SCREENING_CANDIDATES; do
+      echo "dev2_run '$LOGS/screening-$candidate-$seed.log' '$DEV_A/formal/screening/$candidate-$seed.json' dev2/screening/$candidate/$seed $candidate $seed dev2-screening dev2 375 384 $DEV2_SAW $(dev2_options "$candidate") $(dev2_dump "$candidate" "$DEV_A/formal/models/$candidate-$seed.json")" >>"$queue"
+    done
+    for candidate in $DEV_CAPACITY_CANDIDATES; do
+      echo "dev2_run '$LOGS/capacity-$candidate-$seed.log' '$DEV_A/formal/capacity/$candidate-$seed.json' dev2/capacity/$candidate/$seed $candidate $seed dev2-capacity dev2 375 384 $DEV2_SAW $(dev2_options "$candidate") $(dev2_dump "$candidate" "$DEV_A/formal/models/$candidate-$seed.json")" >>"$queue"
+    done
   done
-  "$SUITE" analyze --protocol "$PROTO" --runs "$A/holdout-runs" --baseline discounted_linucb \
-    --scope neural --out "$A/analysis/analysis-holdout-neural.json" >"$LOGS/analyze-holdout.log" 2>&1 \
-    || die "holdout analysis failed"
-  echo "holdout: one evaluation recorded under $A/holdout-runs"
+  export A DEV_A DEV_PROTO DEV_DATA_VERSION DEV_PURPOSE DEV_GENERATOR DEV_FAMILIES BUILD
+  [ -n "${RILLML_DEV2_RETRY_OF:-}" ] && export RILLML_DEV2_RETRY_OF
+  export -f dev2_run dev2_round dev2_ledger_has dev2_options dev2_dump
+  run_pool dev2 "$queue" || die "dev2 screening sweep failed"
+
+  # ---- analysis of the screening round (baselines are same split and budget) --
+  # Promotion is measured on the neural domain against the strongest eligible L1
+  # reference (discounted LinUCB), exactly as in the formal protocol.
+  "$SUITE" analyze --protocol "$DEV_PROTO" --runs "$DEV_A/formal/screening" \
+    --baseline discounted_linucb --scope neural \
+    --out "$DEV_A/analysis/analysis-dev2-neural.json" >"$LOGS/analyze-dev2-neural.log" 2>&1 \
+    || die "dev2 neural analysis failed"
+  "$SUITE" analyze --protocol "$DEV_PROTO" --runs "$DEV_A/formal/screening" \
+    --baseline strong_simple --scope primary \
+    --out "$DEV_A/analysis/analysis-dev2-primary.json" >"$LOGS/analyze-dev2-primary.log" 2>&1 \
+    || die "dev2 primary analysis failed"
+  "$SUITE" analyze --protocol "$DEV_PROTO" --runs "$DEV_A/formal/screening" \
+    --baseline discounted_linucb --scope neural \
+    --out "$DEV_A/analysis/analysis-dev2-vs-linucb.json" >"$LOGS/analyze-dev2-linucb.log" 2>&1 \
+    || die "dev2 LinUCB analysis failed"
+  "$SUITE" analyze --protocol "$DEV_PROTO" --runs "$DEV_A/formal/capacity" \
+    --baseline-runs "$DEV_A/formal/screening" --baseline discounted_linucb --scope neural \
+    --out "$DEV_A/analysis/analysis-dev2-capacity.json" >"$LOGS/analyze-dev2-capacity.log" 2>&1 \
+    || die "dev2 capacity analysis failed"
+
+  # ---- freeze: pre-registered rule, then exactly one dev2-validation round --
+  python3 "$BUILD" --artifacts "$A" --repo "$ROOT" --dev2 --dev2-protocol "$DEV_PROTO" \
+    >"$LOGS/dev2-evidence-screening.log" 2>&1 || true
+  winner=$(python3 "$BUILD" --artifacts "$A" --repo "$ROOT" --dev2-print-selection \
+    --dev2-protocol "$DEV_PROTO") || die "no dev2 candidate meets the pre-registered selection rule; the round stops before any Holdout access"
+  echo "dev2: frozen candidate $winner (rule read from $(basename "$DEV_PROTO"))"
+
+  : >"$queue"
+  for seed in $SEEDS; do
+    echo "dev2_run '$LOGS/validation-$winner-$seed.log' '$DEV_A/formal/finalist/$winner-$seed.json' dev2/validation/$winner/$seed $winner $seed dev2-validation dev2-validation 300 384 1 $(dev2_options "$winner") $(dev2_dump "$winner" "$DEV_A/formal/models/$winner-final-$seed.json") --export-model '$DEV_A/formal/models/$winner-final-$seed.export.json' --dump-conformance '$DEV_A/formal/models/$winner-final-$seed.conformance.json'" >>"$queue"
+    for baseline in strong_simple discounted_linucb; do
+      [ "$baseline" = "$winner" ] && continue
+      echo "dev2_run '$LOGS/validation-$baseline-$seed.log' '$DEV_A/formal/finalist/$baseline-$seed.json' dev2/validation/$baseline/$seed $baseline $seed dev2-validation dev2-validation 300 384 1" >>"$queue"
+    done
+  done
+  run_pool dev2-validation "$queue" || die "dev2 validation round failed"
+
+  "$SUITE" analyze --protocol "$DEV_PROTO" --runs "$DEV_A/formal/finalist" \
+    --baseline strong_simple --scope neural \
+    --out "$DEV_A/analysis/analysis-dev2-validation-neural.json" \
+    >"$LOGS/analyze-dev2-validation-neural.log" 2>&1 || die "dev2 validation neural analysis failed"
+  "$SUITE" analyze --protocol "$DEV_PROTO" --runs "$DEV_A/formal/finalist" \
+    --baseline strong_simple --scope primary \
+    --out "$DEV_A/analysis/analysis-dev2-validation-primary.json" \
+    >"$LOGS/analyze-dev2-validation-primary.log" 2>&1 || die "dev2 validation primary analysis failed"
+
+  # ---- evidence: dev2 record + freeze list + independent dev2 mode check ----
+  python3 "$BUILD" --artifacts "$A" --repo "$ROOT" --dev2 --dev2-protocol "$DEV_PROTO" \
+    || echo "dev2 record is not PASS yet (see report/REPORT-dev2.md)"
+  python3 "$CHECK" "$ROOT/research/1.10-intelligence/evidence/dev2/manifest.json" \
+    --root "$ROOT/research/1.10-intelligence/evidence/dev2" --repo-root "$ROOT" \
+    --mode dev2 --protocol "$DEV_PROTO" \
+    || die "dev2 evidence record is invalid"
+  echo "dev2: single development round recorded under $DEV_A (Holdout untouched)"
 }
 
 cmd_all() {
@@ -456,7 +667,7 @@ cmd_all() {
 }
 
 usage() {
-  sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 case ${1:-all} in
@@ -468,6 +679,7 @@ case ${1:-all} in
   aggregate) cmd_aggregate ;;
   product) cmd_product ;;
   evidence) cmd_evidence ;;
+  dev2) cmd_dev2 ;;
   resume) cmd_resume ;;
   clean-dir) shift; cmd_clean_dir "$@" ;;
   holdout) cmd_holdout ;;

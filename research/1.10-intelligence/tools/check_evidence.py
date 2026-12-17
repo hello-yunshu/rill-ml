@@ -12,6 +12,10 @@ from an earlier-but-unfinished stage:
   must be PASS.
 * ``post``      — additionally requires the actual publication, the public
   re-download verification and the archival closure.
+* ``dev2``      — the v1.6 development record is valid on its own terms: every
+  run is registered in the append-only run ledger under the dev2 data version
+  and the development protocol, no run claims the historical 6.336M budget and
+  the sealed Holdout was never contacted.
 
 The checker is fail-closed. Besides structure it validates semantics:
 
@@ -57,8 +61,15 @@ REQUIRED_PRE = REQUIRED_RESEARCH | {
     "PRODUCT_PREFLIGHT",
 }
 REQUIRED_POST = {"S6", "PREPARE", "PUBLISH", "PUBLIC", "CLOSURE"}
-KNOWN_GATES = REQUIRED_PRE | REQUIRED_POST
-MODES = ("research", "pre", "post")
+DEV2_GATE = "DEV2"
+DEV2_SCHEMA = "rillml-intelligence-dev2-v1"
+DEV2_DATA_VERSION = "dev2"
+DEV2_SPLIT = "dev2"
+DEV2_VALIDATION_SPLIT = "dev2-validation"
+DEV2_PROTOCOL_NAME = "protocol-dev-v16.json"
+DEV2_SEEDS = [1101, 2202, 3303, 4404, 5505]
+KNOWN_GATES = REQUIRED_PRE | REQUIRED_POST | {DEV2_GATE}
+MODES = ("research", "pre", "post", "dev2")
 ALLOWED_STATUS = {"PASS", "FAIL", "BLOCKED", "NOT_RUN"}
 MIN_TRAIN_INTERACTIONS = 6_336_000
 MIN_NEURAL_INTERACTIONS = 1_584_000
@@ -91,6 +102,8 @@ def normalize_mode(mode: Any) -> str:
 def required_for(mode: str) -> set[str]:
     if mode == "research":
         return set(REQUIRED_RESEARCH)
+    if mode == "dev2":
+        return {DEV2_GATE}
     if mode == "pre":
         return set(REQUIRED_PRE)
     return set(REQUIRED_PRE) | set(REQUIRED_POST)
@@ -526,6 +539,131 @@ def check_release(evidence: dict[str, Any], gate: str) -> None:
                 raise EvidenceError("PUBLIC: asset redownload not verified")
 
 
+def check_dev2(evidence: dict[str, Any], gate: str, protocol_sha: str | None) -> None:
+    """Validate the v1.6 development record against the run ledger it cites."""
+    if evidence.get("schema") != DEV2_SCHEMA:
+        raise EvidenceError(f"{gate}: development record schema mismatch")
+    if evidence.get("data_version") != DEV2_DATA_VERSION:
+        raise EvidenceError(f"{gate}: development runs must be registered under the dev2 data version")
+    if evidence.get("split") != DEV2_SPLIT:
+        raise EvidenceError(f"{gate}: development record must use the dev2 split")
+    if evidence.get("validation_split") != DEV2_VALIDATION_SPLIT:
+        raise EvidenceError(f"{gate}: development record must name the dev2-validation split")
+    if DEV2_PROTOCOL_NAME not in str(evidence.get("protocol") or ""):
+        raise EvidenceError(f"{gate}: development record must bind {DEV2_PROTOCOL_NAME}")
+    if evidence.get("protocol_status") != "FROZEN_DEV":
+        raise EvidenceError(f"{gate}: development protocol is not FROZEN_DEV")
+    digest = assert_hex(evidence.get("protocol_sha256"), gate, "protocol_sha256")
+    if protocol_sha and digest != protocol_sha:
+        raise EvidenceError(f"{gate}: stale evidence (protocol digest changed)")
+    round_number = evidence.get("round")
+    if not isinstance(round_number, int) or isinstance(round_number, bool) or round_number < 1:
+        raise EvidenceError(f"{gate}: ledger round must be a positive integer")
+    if evidence.get("model_seeds") != DEV2_SEEDS:
+        raise EvidenceError(f"{gate}: five paired model seeds required")
+    if evidence.get("holdout_contacted") is not False:
+        raise EvidenceError(f"{gate}: the development round must not contact the sealed Holdout")
+    historical = evidence.get("historical")
+    if not isinstance(historical, dict):
+        raise EvidenceError(f"{gate}: historical record separation missing")
+    if historical.get("recomputed") is not False:
+        raise EvidenceError(f"{gate}: historical 6.336M records must not be recomputed as dev2")
+    if historical.get("train_interactions") != MIN_TRAIN_INTERACTIONS:
+        raise EvidenceError(f"{gate}: historical budget must stay the registered 6.336M interactions")
+    if evidence.get("unregistered"):
+        raise EvidenceError(f"{gate}: runs are missing from the append-only run ledger")
+    ledger = evidence.get("ledger")
+    if not isinstance(ledger, dict) or not isinstance(ledger.get("entries"), int):
+        raise EvidenceError(f"{gate}: ledger summary missing")
+    if ledger.get("entries", 0) < len(evidence.get("experiments") or []):
+        raise EvidenceError(f"{gate}: ledger holds fewer records than the experiments it is said to register")
+
+    candidates = evidence.get("candidates")
+    if not isinstance(candidates, list) or not candidates:
+        raise EvidenceError(f"{gate}: registered candidate list missing")
+    experiments = evidence.get("experiments")
+    if not isinstance(experiments, list) or not experiments:
+        raise EvidenceError(f"{gate}: no registered development run")
+    seen_ids: set[str] = set()
+    slots: set[tuple[str, str, int]] = set()
+    coverage: dict[str, set[int]] = {name: set() for name in candidates}
+    by_group: dict[str, dict[str, set[int]]] = {}
+    for item in experiments:
+        if not isinstance(item, dict):
+            raise EvidenceError(f"{gate}: run entry must be an object")
+        required = (
+            "group",
+            "experiment_id",
+            "round",
+            "candidate",
+            "model_seed",
+            "data_version",
+            "purpose",
+            "split",
+            "budget",
+            "artifact",
+            "artifact_sha256",
+        )
+        missing = [key for key in required if key not in item]
+        if missing:
+            raise EvidenceError(f"{gate}: run entry missing {','.join(missing)}")
+        if item["data_version"] != DEV2_DATA_VERSION:
+            raise EvidenceError(f"{gate}: run {item['experiment_id']} is not registered under dev2")
+        if item["round"] != round_number:
+            raise EvidenceError(f"{gate}: runs must not span ledger rounds")
+        if item["split"] not in {DEV2_SPLIT, DEV2_VALIDATION_SPLIT}:
+            raise EvidenceError(f"{gate}: run {item['experiment_id']} uses an unregistered split")
+        if not isinstance(item["budget"], int) or isinstance(item["budget"], bool):
+            raise EvidenceError(f"{gate}: run budget must be an integer")
+        if item["budget"] >= MIN_TRAIN_INTERACTIONS:
+            raise EvidenceError(f"{gate}: run claims the historical 6.336M budget")
+        assert_hex(item["artifact_sha256"], gate, "artifact_sha256")
+        if item["experiment_id"] in seen_ids:
+            raise EvidenceError(f"{gate}: duplicate experiment id in the run ledger evidence")
+        seen_ids.add(item["experiment_id"])
+        slot = (str(item["group"]), str(item["candidate"]), int(item["model_seed"]))
+        if slot in slots:
+            raise EvidenceError(f"{gate}: duplicate successful run for {slot[1]}/seed {slot[2]}")
+        slots.add(slot)
+        if item["candidate"] not in coverage:
+            raise EvidenceError(f"{gate}: run candidate {item['candidate']} is not pre-registered")
+        if item["group"] != "validation":
+            coverage[item["candidate"]].add(int(item["model_seed"]))
+        by_group.setdefault(str(item["group"]), {}).setdefault(
+            str(item["candidate"]), set()
+        ).add(int(item["model_seed"]))
+
+    for name in candidates:
+        if coverage[name] != set(DEV2_SEEDS):
+            raise EvidenceError(f"{gate}: {name} does not have five paired dev2 runs in the ledger")
+    for variant in evidence.get("d03_variants") or []:
+        if variant not in coverage:
+            raise EvidenceError(f"{gate}: D03 mechanism variant {variant} is not registered")
+    selection = evidence.get("selection")
+    if not isinstance(selection, dict) or not selection.get("selected"):
+        raise EvidenceError(f"{gate}: no candidate was selected by the pre-registered rule")
+    if selection["selected"] not in candidates:
+        raise EvidenceError(f"{gate}: selected candidate is not pre-registered")
+    if not isinstance(selection.get("rule"), str) or not selection["rule"].strip():
+        raise EvidenceError(f"{gate}: selection rule missing")
+    validation = by_group.get("validation") or {}
+    if evidence.get("validation_rounds_used") != 1:
+        raise EvidenceError(f"{gate}: exactly one post-freeze development validation round is allowed")
+    if set(validation.get(selection["selected"], set())) != set(DEV2_SEEDS):
+        raise EvidenceError(f"{gate}: the frozen candidate has no five-seed dev2-validation round")
+    if not {"strong_simple", "discounted_linucb"} & set(validation):
+        raise EvidenceError(f"{gate}: dev2-validation has no same-budget L1 baseline")
+    freeze = evidence.get("freeze_list")
+    if not isinstance(freeze, dict):
+        raise EvidenceError(f"{gate}: model freeze list missing")
+    assert_hex(freeze.get("sha256"), gate, "freeze_list.sha256")
+    assert_hex(freeze.get("seed_commitment_sha256"), gate, "seed_commitment_sha256")
+    delivered = freeze.get("delivered_model")
+    if not isinstance(delivered, dict) or not delivered.get("path"):
+        raise EvidenceError(f"{gate}: the unique delivered model is not bound")
+    assert_hex(delivered.get("sha256"), gate, "delivered_model.sha256")
+
+
 def check_semantics(
     root: Path,
     gate: str,
@@ -537,7 +675,7 @@ def check_semantics(
     protocol_sha: str | None,
 ) -> None:
     if status != "PASS":
-        if mode == "research":
+        if mode in {"research", "dev2"}:
             reason = evidence.get("blocker") or evidence.get("reason")
             if not isinstance(reason, str) or not reason.strip():
                 raise EvidenceError(f"{gate}: {status} record must name a blocker/reason")
@@ -553,6 +691,9 @@ def check_semantics(
             return
         raise EvidenceError("gate is not PASS")
     require_gate = mode in {"pre", "post"}
+    if gate == DEV2_GATE:
+        check_dev2(evidence, gate, protocol_sha)
+        return
     if gate in {f"D{i}" for i in range(7)}:
         assert_true(evidence, "completed", gate)
         return

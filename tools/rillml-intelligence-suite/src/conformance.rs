@@ -7,7 +7,7 @@
 use serde_json::{Value, json};
 
 use rill_intelligence::ResidualPolicy;
-use rill_intelligence::residual::{ACTIONS, ACTION_SLOT, CONTEXT_DIM, FEATURES};
+use rill_intelligence::residual::{ACTION_SLOT, ACTIONS, CONTEXT_DIM, FEATURES};
 
 const REWARD: f64 = 0.8;
 
@@ -43,10 +43,7 @@ fn argmax(scores: &[f64; ACTIONS]) -> usize {
 }
 
 /// Build the conformance trace for one exported residual model.
-pub fn trace(
-    policy: &ResidualPolicy,
-    export: &[u8],
-) -> Result<Value, String> {
+pub fn trace(policy: &ResidualPolicy, export: &[u8]) -> Result<Value, String> {
     let mut decisions = Vec::new();
     let mut selected_context: Option<([f64; FEATURES], [f64; ACTIONS], usize)> = None;
     for context in contexts() {

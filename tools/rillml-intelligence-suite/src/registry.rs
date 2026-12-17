@@ -165,9 +165,12 @@ pub fn make_policy(id: &str, config: &PolicyConfig) -> Result<Box<dyn Policy>, S
             epsilon,
             temperature,
         )?),
-        "tiny_mlp_residual_ms" => Box::new(
-            residual_variant(config, "tiny_mlp_residual_ms", 40, HistoryVariant::MultiScale)?,
-        ),
+        "tiny_mlp_residual_ms" => Box::new(residual_variant(
+            config,
+            "tiny_mlp_residual_ms",
+            40,
+            HistoryVariant::MultiScale,
+        )?),
         "tiny_mlp_residual_gate" => Box::new(residual_variant(
             config,
             "tiny_mlp_residual_gate",

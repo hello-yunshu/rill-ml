@@ -420,7 +420,10 @@ impl Policy for TinyMlpPolicy {
             }
             self.baseline.inverse = inverse;
         }
-        if let Some(updates) = state.get("baseline_updates").and_then(|value| value.as_u64()) {
+        if let Some(updates) = state
+            .get("baseline_updates")
+            .and_then(|value| value.as_u64())
+        {
             self.baseline.updates = updates;
         }
         Ok(())
@@ -1167,8 +1170,8 @@ mod tests {
         ] {
             let mut policy = make(variant);
             let mut feedback_policy = make(variant);
-            let mut sim = Sim::new(Family::D03, "smoke", 99, &[0.45, 0.25, 0.15, 0.15])
-                .expect("sim");
+            let mut sim =
+                Sim::new(Family::D03, "smoke", 99, &[0.45, 0.25, 0.15, 0.15]).expect("sim");
             let mut rng = Rng::new(11);
             let mut updates = 0;
             for step in 0..120 {

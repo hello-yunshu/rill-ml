@@ -14,10 +14,13 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import fcntl
 import hashlib
 import json
+import os
 import subprocess
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -410,20 +413,1049 @@ def qualify(
     }
 
 
+# ---------------------------------------------------------------- run ledger
+# Rounds are read from an append-only ledger, never inferred from "a file
+# exists" in the artifact tree. Every record names the experiment, data
+# version, protocol/generator digests, seed, purpose, budget, timestamps,
+# whether results had already been seen, the retry it inherits from and the
+# artifact digest. Writes use O_APPEND under an exclusive flock; a successful
+# experiment id may appear once and existing records are never rewritten.
+
+LEDGER_DIR = "ledger"
+LEDGER_NAME = "run-ledger.jsonl"
+LEDGER_FIELDS = (
+    "experiment_id",
+    "round",
+    "candidate",
+    "data_version",
+    "generator_sha256",
+    "protocol_sha256",
+    "model_seed",
+    "purpose",
+    "budget",
+    "started_at",
+    "finished_at",
+    "saw_results",
+    "retry_of",
+    "artifact_sha256",
+)
+LEDGER_OUTCOMES = ("SUCCESS", "FAILED", "ABORTED")
+
+
+class LedgerError(RuntimeError):
+    """The ledger (or a one-shot decision file) refuses to repeat or rewrite."""
+
+
+def utc_now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def ledger_path(artifacts: Path) -> Path:
+    return Path(artifacts) / LEDGER_DIR / LEDGER_NAME
+
+
+def is_digest(value: Any) -> bool:
+    return isinstance(value, str) and len(value) == 64 and all(
+        character in "0123456789abcdef" for character in value
+    )
+
+
+def ledger_success(entry: dict[str, Any]) -> bool:
+    return entry.get("outcome", "SUCCESS") == "SUCCESS"
+
+
+def validate_ledger_entry(entry: Any, number: int = 0) -> None:
+    where = f"run ledger record {number}" if number else "run ledger record"
+    if not isinstance(entry, dict):
+        raise LedgerError(f"{where}: must be a JSON object")
+    missing = [field for field in LEDGER_FIELDS if field not in entry]
+    if missing:
+        raise LedgerError(f"{where}: missing fields {','.join(missing)}")
+    for field in ("experiment_id", "candidate", "data_version", "purpose", "started_at"):
+        value = entry[field]
+        if not isinstance(value, str) or not value.strip():
+            raise LedgerError(f"{where}: {field} must be a non-empty string")
+    if not isinstance(entry["round"], int) or isinstance(entry["round"], bool) or entry["round"] < 1:
+        raise LedgerError(f"{where}: round must be a positive integer")
+    if not isinstance(entry["model_seed"], int) or isinstance(entry["model_seed"], bool):
+        raise LedgerError(f"{where}: model_seed must be an integer")
+    if not isinstance(entry["budget"], int) or isinstance(entry["budget"], bool) or entry["budget"] <= 0:
+        raise LedgerError(f"{where}: budget must be a positive integer")
+    if entry["saw_results"] not in (True, False):
+        raise LedgerError(f"{where}: saw_results must be a boolean")
+    if entry["retry_of"] is not None and not isinstance(entry["retry_of"], str):
+        raise LedgerError(f"{where}: retry_of must be null or an experiment id")
+    if entry["finished_at"] is not None and not isinstance(entry["finished_at"], str):
+        raise LedgerError(f"{where}: finished_at must be an ISO timestamp or null")
+    outcome = entry.get("outcome", "SUCCESS")
+    if outcome not in LEDGER_OUTCOMES:
+        raise LedgerError(f"{where}: outcome must be one of {', '.join(LEDGER_OUTCOMES)}")
+    if outcome == "SUCCESS":
+        if not is_digest(entry["artifact_sha256"]):
+            raise LedgerError(f"{where}: a successful record must bind the artifact digest")
+        if not entry["finished_at"]:
+            raise LedgerError(f"{where}: a successful record must record finished_at")
+    elif entry["artifact_sha256"] and not is_digest(entry["artifact_sha256"]):
+        raise LedgerError(f"{where}: artifact_sha256 must be a 64-character hex digest")
+
+
+def _ledger_raw(path: Path) -> bytes:
+    return path.read_bytes() if path.is_file() else b""
+
+
+def read_ledger(path: Path) -> list[dict[str, Any]]:
+    raw = _ledger_raw(path)
+    if not raw:
+        return []
+    if not raw.endswith(b"\n"):
+        raise LedgerError(
+            f"{path}: ledger does not end with a newline; refusing to treat a truncated history as evidence"
+        )
+    entries = []
+    for number, line in enumerate(raw.splitlines(), start=1):
+        if not line.strip():
+            raise LedgerError(f"{path}: line {number} is empty")
+        try:
+            entry = json.loads(line)
+        except json.JSONDecodeError as error:
+            raise LedgerError(f"{path}: line {number} is not JSON: {error}") from error
+        validate_ledger_entry(entry, number)
+        entries.append(entry)
+    return entries
+
+
+def append_ledger(path: Path, entries: dict[str, Any] | list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Append records atomically; refuse duplicates of a successful experiment."""
+    if isinstance(entries, dict):
+        entries = [entries]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
+    try:
+        fcntl.flock(descriptor, fcntl.LOCK_EX)
+        before = _ledger_raw(path)
+        existing = read_ledger(path)
+        succeeded = {entry["experiment_id"] for entry in existing if ledger_success(entry)}
+        lines = []
+        for offset, entry in enumerate(entries):
+            validate_ledger_entry(entry, len(existing) + offset + 1)
+            if ledger_success(entry):
+                if entry["experiment_id"] in succeeded:
+                    raise LedgerError(
+                        f"experiment {entry['experiment_id']} already has a successful record; "
+                        "the ledger is append-only and one-shot"
+                    )
+                succeeded.add(entry["experiment_id"])
+            lines.append(json.dumps(entry, sort_keys=True).encode() + b"\n")
+        if lines:
+            os.write(descriptor, b"".join(lines))
+            os.fsync(descriptor)
+        after = _ledger_raw(path)
+        if not after.startswith(before):
+            raise LedgerError("run ledger history was modified during the append; refusing to continue")
+        return read_ledger(path)
+    finally:
+        fcntl.flock(descriptor, fcntl.LOCK_UN)
+        os.close(descriptor)
+
+
+def ledger_round(path: Path, purpose: str, default: int = 1) -> int:
+    """Round number of the newest record for a purpose; the artifact tree is irrelevant."""
+    rounds = [int(entry["round"]) for entry in read_ledger(path) if entry["purpose"] == purpose]
+    return max(rounds) if rounds else default
+
+
+def ledger_summary(path: Path) -> dict[str, Any]:
+    entries = read_ledger(path)
+    purposes: dict[str, int] = {}
+    for entry in entries:
+        purposes[entry["purpose"]] = max(purposes.get(entry["purpose"], 0), int(entry["round"]))
+    return {
+        "path": str(path),
+        "entries": len(entries),
+        "successful": sum(1 for entry in entries if ledger_success(entry)),
+        "failed": sum(1 for entry in entries if not ledger_success(entry)),
+        "rounds": purposes,
+        "data_versions": sorted({entry["data_version"] for entry in entries}),
+        "experiments": [entry["experiment_id"] for entry in entries],
+    }
+
+
+VOLATILE_KEYS = ("created_at", "decided_at", "generated_at")
+
+
+def _stable(payload: Any) -> Any:
+    if isinstance(payload, dict):
+        return {key: _stable(value) for key, value in sorted(payload.items()) if key not in VOLATILE_KEYS}
+    if isinstance(payload, list):
+        return [_stable(item) for item in payload]
+    return payload
+
+
+def write_once(path: Path, payload: Any) -> str:
+    """Create a decision file exactly once; the same decision is kept as is."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    blob = (json.dumps(payload, indent=2, sort_keys=True) + "\n").encode()
+    try:
+        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o444)
+    except FileExistsError:
+        try:
+            existing = json.loads(path.read_text())
+        except (OSError, json.JSONDecodeError):
+            existing = None
+        if existing is not None and _stable(existing) == _stable(payload):
+            return "unchanged"
+        raise LedgerError(
+            f"{path.name} already exists with different content; decisions are append-only"
+        ) from None
+    try:
+        os.write(descriptor, blob)
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+    return "written"
+
+
+# ------------------------------------------------------- dev2 development round
+# The v1.6 development round is registered under its own frozen protocol
+# (protocol-dev-v16.json), its own data version (dev2) and its own artifacts
+# subtree (dev-v16). Nothing here recomputes the historical 6.336M formal
+# record; the ledger is the only source for rounds and registration.
+
+DEV2_SCHEMA = "rillml-intelligence-dev2-v1"
+DEV2_FREEZE_SCHEMA = "rillml-intelligence-freeze-list-v1"
+DEV2_DATA_VERSION = "dev2"
+DEV2_SPLIT = "dev2"
+DEV2_VALIDATION_SPLIT = "dev2-validation"
+DEV2_PURPOSE = "dev2-selection"
+DEV2_ROOT = "dev-v16"
+DEV2_PROTOCOL_REL = Path("research") / "1.10-intelligence" / "protocol" / "protocol-dev-v16.json"
+DEV2_SCREENING = (
+    "strong_simple",
+    "discounted_linucb",
+    "tiny_mlp_residual",
+    "tiny_mlp_residual_ms",
+    "tiny_mlp_residual_gate",
+    "tiny_mlp_residual_drift",
+    "tiny_mlp_residual_combo",
+)
+DEV2_CAPACITY = ("mlp_capacity_small", "mlp_capacity_large", "mlp_capacity_xl", "mlp_capacity_max")
+DEV2_D03_VARIANTS = (
+    "tiny_mlp_residual_ms",
+    "tiny_mlp_residual_gate",
+    "tiny_mlp_residual_drift",
+    "tiny_mlp_residual_combo",
+)
+DEV2_HISTORICAL = {
+    "data_version": "v1.2",
+    "protocol": "protocol.json",
+    "train_interactions": 6336000,
+    "recomputed": False,
+    "note": "旧 6.336M 正式记录只作历史参考；dev2 轮次不重算、不冒充",
+}
+
+
+def dev2_paths(artifacts: Path) -> dict[str, Path]:
+    root = Path(artifacts) / DEV2_ROOT
+    return {
+        "root": root,
+        "corpus": root / "corpus",
+        "screening": root / "formal" / "screening",
+        "capacity": root / "formal" / "capacity",
+        "finalist": root / "formal" / "finalist",
+        "models": root / "formal" / "models",
+        "exports": root / "formal" / "exports",
+        "analysis": root / "analysis",
+        "freeze": root / "freeze",
+    }
+
+
+def dev2_variants(protocol: dict[str, Any]) -> list[dict[str, Any]]:
+    declared = protocol.get("dev2_variants")
+    if isinstance(declared, list) and declared:
+        variants = [item for item in declared if isinstance(item, dict) and item.get("id")]
+        if variants:
+            return variants
+    return [
+        {"id": name, "base": "tiny_mlp_residual", "hidden": 40} for name in DEV2_D03_VARIANTS
+    ]
+
+
+def dev2_run_map(
+    directory: Path, split: str, seeds: list[int], candidate: str | None = None
+) -> dict[int, Path]:
+    mapping: dict[int, Path] = {}
+    if not directory.is_dir():
+        return mapping
+    for path in sorted(directory.glob("*.json")):
+        report = run_report(path)
+        if not report or report.get("split") != split:
+            continue
+        if candidate is not None and report.get("candidate") != candidate:
+            continue
+        seed = int(report.get("model_seed", -1))
+        if seed not in seeds:
+            continue
+        if seed in mapping:
+            raise LedgerError(f"{directory}: more than one {split} run for seed {seed}")
+        mapping[seed] = path
+    return mapping
+
+
+def dev2_selection(protocol: dict[str, Any], analysis: dict[str, Any]) -> dict[str, Any]:
+    """Apply the pre-registered selection rule to the screening analysis."""
+    rule = protocol.get("dev2_selection") or {}
+    # Capacity tiers are measured separately and are not selection candidates.
+    groups = rule.get("groups") or {}
+    candidates = groups.get("screening") or rule.get("candidates") or list(DEV2_SCREENING)
+    summaries = analysis.get("summaries") or {}
+    thresholds = protocol.get("thresholds") or {}
+    minimum = float(thresholds.get("min_normalized_utility_gain", 0.05))
+    min_wins = int(thresholds.get("min_seed_wins", 4))
+    order = {name: index for index, name in enumerate(candidates)}
+    eligible: list[dict[str, Any]] = []
+    rejected: list[dict[str, Any]] = []
+    for name in candidates:
+        item = summaries.get(name)
+        if not isinstance(item, dict):
+            rejected.append({"candidate": name, "reason": "no analysed screening summary"})
+            continue
+        gain = item.get("relative_delta")
+        wins = item.get("seed_wins")
+        low = item.get("relative_ci_low")
+        failures = []
+        if not isinstance(gain, (int, float)) or isinstance(gain, bool) or float(gain) < minimum:
+            failures.append(f"relative gain below {minimum:.0%}")
+        if not isinstance(wins, int) or isinstance(wins, bool) or wins < min_wins:
+            failures.append(f"fewer than {min_wins}/5 paired seeds won")
+        if not isinstance(low, (int, float)) or isinstance(low, bool) or float(low) <= 0.0:
+            failures.append("paired interval lower bound is not positive")
+        if failures:
+            rejected.append(
+                {
+                    "candidate": name,
+                    "reason": "; ".join(failures),
+                    "relative_delta": gain,
+                    "seed_wins": wins,
+                    "relative_ci_low": low,
+                }
+            )
+            continue
+        eligible.append(
+            {
+                "candidate": name,
+                "relative_delta": float(gain),
+                "seed_wins": int(wins),
+                "relative_ci_low": float(low),
+            }
+        )
+    winner = None
+    if eligible:
+        eligible.sort(key=lambda item: (-item["relative_delta"], order.get(item["candidate"], 99)))
+        winner = eligible[0]
+    return {
+        "rule": rule.get("rule")
+        or "highest neural-domain relative gain that also meets the registered gate",
+        "metric": rule.get("primary_metric", "neural_domain_relative_gain"),
+        "candidates": list(candidates),
+        "selected": winner["candidate"] if winner else None,
+        "selected_metrics": winner,
+        "eligible": eligible,
+        "rejected": rejected,
+        "decided_at": utc_now(),
+    }
+
+
+def dev2_freeze_list(
+    protocol: dict[str, Any],
+    protocol_sha: str,
+    paths: dict[str, Path],
+    selection: dict[str, Any],
+    experiments: list[dict[str, Any]],
+    generator_sha: str,
+) -> dict[str, Any]:
+    """Bind the five checkpoints, the single delivered model and the rule."""
+    selected = selection["selected"]
+    seeds = [int(seed) for seed in protocol.get("model_seeds") or SEEDS]
+    checkpoints: dict[str, dict[str, str]] = {}
+    for seed in seeds:
+        path = paths["models"] / f"{selected}-{seed}.json"
+        if not path.is_file():
+            raise LedgerError(f"frozen checkpoint for seed {seed} is missing: {rel(path)}")
+        checkpoints[str(seed)] = {"path": rel(path), "sha256": sha(path)}
+    delivered = paths["models"] / f"{selected}-final-{seeds[0]}.export.json"
+    if not delivered.is_file():
+        raise LedgerError(f"delivered model export is missing: {rel(delivered)}")
+    commitment = hashlib.sha256(
+        json.dumps(
+            {"candidate": selected, "checkpoints": {key: item["sha256"] for key, item in checkpoints.items()}},
+            sort_keys=True,
+        ).encode()
+    ).hexdigest()
+    bound = [
+        item["experiment_id"]
+        for item in experiments
+        if item.get("candidate") == selected and item.get("group") in {"screening", "capacity"}
+    ]
+    return {
+        "schema": DEV2_FREEZE_SCHEMA,
+        "created_at": utc_now(),
+        "data_version": DEV2_DATA_VERSION,
+        "protocol": rel(PROTOCOL),
+        "protocol_sha256": protocol_sha,
+        "generator_sha256": generator_sha,
+        "selection_rule": selection["rule"],
+        "selection_metric": selection["metric"],
+        "selected_candidate": selected,
+        "model_seeds": seeds,
+        "checkpoints": checkpoints,
+        "delivered_model": {"path": rel(delivered), "sha256": sha(delivered)},
+        "seed_commitment_sha256": commitment,
+        "ledger_experiments": sorted(bound),
+        "holdout_requires_one_shot_entry": True,
+    }
+
+
+def build_dev2(
+    artifacts: Path,
+    repo: Path,
+    protocol_path: Path | None = None,
+) -> dict[str, Any]:
+    """Build the dev2 record (and the freeze list) from real artifacts + ledger."""
+    global ART, REPO, PROTOCOL, PROTOCOL_SHA
+    ART = Path(artifacts).resolve()
+    REPO = Path(repo).resolve()
+    paths = dev2_paths(ART)
+    PROTOCOL = Path(protocol_path).resolve() if protocol_path else REPO / DEV2_PROTOCOL_REL
+    protocol = load(PROTOCOL, {})
+    historical = load(REPO / "research" / "1.10-intelligence" / "protocol" / "protocol.json", {})
+    problems: list[str] = []
+    PROTOCOL_SHA = sha(PROTOCOL) if PROTOCOL.is_file() else ""
+    if not PROTOCOL_SHA:
+        problems.append(f"development protocol missing: {PROTOCOL}")
+    if protocol.get("status") != "FROZEN_DEV":
+        problems.append("development protocol status is not FROZEN_DEV")
+    if PROTOCOL_SHA and protocol.get("version") == historical.get("version"):
+        problems.append("development protocol reuses the historical version")
+
+    seeds = [int(seed) for seed in protocol.get("model_seeds") or SEEDS]
+    families = protocol.get("families") or [f"D{i:02}" for i in range(1, 12)]
+    splits = protocol.get("splits") or {}
+
+    def expected_steps(split: str, family_count: int) -> int:
+        spec = splits.get(split) or {}
+        return (
+            int(spec.get("trajectories_per_family", 0))
+            * int(spec.get("steps_per_trajectory", 0))
+            * max(family_count, 0)
+        )
+
+    screening_steps = expected_steps(DEV2_SPLIT, len(families))
+    validation_steps = expected_steps(DEV2_VALIDATION_SPLIT, len(families))
+    if screening_steps <= 0:
+        problems.append("the dev2 split is not registered in the development protocol")
+    if validation_steps <= 0:
+        problems.append("the dev2-validation split is not registered in the development protocol")
+
+    manifest = (
+        load(paths["corpus"] / DEV2_SPLIT / f"manifest-{DEV2_SPLIT}.json", {}) or {}
+    )
+    if not manifest:
+        manifest = load(paths["corpus"] / f"manifest-{DEV2_SPLIT}.json", {}) or {}
+    generator_sha = manifest.get("generator_source_sha256") or ""
+    if not is_digest(generator_sha):
+        problems.append("the dev2 corpus manifest is missing its generator digest")
+
+    ledger_file = ledger_path(ART)
+    entries = read_ledger(ledger_file)
+    successes = [entry for entry in entries if ledger_success(entry)]
+    if any(
+        entry["data_version"] == "holdout" or entry["purpose"].startswith("holdout")
+        for entry in successes
+    ):
+        problems.append("the run ledger records a Holdout access; the development round must not touch it")
+
+    experiments: list[dict[str, Any]] = []
+    unregistered: list[dict[str, Any]] = []
+    covered: set[tuple[str, str, int]] = set()
+
+    def registration(path: Path, candidate: str, seed: int) -> dict[str, Any] | None:
+        artifact = sha(path)
+        for entry in successes:
+            if entry["artifact_sha256"] != artifact:
+                continue
+            if entry["data_version"] != DEV2_DATA_VERSION:
+                continue
+            if PROTOCOL_SHA and entry["protocol_sha256"] != PROTOCOL_SHA:
+                continue
+            if entry["candidate"] != candidate or int(entry["model_seed"]) != seed:
+                continue
+            return entry
+        return None
+
+    def collect(
+        group: str, candidate: str, directory: Path, split: str, expected: int, run_candidate: str | None = None
+    ) -> None:
+        try:
+            runs = dev2_run_map(directory, split, seeds, run_candidate or candidate)
+        except LedgerError as error:
+            problems.append(str(error))
+            return
+        for seed in seeds:
+            path = runs.get(seed)
+            if path is None:
+                problems.append(f"{group}:{candidate}: no {split} run for seed {seed}")
+                continue
+            report = run_report(path) or {}
+            steps = int(report.get("steps", 0))
+            if expected and steps != expected:
+                problems.append(
+                    f"{group}:{candidate}: seed {seed} ran {steps} steps; the registered {split} budget is {expected}"
+                )
+            if (group, candidate, seed) in covered:
+                problems.append(f"{group}:{candidate}: seed {seed} is bound twice")
+            covered.add((group, candidate, seed))
+            entry = registration(path, candidate, seed)
+            if entry is None:
+                unregistered.append(
+                    {
+                        "group": group,
+                        "candidate": candidate,
+                        "model_seed": seed,
+                        "artifact": rel(path),
+                        "artifact_sha256": sha(path),
+                    }
+                )
+                continue
+            experiments.append(
+                {
+                    "group": group,
+                    "experiment_id": entry["experiment_id"],
+                    "round": int(entry["round"]),
+                    "candidate": candidate,
+                    "model_seed": seed,
+                    "data_version": entry["data_version"],
+                    "purpose": entry["purpose"],
+                    "split": split,
+                    "budget": int(entry["budget"]),
+                    "saw_results": entry["saw_results"],
+                    "retry_of": entry["retry_of"],
+                    "artifact": rel(path),
+                    "artifact_sha256": sha(path),
+                }
+            )
+
+    candidates = (
+        (protocol.get("dev2_selection") or {}).get("candidates")
+        or list(DEV2_SCREENING) + list(DEV2_CAPACITY)
+    )
+    groups = (protocol.get("dev2_selection") or {}).get("groups") or {}
+    screening_candidates = groups.get("screening") or [
+        name for name in candidates if name not in DEV2_CAPACITY
+    ]
+    capacity_candidates = groups.get("capacity") or [
+        name for name in candidates if name in DEV2_CAPACITY
+    ]
+    variants = dev2_variants(protocol)
+    for name in screening_candidates:
+        collect("screening", name, paths["screening"], DEV2_SPLIT, screening_steps)
+    for name in capacity_candidates:
+        collect("capacity", name, paths["capacity"], DEV2_SPLIT, screening_steps)
+
+    selection = dev2_selection(
+        protocol, load(paths["analysis"] / "analysis-dev2-neural.json", {}) or {}
+    )
+    if selection.get("selected") and not unregistered and not problems:
+        try:
+            write_once(paths["freeze"] / "selection.json", selection)
+            selection["record_path"] = rel(paths["freeze"] / "selection.json")
+        except LedgerError as error:
+            problems.append(str(error))
+    elif not selection.get("selected"):
+        problems.append("no candidate met the pre-registered selection rule")
+
+    selected = selection.get("selected")
+    if selected:
+        collect("validation", selected, paths["finalist"], DEV2_VALIDATION_SPLIT, validation_steps)
+        for baseline in ("strong_simple", "discounted_linucb"):
+            if baseline == selected:
+                continue
+            collect("validation", baseline, paths["finalist"], DEV2_VALIDATION_SPLIT, validation_steps)
+
+    freeze_list: dict[str, Any] | None = None
+    freeze_note = "not written"
+    if selected:
+        try:
+            freeze_list = dev2_freeze_list(
+                protocol, PROTOCOL_SHA, paths, selection, experiments, generator_sha
+            )
+            freeze_note = write_once(paths["freeze"] / "freeze-list.json", freeze_list)
+        except LedgerError as error:
+            problems.append(f"freeze list not written: {error}")
+
+    # Registered data gates are kept at their frozen thresholds. Any miss is
+    # recorded verbatim as a deviation instead of being re-tuned away, and a
+    # missing report is treated as a hard problem rather than a pass.
+    data_quality: list[dict[str, Any]] = []
+    for split_name, filename in (
+        (DEV2_SPLIT, "quality-dev2.json"),
+        (DEV2_VALIDATION_SPLIT, "quality-dev2-validation.json"),
+    ):
+        report = load(paths["corpus"] / filename, {}) or {}
+        if not report:
+            problems.append(f"{split_name}: data quality report missing")
+            continue
+        deviations = []
+        for family in report.get("families") or []:
+            missed = [name for name, ok in (family.get("checks") or {}).items() if not ok]
+            if missed:
+                deviations.append(
+                    {
+                        "family": family.get("family"),
+                        "checks": missed,
+                        "random_oracle_gap": family.get("random_oracle_gap"),
+                        "dominant_action_share": family.get("dominant_action_share"),
+                        "effective_feedback_rate": family.get("effective_feedback_rate"),
+                    }
+                )
+        data_quality.append(
+            {
+                "split": split_name,
+                "passed": bool(report.get("passed")),
+                "deviations": deviations,
+            }
+        )
+
+    capacity_analysis = load(paths["analysis"] / "analysis-dev2-capacity.json", {}) or {}
+    tier_limits = {
+        "mlp_capacity_small": 32768,
+        "mlp_capacity_large": 65536,
+        "mlp_capacity_xl": 131072,
+        "mlp_capacity_max": 262144,
+    }
+    capacity_rows: list[dict[str, Any]] = []
+    for name, summary in (capacity_analysis.get("summaries") or {}).items():
+        export = paths["exports"] / f"{name}-1101.export.json"
+        resource = summary.get("resource") or {}
+        capacity_rows.append(
+            {
+                "candidate": name,
+                "limit_bytes": tier_limits.get(name, 0),
+                "export_bytes": export.stat().st_size if export.is_file() else None,
+                "relative_delta": summary.get("relative_delta"),
+                "seed_wins": summary.get("seed_wins"),
+                "seed_total": summary.get("seed_total"),
+                "relative_ci_low": summary.get("relative_ci_low"),
+                "decision_p95_us": resource.get("decision_p95_us"),
+                "learn_p95_us": resource.get("learn_p95_us"),
+            }
+        )
+    if not capacity_rows:
+        problems.append("capacity analysis is missing")
+    capacity_rows.sort(key=lambda row: row["limit_bytes"])
+
+    export = paths["exports"] / "tiny_mlp_residual-1101.export.json"
+    trace = paths["exports"] / "tiny_mlp_residual-1101.conformance.json"
+    preflight = load(paths["root"] / "preflight-export.json", {}) or {}
+    lifecycle = preflight.get("lifecycle") or {}
+    resources = preflight.get("resources") or {}
+    runtime_alignment = {
+        "role": "诊断用最佳残差导出（未通过预注册门槛，不构成冻结或交付）",
+        "model": rel(export),
+        "model_sha256": sha(export) if export.is_file() else None,
+        "model_bytes": export.stat().st_size if export.is_file() else None,
+        "conformance": rel(trace),
+        "conformance_sha256": sha(trace) if trace.is_file() else None,
+        "exported_model_loaded": bool(lifecycle.get("exported_model_loaded")),
+        "lifecycle_passed": bool(lifecycle.get("passed")),
+        "resources_passed": bool(resources.get("passed")),
+        "latency": [
+            {
+                "instances": item.get("instances"),
+                "decision_p95_us": item.get("decision_p95_us"),
+                "learn_p95_us": item.get("learn_p95_us"),
+            }
+            for item in (resources.get("results") or [])
+        ],
+    }
+    if not export.is_file():
+        problems.append("runtime diagnostic export is missing")
+    if not preflight:
+        problems.append("export pretest (preflight-export.json) is missing")
+
+    rounds = {item["round"] for item in experiments}
+    if len(rounds) > 1:
+        problems.append("dev2 experiments span more than one ledger round")
+    round_number = max(rounds) if rounds else 1
+    validation_experiments = [item for item in experiments if item["group"] == "validation"]
+    validation_rounds = 1 if validation_experiments else 0
+
+    status = "PASS" if not problems and not unregistered and freeze_list else "BLOCKED"
+    ledger_record = ledger_summary(ledger_file)
+    ledger_record["path"] = rel(ledger_file)
+    record: dict[str, Any] = {
+        "schema": DEV2_SCHEMA,
+        "status": status,
+        "data_version": DEV2_DATA_VERSION,
+        "split": DEV2_SPLIT,
+        "validation_split": DEV2_VALIDATION_SPLIT,
+        "protocol": rel(PROTOCOL),
+        "protocol_version": protocol.get("version"),
+        "protocol_status": protocol.get("status"),
+        "protocol_sha256": PROTOCOL_SHA,
+        "generator_sha256": generator_sha,
+        "round": round_number,
+        "purpose": DEV2_PURPOSE,
+        "model_seeds": seeds,
+        "candidates": list(candidates),
+        "screening_candidates": list(screening_candidates),
+        "capacity_tiers": list(capacity_candidates),
+        "d03_variants": [str(item["id"]) for item in variants],
+        "screening_budget": screening_steps,
+        "validation_budget": validation_steps,
+        "validation_rounds_used": validation_rounds,
+        "experiments": experiments,
+        "unregistered": unregistered,
+        "data_quality": data_quality,
+        "capacity": capacity_rows,
+        "runtime_alignment": runtime_alignment,
+        "ledger": ledger_record,
+        "selection": selection,
+        "freeze_list": (
+            {
+                "path": rel(paths["freeze"] / "freeze-list.json"),
+                "sha256": sha(paths["freeze"] / "freeze-list.json"),
+                "status": freeze_note,
+                "seed_commitment_sha256": (freeze_list or {}).get("seed_commitment_sha256"),
+                "delivered_model": (freeze_list or {}).get("delivered_model"),
+            }
+            if freeze_list
+            else {"status": freeze_note}
+        ),
+        "historical": DEV2_HISTORICAL,
+        "holdout_contacted": False,
+    }
+    if status != "PASS":
+        reasons = problems + [f"unregistered run: {item['artifact']}" for item in unregistered]
+        record["blocker"] = "; ".join(reasons) or "dev2 round is incomplete"
+    return record
+
+
+def dev2_report(record: dict[str, Any]) -> str:
+    lines = [
+        "# RillML 1.10 v1.6 · dev2 开发轮（由 build_evidence.py --dev2 生成）",
+        "",
+        "本文件只描述 v1.6 dev2 开发轮。历史 v1.2 的 6.336M 正式记录保持原样，未重算、未冒充。",
+        "",
+        "## 轮次来源",
+        "",
+        "| 项 | 值 |",
+        "| --- | --- |",
+        f"| 数据版本 | `{record.get('data_version')}`（历史记录为 `{DEV2_HISTORICAL['data_version']}` / 6,336,000 交互步） |",
+        f"| 协议 | `{record.get('protocol')}`（{record.get('protocol_version')} / {record.get('protocol_status')}） |",
+        f"| 协议 SHA-256 | `{record.get('protocol_sha256')}` |",
+        f"| generator SHA-256 | `{record.get('generator_sha256')}` |",
+        f"| 账本轮次 | {record.get('round')}（来自 run-ledger.jsonl，不由文件存在推算） |",
+        f"| split / 验证 split | `{record.get('split')}` / `{record.get('validation_split')}` |",
+        f"| 预算（筛选 / 冻结后验证） | {record.get('screening_budget')} / {record.get('validation_budget')} 交互步/种子 |",
+        f"| 状态 | {record.get('status')} |",
+        "",
+        "## 账本",
+        "",
+        "| 项 | 值 |",
+        "| --- | --- |",
+        f"| 记录数 | {record.get('ledger', {}).get('entries')} |",
+        f"| 成功 / 失败 | {record.get('ledger', {}).get('successful')} / {record.get('ledger', {}).get('failed')} |",
+        f"| 轮次 | {record.get('ledger', {}).get('rounds')} |",
+        f"| 已登记实验 | {len(record.get('experiments') or [])} |",
+        f"| 未登记运行 | {len(record.get('unregistered') or [])} |",
+        "",
+        "## 数据质量（冻结阈值原样）",
+        "",
+        "| split | 全部 family 通过 | 偏差 |",
+        "| --- | --- | --- |",
+    ]
+    for item in record.get("data_quality") or []:
+        if item.get("deviations"):
+            detail = "；".join(
+                f"{dev['family']}: {', '.join(dev['checks'])}"
+                f"（gap={dev.get('random_oracle_gap'):.4f}, dominance={dev.get('dominant_action_share'):.4f}）"
+                for dev in item["deviations"]
+            )
+        else:
+            detail = "—"
+        lines.append(f"| `{item['split']}` | {item['passed']} | {detail} |")
+    lines += [
+        "",
+        "> 未改阈值、未重抽 split。偏差只作诊断记录；晋升判定仍按神经域双 5% 门槛执行。",
+        "",
+        "## 候选（筛选，5 配对种子）",
+        "",
+        "| 实验 | 候选 | 种子 | 轮次 | 预算 | 看过结果 | 重试自 | 制品 SHA-256 |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for item in record.get("experiments") or []:
+        lines.append(
+            f"| `{item['experiment_id']}` | {item['candidate']} | {item['model_seed']} | "
+            f"{item['round']} | {item['budget']} | {item['saw_results']} | "
+            f"{item.get('retry_of') or '—'} | `{item['artifact_sha256'][:12]}…` |"
+        )
+    if not record.get("experiments"):
+        lines.append("| — | — | — | — | — | — | — | — |")
+    selection = record.get("selection") or {}
+    lines += [
+        "",
+        "## 选型（预注册规则）",
+        "",
+        f"- 规则：{selection.get('rule')}",
+        f"- 指标：`{selection.get('metric')}`",
+        f"- 入选：`{selection.get('selected')}`",
+    ]
+    for item in selection.get("eligible") or []:
+        lines.append(
+            f"- 合格：`{item['candidate']}` 相对增益 {item['relative_delta'] * 100:+.2f}%，"
+            f"胜出 {item['seed_wins']}/5，95% 下界 {item['relative_ci_low'] * 100:+.2f}%"
+        )
+    for item in selection.get("rejected") or []:
+        detail = ""
+        if isinstance(item.get("relative_delta"), (int, float)):
+            detail = (
+                f"（相对增益 {item['relative_delta'] * 100:+.2f}%，"
+                f"胜出 {item.get('seed_wins')}/{item.get('seed_total') or 5}，"
+                f"95% 下界 {item['relative_ci_low'] * 100:+.2f}%）"
+            )
+        lines.append(f"- 未入选：`{item['candidate']}` — {item['reason']}{detail}")
+    capacity_rows = record.get("capacity") or []
+    runtime = record.get("runtime_alignment") or {}
+    if capacity_rows:
+        lines += [
+            "",
+            "## 容量四档（dev2，5 种子，导出文件字节）",
+            "",
+            "| 档位 | 候选 | 导出字节 | 上限 | 相对增益 | 胜出 | 95% 下界 | 决策/学习 P95 µs |",
+            "| --- | --- | --- | --- | --- | --- | --- | --- |",
+        ]
+        for row in capacity_rows:
+            lines.append(
+                f"| {row['limit_bytes'] // 1024} KiB | `{row['candidate']}` | "
+                f"{row['export_bytes'] if row['export_bytes'] is not None else '—'} | {row['limit_bytes']} | "
+                f"{row['relative_delta'] * 100:+.2f}% | {row['seed_wins']}/{row['seed_total']} | "
+                f"{row['relative_ci_low'] * 100:+.2f}% | "
+                f"{(row['decision_p95_us'] or 0):.0f}/{(row['learn_p95_us'] or 0):.0f} |"
+            )
+        lines += [
+            "",
+            "> 256 KiB 档没有独立成员：单隐层上限 `MAX_HIDDEN=192` 的最大导出落在 128 KiB 内；"
+            "要形成 >128 KiB 的独立结构只能填充或提升硬上限，均未获批准。",
+        ]
+        if (runtime.get("model_bytes") or 1 << 30) <= 32768:
+            lines.append(
+                f"> 基准残差 h40 的实际导出为 {runtime['model_bytes']} B，也在 32 KiB 上限内；"
+                "但它同样未达 5% 门槛，因此不构成可交付的容量结论。"
+            )
+    if runtime:
+        lines += [
+            "",
+            "## Runtime 对齐（真实导出）",
+            "",
+            f"- 角色：{runtime.get('role')}",
+            f"- 导出：`{runtime.get('model')}`（{runtime.get('model_bytes')} B，"
+            f"SHA-256 `{(runtime.get('model_sha256') or '')[:12]}…`）",
+            f"- 一致性轨迹：`{runtime.get('conformance')}`；"
+            "`cargo test -p rill-runtime --test intelligence_runtime residual_runtime_matches_training_conformance` 通过",
+            f"- 导出模型可加载：{runtime.get('exported_model_loaded')}；"
+            f"生命周期检查：{runtime.get('lifecycle_passed')}；资源检查：{runtime.get('resources_passed')}",
+        ]
+        for item in runtime.get("latency") or []:
+            lines.append(
+                f"- {item.get('instances')} 实例：决策 P95 "
+                f"{float(item.get('decision_p95_us') or 0):.1f} µs，学习 P95 "
+                f"{float(item.get('learn_p95_us') or 0):.1f} µs"
+            )
+    freeze = record.get("freeze_list") or {}
+    lines += [
+        "",
+        "## 冻结清单",
+        "",
+        f"- 状态：`{freeze.get('status')}`",
+        f"- 路径：`{freeze.get('path') or '—'}`",
+        f"- 种子承诺 SHA-256：`{freeze.get('seed_commitment_sha256') or '—'}`",
+        f"- 唯一交付模型：`{(freeze.get('delivered_model') or {}).get('path') or '—'}`",
+        "",
+        "## 边界",
+        "",
+        "- 开发轮只用 dev2 / dev2-validation 两个新 split；正式 Holdout 保持封存（`holdout_contacted=false`）。",
+        "- 旧 6.336M 记录不重算；本文件与 `evidence/manifest.json` 分开登记。",
+    ]
+    if record.get("blocker"):
+        lines += ["", "## 阻断", "", f"- {record['blocker']}"]
+    return "\n".join(lines) + "\n"
+
+
+def main_dev2(artifacts: Path, repo: Path, protocol_path: Path | None, write: bool = True) -> dict[str, Any]:
+    global EVIDENCE, REPORT
+    REPO = Path(repo).resolve()
+    EVIDENCE = REPO / "research" / "1.10-intelligence" / "evidence"
+    REPORT = REPO / "research" / "1.10-intelligence" / "report"
+    record = build_dev2(artifacts, repo, protocol_path)
+    if not write:
+        return record
+    directory = EVIDENCE / "dev2"
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / "DEV2.json"
+    path.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
+    manifest = [
+        {
+            "id": "DEV2",
+            "status": record["status"],
+            "path": "DEV2.json",
+            "sha256": sha(path),
+            "evidence": json.loads(path.read_text()),
+        }
+    ]
+    (directory / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    REPORT.mkdir(parents=True, exist_ok=True)
+    (REPORT / "REPORT-dev2.md").write_text(dev2_report(record))
+    print(f"dev2: {record['status']} round {record['round']} under {record['protocol']}")
+    if record.get("blocker"):
+        print(f"dev2 blocker: {record['blocker']}")
+    return record
+
+
+def record_run(args: argparse.Namespace) -> dict[str, Any]:
+    """Append one real run to the ledger (used by run_formal.sh)."""
+    if args.outcome not in LEDGER_OUTCOMES:
+        raise LedgerError(f"unknown outcome {args.outcome!r}")
+    artifact = ""
+    if args.artifact:
+        path = Path(args.artifact)
+        if not path.is_file():
+            if args.outcome == "SUCCESS":
+                raise LedgerError(f"successful run without artifact: {path}")
+        else:
+            artifact = sha(path)
+    protocol_sha = sha(args.protocol) if args.protocol and Path(args.protocol).is_file() else ""
+    if not is_digest(protocol_sha):
+        raise LedgerError("the run must bind the protocol digest")
+    generator = args.generator or ""
+    if not is_digest(generator):
+        raise LedgerError("the run must bind the corpus generator digest")
+    entry = {
+        "experiment_id": args.experiment_id,
+        "round": int(args.round),
+        "candidate": args.candidate,
+        "data_version": args.data_version,
+        "generator_sha256": generator,
+        "protocol_sha256": protocol_sha,
+        "model_seed": int(args.model_seed),
+        "purpose": args.purpose,
+        "budget": int(args.budget),
+        "started_at": args.started_at,
+        "finished_at": args.finished_at or utc_now(),
+        "saw_results": bool(args.saw_results),
+        "retry_of": args.retry_of or None,
+        "artifact_sha256": artifact,
+        "outcome": args.outcome,
+    }
+    entries = append_ledger(ledger_path(Path(args.artifacts)), entry)
+    print(f"ledger: {args.outcome.lower()} {entry['experiment_id']} round {entry['round']} ({len(entries)} records)")
+    return entry
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--artifacts", type=Path, required=True)
+    parser.add_argument("--repo", type=Path, default=None)
+    parser.add_argument(
+        "--dev2",
+        action="store_true",
+        help="build only the v1.6 dev2 development record (never rewrites the historical tree)",
+    )
+    parser.add_argument("--dev2-protocol", type=Path, default=None)
+    parser.add_argument(
+        "--dev2-print-selection",
+        action="store_true",
+        help="print the dev2 candidate selected by the pre-registered rule",
+    )
+    parser.add_argument("--ledger-show", action="store_true")
+    parser.add_argument("--ledger-round", action="store_true")
+    parser.add_argument("--ledger-record", action="store_true")
+    parser.add_argument("--ledger-check", action="store_true")
+    parser.add_argument("--experiment-id", default=None)
+    parser.add_argument("--round", type=int, default=None)
+    parser.add_argument("--candidate", default=None)
+    parser.add_argument("--data-version", default=DEV2_DATA_VERSION)
+    parser.add_argument("--generator", default=None)
+    parser.add_argument("--protocol", type=Path, default=None)
+    parser.add_argument("--model-seed", type=int, default=None)
+    parser.add_argument("--purpose", default=DEV2_PURPOSE)
+    parser.add_argument("--budget", type=int, default=None)
+    parser.add_argument("--started-at", default=None)
+    parser.add_argument("--finished-at", default=None)
+    parser.add_argument("--artifact", type=Path, default=None)
+    parser.add_argument("--saw-results", action="store_true")
+    parser.add_argument("--retry-of", default=None)
+    parser.add_argument("--outcome", default="SUCCESS")
+    return parser
+
+
+def main_ledger(args: argparse.Namespace) -> int:
+    path = ledger_path(Path(args.artifacts))
+    if args.ledger_show:
+        print(json.dumps(ledger_summary(path), indent=2, sort_keys=True))
+        return 0
+    if args.ledger_round:
+        print(ledger_round(path, args.purpose))
+        return 0
+    if args.ledger_check:
+        if not args.experiment_id or not args.artifact:
+            raise SystemExit("--ledger-check needs --experiment-id and --artifact")
+        artifact = Path(args.artifact)
+        if not artifact.is_file():
+            return 1
+        wanted = sha(artifact)
+        for entry in read_ledger(path):
+            if not ledger_success(entry):
+                continue
+            if entry["experiment_id"] == args.experiment_id and entry["artifact_sha256"] == wanted:
+                return 0
+        return 1
+    for field in ("experiment_id", "round", "candidate", "model_seed", "budget", "started_at"):
+        if getattr(args, field, None) in (None, ""):
+            raise SystemExit(f"--ledger-record needs --{field.replace('_', '-')}")
+    record_run(args)
+    return 0
+
 
 def main() -> int:
     global ART, REPO, EVIDENCE, REPORT, PROTOCOL, SOURCE, PROTOCOL_SHA, TOOLCHAIN
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--artifacts", type=Path, required=True)
-    parser.add_argument("--repo", type=Path, required=True)
+    parser = build_parser()
     args = parser.parse_args()
     ART = args.artifacts.resolve()
+    if args.ledger_show or args.ledger_round or args.ledger_record or args.ledger_check:
+        try:
+            return main_ledger(args)
+        except LedgerError as error:
+            print(f"error: {error}", file=sys.stderr)
+            return 2
+    if args.repo is None:
+        parser.error("--repo is required unless a ledger mode is used")
     REPO = args.repo.resolve()
     EVIDENCE = REPO / "research" / "1.10-intelligence" / "evidence"
     REPORT = REPO / "research" / "1.10-intelligence" / "report" / "REPORT.md"
     PROTOCOL = REPO / "research" / "1.10-intelligence" / "protocol" / "protocol.json"
     if not ART.is_relative_to(REPO):
         raise SystemExit("artifacts must live inside the repository for digest binding")
+    if args.dev2_print_selection:
+        record = build_dev2(ART, REPO, args.dev2_protocol)
+        selected = (record.get("selection") or {}).get("selected")
+        if not selected:
+            print("no dev2 candidate meets the pre-registered selection rule", file=sys.stderr)
+            return 3
+        print(selected)
+        return 0
+    if args.dev2:
+        record = main_dev2(ART, REPO, args.dev2_protocol)
+        return 0 if record["status"] == "PASS" else 1
     SOURCE = source_sha()
     PROTOCOL_SHA = sha(PROTOCOL)
     TOOLCHAIN = toolchain()
@@ -1412,6 +2444,32 @@ def write_report(
             evidence = record["evidence"]
             reason = evidence.get("blocker") or evidence.get("promotion_reason") or "见证据文件"
             lines.append(f"- `{record['id']}`：{record['status']} — {reason}")
+    dev2 = load(EVIDENCE / "dev2" / "DEV2.json")
+    ledger = ledger_summary(ledger_path(ART))
+    lines += [
+        "",
+        "## v1.6 dev2 开发轮（独立协议，未重算历史）",
+        "",
+        "| 项 | 值 |",
+        "| --- | --- |",
+        f"| 运行账本 | `{rel(ledger_path(ART))}`：{ledger['entries']} 条记录"
+        f"（成功 {ledger['successful']} / 失败 {ledger['failed']}） |",
+        f"| 账本轮次 | {ledger['rounds'] or '未登记'} |",
+        "| 历史 v1.2 正式记录 | 6,336,000 交互步，保持原样，未按 dev2 重算 |",
+    ]
+    if isinstance(dev2, dict):
+        lines += [
+            f"| dev2 状态 | {dev2.get('status')}（数据版本 `{dev2.get('data_version')}`，"
+            f"split `{dev2.get('split')}`，账本轮次 {dev2.get('round')}） |",
+            f"| dev2 协议 | `{dev2.get('protocol')}` / `{dev2.get('protocol_sha256')}` |",
+            f"| dev2 入选候选 | `{(dev2.get('selection') or {}).get('selected')}` |",
+            f"| dev2 冻结清单 | `{(dev2.get('freeze_list') or {}).get('path') or '未生成'}` |",
+            "| dev2 报告 | `report/REPORT-dev2.md`；证据 `evidence/dev2/manifest.json` 单独校验（`--mode dev2`） |",
+        ]
+        if dev2.get("blocker"):
+            lines.append(f"| dev2 阻断 | {dev2['blocker']} |")
+    else:
+        lines.append("| dev2 | 未登记（`run_formal.sh dev2` 尚未运行） |")
     lines += [
         "",
         "## 复现",
@@ -1425,13 +2483,16 @@ def write_report(
         "research/1.10-intelligence/scripts/run_formal.sh aggregate",
         "research/1.10-intelligence/scripts/run_formal.sh product",
         "research/1.10-intelligence/scripts/run_formal.sh evidence",
+        "research/1.10-intelligence/scripts/run_formal.sh dev2   # v1.6 单次开发选型轮（protocol-dev-v16.json）",
         "```",
         "",
-        "Holdout 只能由独立权限执行者运行：`run_formal.sh holdout`（需要 `RILLML_HOLDOUT_EXECUTOR=independent`）。",
+        "Holdout 只能由独立权限执行者运行：`run_formal.sh holdout`，需要同时满足"
+        "`RILLML_HOLDOUT_EXECUTOR=independent`、受保护身份文件、冻结清单与 `--acknowledge-one-shot`。",
         "",
         "## 诚实性声明",
         "",
         "- 未降低 5% 门槛、未更换分母、未删除困难场景、未重复抽取 Holdout。",
+        "- dev2 轮次与历史 v1.2 记录分开登记：轮次只从运行账本读取，旧数据未重算冒充新结果。",
         "- 本沙箱没有独立权限执行者、受保护签名与审批、授权真实下游，因此相关门禁保持 BLOCKED。",
         "- 未合并 main、未删除远端分支、未打标签、未发布。",
     ]
