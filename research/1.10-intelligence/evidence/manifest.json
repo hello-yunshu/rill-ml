@@ -1019,7 +1019,7 @@
     "id": "L1",
     "status": "PASS",
     "path": "L1.json",
-    "sha256": "385d70f01815d9d35393138f0fbfd47454205429419e3e1dcff7835dbc2a7931",
+    "sha256": "40c36f2918e47f9e50ed26edea4424fac6eed387ec7e3f6ef0e40a5cbe757819",
     "evidence": {
       "gate": "L1",
       "status": "PASS",
@@ -1236,12 +1236,12 @@
       "best_candidate": "discounted_linucb",
       "best_candidate_score": 0.8254840919540536,
       "provenance": {
-        "source_sha": "3334c49b9165b7d49e62e481f918a194f7cfb1df",
+        "source_sha": "3db5fb598feb2c757acbe208410d56125756dbce",
         "protocol_sha256": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
         "dataset_manifest": "research-artifacts/1.10-intelligence/corpus/train/manifest-train.json",
         "dataset_manifest_sha256": "6142b27b5cab1104817fd1acdfd87e899a572c4db604a45282709e4e104da546",
         "command": "run_formal.sh train (L1, 6.336M interactions)",
-        "toolchain": "unrecorded: rustc/cargo not on PATH",
+        "toolchain": "rustc 1.96.0 (ac68faa20 2026-05-25)",
         "exit_code": 0,
         "log_sha256": "c87883f1a6bb04081e4d0e517a075f60bfea1697bb58aa92a80ca6bb94e6fef5",
         "artifact_sha256": "6142b27b5cab1104817fd1acdfd87e899a572c4db604a45282709e4e104da546"
@@ -1258,7 +1258,7 @@
     "id": "L2",
     "status": "FAIL",
     "path": "L2.json",
-    "sha256": "e9babd92e05689249e69001be6717bf59d1a4b2418ba1a9fbba53c2e46e7df91",
+    "sha256": "cf2b62432ee0a67f2e3104a8003e344a72ef1edb16fa585fab114ab829302dc7",
     "evidence": {
       "gate": "L2",
       "status": "FAIL",
@@ -1307,12 +1307,12 @@
         }
       ],
       "provenance": {
-        "source_sha": "3334c49b9165b7d49e62e481f918a194f7cfb1df",
+        "source_sha": "3db5fb598feb2c757acbe208410d56125756dbce",
         "protocol_sha256": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
         "dataset_manifest": "research-artifacts/1.10-intelligence/corpus/train/manifest-train.json",
         "dataset_manifest_sha256": "6142b27b5cab1104817fd1acdfd87e899a572c4db604a45282709e4e104da546",
         "command": "run_formal.sh train (full-budget finalist vs full-budget L1)",
-        "toolchain": "unrecorded: rustc/cargo not on PATH",
+        "toolchain": "rustc 1.96.0 (ac68faa20 2026-05-25)",
         "exit_code": 0,
         "log_sha256": "c87883f1a6bb04081e4d0e517a075f60bfea1697bb58aa92a80ca6bb94e6fef5",
         "artifact_sha256": "6142b27b5cab1104817fd1acdfd87e899a572c4db604a45282709e4e104da546"
@@ -1395,7 +1395,7 @@
     "id": "L3",
     "status": "PASS",
     "path": "L3.json",
-    "sha256": "2e1935a8898179ff3932e45367cde0d8211b487681835d4ecad9cb507969c4ed",
+    "sha256": "bf9b398592fb2dd6186b9f65aa58bd0968745957387d9fb11f6111aa25cb3923",
     "evidence": {
       "gate": "L3",
       "status": "PASS",
@@ -1483,12 +1483,12 @@
         }
       ],
       "provenance": {
-        "source_sha": "3334c49b9165b7d49e62e481f918a194f7cfb1df",
+        "source_sha": "3db5fb598feb2c757acbe208410d56125756dbce",
         "protocol_sha256": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
         "dataset_manifest": "research-artifacts/1.10-intelligence/corpus/train/manifest-train.json",
         "dataset_manifest_sha256": "6142b27b5cab1104817fd1acdfd87e899a572c4db604a45282709e4e104da546",
         "command": "run_formal.sh train (T3 vs matched-budget L1)",
-        "toolchain": "unrecorded: rustc/cargo not on PATH",
+        "toolchain": "rustc 1.96.0 (ac68faa20 2026-05-25)",
         "exit_code": 0,
         "log_sha256": "c87883f1a6bb04081e4d0e517a075f60bfea1697bb58aa92a80ca6bb94e6fef5",
         "artifact_sha256": "6142b27b5cab1104817fd1acdfd87e899a572c4db604a45282709e4e104da546"
@@ -1590,11 +1590,11 @@
     "id": "S6",
     "status": "BLOCKED",
     "path": "S6.json",
-    "sha256": "d2dc8fb35f67199dcd5dfce8bf0f425e567b34828273972bf3bd25ec6fb2d01b",
+    "sha256": "ffb5cb067c44f02ee374b4978d381d8beed6826b62d4fd1c41447e557fcb443e",
     "evidence": {
       "gate": "S6",
       "status": "BLOCKED",
-      "source_sha": "3334c49b9165b7d49e62e481f918a194f7cfb1df",
+      "source_sha": "3db5fb598feb2c757acbe208410d56125756dbce",
       "workflow_sha": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
       "version": "1.10.0",
       "blocker": "no protected PREPARE/PUBLISH approval or signing key in this sandbox"
@@ -1604,11 +1604,11 @@
     "id": "PREPARE",
     "status": "BLOCKED",
     "path": "PREPARE.json",
-    "sha256": "17965edb19321fe0370792d288d8dd223103cbd1429ed26fa214007ec0b54843",
+    "sha256": "471e09e619575ebfd3bff9a18178cc162192cffaab57a07b6c73a05b87ced949",
     "evidence": {
       "gate": "PREPARE",
       "status": "BLOCKED",
-      "source_sha": "3334c49b9165b7d49e62e481f918a194f7cfb1df",
+      "source_sha": "3db5fb598feb2c757acbe208410d56125756dbce",
       "workflow_sha": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
       "version": "1.10.0",
       "blocker": "no protected PREPARE/PUBLISH approval or signing key in this sandbox"
@@ -1618,11 +1618,11 @@
     "id": "PUBLISH",
     "status": "BLOCKED",
     "path": "PUBLISH.json",
-    "sha256": "5136150d8bab82b1db5cc0616906566d0b9d4587b0476601a2544fc1652368f8",
+    "sha256": "87e7b053aa02d78563bc66ea14a9261e0bed845a9fa915614a98d140e2fdfadd",
     "evidence": {
       "gate": "PUBLISH",
       "status": "BLOCKED",
-      "source_sha": "3334c49b9165b7d49e62e481f918a194f7cfb1df",
+      "source_sha": "3db5fb598feb2c757acbe208410d56125756dbce",
       "workflow_sha": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
       "version": "1.10.0",
       "blocker": "no protected PREPARE/PUBLISH approval or signing key in this sandbox"
@@ -1632,11 +1632,11 @@
     "id": "PUBLIC",
     "status": "BLOCKED",
     "path": "PUBLIC.json",
-    "sha256": "7cc509ffffb6cb2de094a276efbeb79e74addb96738c2c1fc50712fd90707990",
+    "sha256": "0763165e29d178621f8381b2123b0eb100b059a65b880aec5510c5fc145b21e3",
     "evidence": {
       "gate": "PUBLIC",
       "status": "BLOCKED",
-      "source_sha": "3334c49b9165b7d49e62e481f918a194f7cfb1df",
+      "source_sha": "3db5fb598feb2c757acbe208410d56125756dbce",
       "workflow_sha": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
       "version": "1.10.0",
       "blocker": "release not published; no public asset to re-download"
@@ -1646,11 +1646,11 @@
     "id": "CLOSURE",
     "status": "BLOCKED",
     "path": "CLOSURE.json",
-    "sha256": "72d5cb92aac1a36c2080c91d6cd8d21e9638741d6c159d8491fd5ea2a639d7b9",
+    "sha256": "c29ce1f02a627ebcbb5c4726c549614dba630d33f8f710711ad9d8a8628a06ef",
     "evidence": {
       "gate": "CLOSURE",
       "status": "BLOCKED",
-      "source_sha": "3334c49b9165b7d49e62e481f918a194f7cfb1df",
+      "source_sha": "3db5fb598feb2c757acbe208410d56125756dbce",
       "workflow_sha": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
       "version": "1.10.0",
       "blocker": "release not produced; branch convergence is deferred"

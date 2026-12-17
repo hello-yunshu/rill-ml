@@ -35,8 +35,8 @@
     "exit_code": 0,
     "log_sha256": "c87883f1a6bb04081e4d0e517a075f60bfea1697bb58aa92a80ca6bb94e6fef5",
     "protocol_sha256": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
-    "source_sha": "3334c49b9165b7d49e62e481f918a194f7cfb1df",
-    "toolchain": "unrecorded: rustc/cargo not on PATH"
+    "source_sha": "3db5fb598feb2c757acbe208410d56125756dbce",
+    "toolchain": "rustc 1.96.0 (ac68faa20 2026-05-25)"
   },
   "runs": [
     {
