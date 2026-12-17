@@ -1,22 +1,34 @@
 #!/usr/bin/env python3
-"""Semantic evidence checker for RillML 1.10 Intelligence Final v1.2.
+"""Semantic evidence checker for RillML 1.10 Intelligence (v1.3).
 
-The checker is deliberately fail-closed. It validates structure *and* the
-semantic fields that distinguish real evidence from a placeholder:
+Three stages, each with its own required set. A later stage never demands gates
+from an earlier-but-unfinished stage:
 
-* every required gate has exactly one PASS record with a unique, non-empty,
-  digest-matching evidence file inside the repository;
-* data gates carry the registered split sizes and quality verdicts;
-* correction gates carry measured values, not booleans alone;
-* training gates carry five paired model seeds and the registered budget;
+* ``research``  — the complete research record is valid even when experiments
+  failed or independent evaluation is blocked. Non-PASS records must name a
+  blocker/reason.
+* ``pre``       — every necessary research gate, the independent evaluation, the
+  real downstream confirmation, the product preflight and the preparation gate
+  must be PASS.
+* ``post``      — additionally requires the actual publication, the public
+  re-download verification and the archival closure.
+
+The checker is fail-closed. Besides structure it validates semantics:
+
+* exactly one record per registered gate, unique non-empty evidence files that
+  live inside the repository, matching SHA-256;
+* no NaN/Inf, no pseudo-booleans (the string ``"true"`` is not ``True``);
+* data gates carry registered split sizes and quality verdicts;
+* training gates carry five paired model seeds, the registered budget and the
+  bound run artifacts, from which the key numbers are *recomputed*;
+* provenance binds source, protocol, data shard, command, toolchain, exit code,
+  log and artifact digests; stale protocol digests are rejected;
 * Validation records at most two rounds;
-* Holdout records exactly one access by an independent executor, otherwise the
-  release must be registered as BLOCKED;
+* Holdout records exactly one access by an independent executor;
 * release gates bind source/workflow SHAs, approvals and asset digests.
 
-It cannot prove that a signature or approval is genuine; trusted CI must verify
-that separately. Structure or semantics passing here is necessary, not
-sufficient.
+It cannot prove that a signature or approval is genuine; the protected release
+flow must verify that separately. Passing here is necessary, not sufficient.
 """
 
 from __future__ import annotations
@@ -24,25 +36,37 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import sys
 from pathlib import Path
 from typing import Any
 
-REQUIRED_PRE = {
+REQUIRED_RESEARCH = {
     *(f"D{i}" for i in range(7)),
     *(f"D{i:02}" for i in range(1, 12)),
     *(f"C{i}" for i in range(1, 10)),
-    *(f"S{i}" for i in range(6)),
+    *(f"S{i}" for i in range(5)),
     "L1",
     "L2",
     "L3",
+}
+REQUIRED_PRE = REQUIRED_RESEARCH | {
+    "S5",
     "INDEPENDENT",
     "REAL_CONFIRM",
     "PRODUCT_PREFLIGHT",
 }
 REQUIRED_POST = {"S6", "PREPARE", "PUBLISH", "PUBLIC", "CLOSURE"}
+KNOWN_GATES = REQUIRED_PRE | REQUIRED_POST
+MODES = ("research", "pre", "post")
 ALLOWED_STATUS = {"PASS", "FAIL", "BLOCKED", "NOT_RUN"}
-BLOCKED_OK = {"INDEPENDENT", "REAL_CONFIRM", "S5", "S6", "PREPARE", "PUBLISH", "PUBLIC", "CLOSURE"}
+MIN_TRAIN_INTERACTIONS = 6_336_000
+MIN_NEURAL_INTERACTIONS = 1_584_000
+MIN_GAIN = 0.05
+MIN_SEED_WINS = 4
+BOOTSTRAP_RESAMPLES = 10_000
+BOOTSTRAP_SEED = 0x51EE_D001
+TOLERANCE = 1e-6
 
 
 class EvidenceError(Exception):
@@ -53,16 +77,61 @@ def digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def normalize_mode(mode: Any) -> str:
+    """Accept the historical boolean flag as well as the new stage name."""
+    if mode is True:
+        return "post"
+    if mode is False:
+        return "pre"
+    if mode in MODES:
+        return mode
+    raise EvidenceError(f"unknown stage {mode!r}; expected one of {', '.join(MODES)}")
+
+
+def required_for(mode: str) -> set[str]:
+    if mode == "research":
+        return set(REQUIRED_RESEARCH)
+    if mode == "pre":
+        return set(REQUIRED_PRE)
+    return set(REQUIRED_PRE) | set(REQUIRED_POST)
+
+
+def resolve_inside(root: Path, value: Any, label: str) -> Path:
+    if not isinstance(value, str) or not value:
+        raise EvidenceError(f"{label}: path missing")
+    candidate = Path(value)
+    if candidate.is_absolute():
+        # Absolute paths are only accepted when they live inside the root; this
+        # keeps evidence portable and blocks path escape.
+        resolved = candidate.resolve()
+    else:
+        resolved = (root / candidate).resolve()
+    if not resolved.is_relative_to(root.resolve()):
+        raise EvidenceError(f"{label}: outside repository root")
+    if not resolved.is_file():
+        raise EvidenceError(f"{label}: file missing: {value}")
+    return resolved
+
+
+def assert_finite(value: Any, path: str = "evidence") -> None:
+    """Reject NaN/Inf anywhere in the evidence payload."""
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            raise EvidenceError(f"{path}: non-finite number")
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            assert_finite(item, f"{path}.{key}")
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            assert_finite(item, f"{path}[{index}]")
+
+
 def load_record(root: Path, record: dict[str, Any]) -> dict[str, Any]:
     required = {"id", "status", "path", "sha256", "evidence"}
     missing = required - record.keys()
     if missing:
         raise EvidenceError(f"missing fields: {','.join(sorted(missing))}")
-    path = (root / record["path"]).resolve()
-    if not path.is_relative_to(root.resolve()):
-        raise EvidenceError("evidence outside repository root")
-    if not path.is_file():
-        raise EvidenceError(f"evidence file missing: {record['path']}")
+    path = resolve_inside(root, record["path"], "evidence")
     if not path.read_bytes().strip():
         raise EvidenceError("empty evidence file")
     if digest(path) != record["sha256"]:
@@ -70,21 +139,251 @@ def load_record(root: Path, record: dict[str, Any]) -> dict[str, Any]:
     evidence = record["evidence"]
     if not isinstance(evidence, dict) or not evidence:
         raise EvidenceError("evidence must be a non-empty object")
+    assert_finite(evidence)
     return evidence
 
 
 def assert_true(evidence: dict[str, Any], key: str, gate: str) -> None:
-    if evidence.get(key) is not True:
-        raise EvidenceError(f"{gate}: expected {key}=true")
+    value = evidence.get(key)
+    if value is not True:
+        raise EvidenceError(f"{gate}: expected {key}=true (pseudo-booleans rejected)")
+
+
+def assert_false(evidence: dict[str, Any], key: str, gate: str) -> None:
+    if evidence.get(key) is not False:
+        raise EvidenceError(f"{gate}: expected {key}=false")
 
 
 def assert_number(evidence: dict[str, Any], key: str, gate: str, minimum: float = 0.0) -> float:
     value = evidence.get(key)
     if not isinstance(value, (int, float)) or isinstance(value, bool):
         raise EvidenceError(f"{gate}: {key} must be numeric")
-    if value < minimum:
+    if not math.isfinite(float(value)):
+        raise EvidenceError(f"{gate}: {key} must be finite")
+    if float(value) < minimum:
         raise EvidenceError(f"{gate}: {key} below required minimum")
     return float(value)
+
+
+def assert_hex(value: Any, gate: str, key: str, lengths: tuple[int, ...] = (64,)) -> str:
+    if not isinstance(value, str) or len(value) not in lengths:
+        raise EvidenceError(f"{gate}: {key} must be a {lengths} hex digest")
+    try:
+        int(value, 16)
+    except ValueError as error:
+        raise EvidenceError(f"{gate}: {key} is not hexadecimal") from error
+    return value
+
+
+def check_provenance(evidence: dict[str, Any], gate: str, repo_root: Path, protocol_sha: str | None) -> None:
+    provenance = evidence.get("provenance")
+    if not isinstance(provenance, dict) or not provenance:
+        raise EvidenceError(f"{gate}: provenance binding missing")
+    assert_hex(provenance.get("source_sha"), gate, "source_sha", (40, 64))
+    protocol = assert_hex(provenance.get("protocol_sha256"), gate, "protocol_sha256")
+    if protocol_sha and protocol != protocol_sha:
+        raise EvidenceError(f"{gate}: stale evidence (protocol digest changed)")
+    if provenance.get("exit_code") != 0:
+        raise EvidenceError(f"{gate}: command did not exit 0")
+    for key in ("command", "toolchain"):
+        if not provenance.get(key):
+            raise EvidenceError(f"{gate}: {key} missing")
+    assert_hex(provenance.get("log_sha256"), gate, "log_sha256")
+    shard = resolve_inside(repo_root, provenance.get("dataset_manifest"), f"{gate}.dataset_manifest")
+    if digest(shard) != assert_hex(provenance.get("dataset_manifest_sha256"), gate, "dataset_manifest_sha256"):
+        raise EvidenceError(f"{gate}: dataset shard digest mismatch")
+    assert_hex(provenance.get("artifact_sha256"), gate, "artifact_sha256")
+
+
+def load_run(repo_root: Path, entry: Any, gate: str) -> dict[str, Any]:
+    if not isinstance(entry, dict):
+        raise EvidenceError(f"{gate}: run entry must be an object")
+    path = resolve_inside(repo_root, entry.get("path"), f"{gate}.run")
+    if digest(path) != assert_hex(entry.get("sha256"), gate, "run.sha256"):
+        raise EvidenceError(f"{gate}: run digest mismatch")
+    try:
+        report = json.loads(path.read_text())
+    except json.JSONDecodeError as error:
+        raise EvidenceError(f"{gate}: run artifact is not JSON") from error
+    if report.get("schema") != "rillml-intelligence-run-v1":
+        raise EvidenceError(f"{gate}: run artifact schema mismatch")
+    assert_finite(report, f"{gate}.run")
+    return report
+
+
+def family_blocks(report: dict[str, Any], families: set[str]) -> dict[str, list[float]]:
+    result: dict[str, list[float]] = {}
+    for family in report.get("families", []):
+        name = family.get("family")
+        blocks = family.get("blocks")
+        if name not in families or not isinstance(blocks, list) or not blocks:
+            continue
+        values = []
+        for block in blocks:
+            if not isinstance(block, (int, float)) or isinstance(block, bool):
+                raise EvidenceError("block value must be numeric")
+            if not math.isfinite(float(block)):
+                raise EvidenceError("block value must be finite")
+            values.append(float(block))
+        result[name] = values
+    return result
+
+
+def run_score(blocks: dict[str, list[float]]) -> float:
+    """Aggregate per block, then weight every family equally."""
+    if not blocks:
+        return 0.0
+    return sum(sum(values) / len(values) for values in blocks.values()) / len(blocks)
+
+
+def hierarchical_bootstrap(
+    deltas: dict[int, dict[str, list[float]]],
+    resamples: int,
+    seed: int,
+) -> tuple[list[float], list[float]]:
+    """Paired bootstrap over seeds, then families, then environment blocks."""
+    seeds = sorted(deltas)
+    if not seeds:
+        return [0.0], [0.0]
+    state = seed & 0xFFFF_FFFF_FFFF_FFFF
+
+    def below(bound: int) -> int:
+        nonlocal state
+        state = (state * 6364136223846793005 + 1442695040888963407) & 0xFFFF_FFFF_FFFF_FFFF
+        return ((state >> 33) % bound) if bound else 0
+
+    means = []
+    for _ in range(resamples):
+        total = 0.0
+        count = 0
+        for _ in range(len(seeds)):
+            family_map = deltas[seeds[below(len(seeds))]]
+            families = sorted(family_map)
+            for _ in range(len(families)):
+                blocks = family_map[families[below(len(families))]]
+                subtotal = 0.0
+                for _ in range(len(blocks)):
+                    subtotal += blocks[below(len(blocks))]
+                total += subtotal / len(blocks)
+                count += 1
+        means.append(total / count if count else 0.0)
+    means.sort()
+    return means, means
+
+
+def percentile(sorted_values: list[float], fraction: float) -> float:
+    if not sorted_values:
+        return 0.0
+    index = round((len(sorted_values) - 1) * fraction)
+    return sorted_values[min(max(index, 0), len(sorted_values) - 1)]
+
+
+def recompute(evidence: dict[str, Any], gate: str, repo_root: Path, families: set[str]) -> dict[str, Any]:
+    """Recompute gain/seed wins/interval from the bound run artifacts."""
+    runs = evidence.get("runs")
+    if not isinstance(runs, list) or not runs:
+        raise EvidenceError(f"{gate}: bound run artifacts missing")
+    baseline_id = evidence.get("baseline")
+    if not isinstance(baseline_id, str) or not baseline_id:
+        raise EvidenceError(f"{gate}: baseline candidate missing")
+    reports: dict[tuple[str, int, str, str, float], dict[str, Any]] = {}
+    for entry in runs:
+        report = load_run(repo_root, entry, gate)
+        key = (
+            str(report.get("candidate")),
+            int(report.get("model_seed", -1)),
+            str(report.get("stage")),
+            str(report.get("split")),
+            float(report.get("budget_fraction", 1.0)),
+        )
+        if key in reports:
+            raise EvidenceError(f"{gate}: duplicate candidate/seed/budget/split run")
+        reports[key] = report
+    seeds = sorted({key[1] for key in reports})
+    if len(seeds) != 5 or len(set(seeds)) != 5:
+        raise EvidenceError(f"{gate}: exactly five paired model seeds required")
+    candidate_ids = sorted({key[0] for key in reports})
+    candidate_id = evidence.get("candidate")
+    if candidate_id not in candidate_ids:
+        raise EvidenceError(f"{gate}: candidate runs missing")
+    if baseline_id not in candidate_ids:
+        raise EvidenceError(f"{gate}: baseline runs missing")
+    paired: dict[tuple[str, int], dict[str, Any]] = {}
+    for key, report in reports.items():
+        slot = (key[0], key[1])
+        if slot in paired:
+            raise EvidenceError(f"{gate}: ambiguous candidate/seed across scopes")
+        paired[slot] = report
+
+    deltas: dict[int, dict[str, list[float]]] = {}
+    baseline_sum: list[float] = []
+    candidate_sum: list[float] = []
+    wins = 0
+    for seed in seeds:
+        cand = (candidate_id, seed)
+        base = (baseline_id, seed)
+        if cand not in paired or base not in paired:
+            raise EvidenceError(f"{gate}: unpaired seed {seed}")
+        cand_blocks = family_blocks(paired[cand], families)
+        base_blocks = family_blocks(paired[base], families)
+        if set(cand_blocks) != set(base_blocks) or not cand_blocks:
+            raise EvidenceError(f"{gate}: family coverage differs for seed {seed}")
+        per_family: dict[str, list[float]] = {}
+        for family in sorted(cand_blocks):
+            if len(cand_blocks[family]) != len(base_blocks[family]):
+                raise EvidenceError(f"{gate}: block count differs for {family}")
+            per_family[family] = [
+                left - right
+                for left, right in zip(cand_blocks[family], base_blocks[family])
+            ]
+            for value in per_family[family]:
+                if not math.isfinite(value):
+                    raise EvidenceError(f"{gate}: non-finite delta")
+        deltas[seed] = per_family
+        candidate_score = run_score(cand_blocks)
+        baseline_score = run_score(base_blocks)
+        candidate_sum.append(candidate_score)
+        baseline_sum.append(baseline_score)
+        if candidate_score > baseline_score:
+            wins += 1
+    if len(candidate_sum) != 5:
+        raise EvidenceError(f"{gate}: five paired seeds required")
+    candidate_mean = sum(candidate_sum) / len(candidate_sum)
+    baseline_mean = sum(baseline_sum) / len(baseline_sum)
+    if abs(baseline_mean) < 1e-12:
+        raise EvidenceError(f"{gate}: baseline mean near zero; absolute threshold required")
+    mean_delta = candidate_mean - baseline_mean
+    relative = mean_delta / baseline_mean
+    means, _ = hierarchical_bootstrap(deltas, BOOTSTRAP_RESAMPLES, BOOTSTRAP_SEED)
+    ci_low = percentile(means, 0.025) / baseline_mean
+    ci_high = percentile(means, 0.975) / baseline_mean
+    worst = min(
+        sum(sum(values) / len(values) for values in per_family.values()) / len(per_family)
+        for per_family in deltas.values()
+    )
+    return {
+        "candidate_mean": candidate_mean,
+        "baseline_mean": baseline_mean,
+        "mean_delta": mean_delta,
+        "relative_gain": relative,
+        "seed_wins": wins,
+        "seed_total": len(seeds),
+        "ci_low": ci_low,
+        "ci_high": ci_high,
+        "worst_seed_delta": worst,
+        "resamples": BOOTSTRAP_RESAMPLES,
+        "resample_seed": BOOTSTRAP_SEED,
+        "steps": max(int(report.get("steps", 0)) for report in reports.values()),
+        "model_seeds": seeds,
+        "candidates": candidate_ids,
+    }
+
+
+def assert_close(gate: str, key: str, reported: Any, computed: float) -> None:
+    if not isinstance(reported, (int, float)) or isinstance(reported, bool):
+        raise EvidenceError(f"{gate}: {key} must be numeric")
+    if not math.isfinite(float(reported)) or abs(float(reported) - computed) > TOLERANCE:
+        raise EvidenceError(f"{gate}: {key} does not match recomputed value")
 
 
 def check_data(evidence: dict[str, Any], gate: str, minimum_trajectories: int) -> None:
@@ -97,8 +396,7 @@ def check_data(evidence: dict[str, Any], gate: str, minimum_trajectories: int) -
         raise EvidenceError(f"{gate}: per-family quality checks missing")
     if not all(value is True for value in checks.values()):
         raise EvidenceError(f"{gate}: a quality check did not pass")
-    if evidence.get("oracle_visible_to_training") is not False:
-        raise EvidenceError(f"{gate}: oracle must not be visible to training")
+    assert_false(evidence, "oracle_visible_to_training", gate)
 
 
 def check_correction(evidence: dict[str, Any], gate: str) -> None:
@@ -109,32 +407,103 @@ def check_correction(evidence: dict[str, Any], gate: str) -> None:
     for value in measurements.values():
         if isinstance(value, bool):
             continue
-        if not isinstance(value, (int, float)):
-            raise EvidenceError(f"{gate}: measurement must be numeric or boolean")
+        if not isinstance(value, (int, float)) or not math.isfinite(float(value)):
+            raise EvidenceError(f"{gate}: measurement must be finite numeric or boolean")
 
 
-def check_training(evidence: dict[str, Any], gate: str, minimum_steps: int) -> None:
-    seeds = evidence.get("model_seeds")
-    if not isinstance(seeds, list) or len(seeds) != 5 or len(set(seeds)) != 5:
-        raise EvidenceError(f"{gate}: exactly five distinct paired model seeds required")
-    assert_number(evidence, "steps", gate, minimum_steps)
-    candidates = evidence.get("candidates")
-    if not isinstance(candidates, list) or not candidates:
-        raise EvidenceError(f"{gate}: candidate list missing")
+def check_training(
+    evidence: dict[str, Any],
+    gate: str,
+    minimum_steps: int,
+    repo_root: Path,
+    families: set[str],
+    protocol_sha: str | None,
+) -> dict[str, Any]:
+    check_provenance(evidence, gate, repo_root, protocol_sha)
+    computed = recompute(evidence, gate, repo_root, families)
+    if computed["steps"] < minimum_steps:
+        raise EvidenceError(f"{gate}: below the registered interaction budget")
+    reported_seeds = evidence.get("model_seeds")
+    if reported_seeds != computed["model_seeds"]:
+        raise EvidenceError(f"{gate}: model seeds do not match the bound runs")
+    if evidence.get("candidates") != computed["candidates"]:
+        raise EvidenceError(f"{gate}: candidate list does not match the bound runs")
     if evidence.get("validation_rounds_used", 0) > 2:
         raise EvidenceError(f"{gate}: more than two Validation rounds")
+    assert_number(evidence, "steps", gate, minimum_steps)
+    if int(evidence["steps"]) != computed["steps"]:
+        raise EvidenceError(f"{gate}: steps do not match the bound runs")
+    return computed
+
+
+def check_l2(
+    evidence: dict[str, Any],
+    repo_root: Path,
+    families: set[str],
+    protocol_sha: str | None,
+    require_gate: bool,
+) -> None:
+    computed = check_training(
+        evidence, "L2", MIN_NEURAL_INTERACTIONS, repo_root, families, protocol_sha
+    )
+    for key in ("relative_gain", "ci_low", "ci_high"):
+        assert_close("L2", key, evidence.get(key), computed[key])
+    if evidence.get("seed_wins") != computed["seed_wins"]:
+        raise EvidenceError("L2: seed wins do not match the bound runs")
+    assert_hex(evidence.get("model_sha256"), "L2", "model_sha256")
+    model_path = resolve_inside(repo_root, evidence.get("model_artifact"), "L2.model_artifact")
+    if digest(model_path) != evidence["model_sha256"]:
+        raise EvidenceError("L2: model digest does not match the bound model")
+    assert_true(evidence, "product_api_available", "L2")
+    if require_gate:
+        if computed["relative_gain"] < MIN_GAIN:
+            raise EvidenceError("L2: relative gain below the 5% gate")
+        if computed["seed_wins"] < MIN_SEED_WINS:
+            raise EvidenceError("L2: fewer than four of five paired seeds won")
+        if computed["ci_low"] <= 0.0:
+            raise EvidenceError("L2: paired interval lower bound is not positive")
+
+
+def check_l3(evidence: dict[str, Any], repo_root: Path, families: set[str], protocol_sha: str | None) -> None:
+    assert_true(evidence, "executed", "L3")
+    if evidence.get("promoted") not in (True, False):
+        raise EvidenceError("L3: promotion decision missing")
+    experiments = evidence.get("experiments")
+    required = {
+        "t0",
+        "t1",
+        "t2",
+        "t3",
+        "multi_objective",
+        "self_supervised",
+        "capacity",
+        "continual_learning",
+    }
+    if not isinstance(experiments, dict) or not required <= experiments.keys():
+        raise EvidenceError("L3: T0-T3/multi-objective/self-supervised/capacity/continual experiments missing")
+    for name in sorted(required):
+        item = experiments[name]
+        if not isinstance(item, dict):
+            raise EvidenceError(f"L3: experiment {name} must be an object")
+        if not item.get("runs") or not item.get("result"):
+            raise EvidenceError(f"L3: experiment {name} has no recorded result")
+        if not isinstance(item.get("runs"), int) or item["runs"] < 1:
+            raise EvidenceError(f"L3: experiment {name} run count invalid")
+    # L3 binds its own evidence the same way as L1/L2 (negative results allowed).
+    if evidence.get("runs"):
+        check_training(
+            evidence, "L3", MIN_NEURAL_INTERACTIONS, repo_root, families, protocol_sha
+        )
 
 
 def check_holdout(evidence: dict[str, Any], gate: str) -> None:
-    assert_number(evidence, "access_count", gate, 0)
-    if evidence["access_count"] > 1:
+    access = assert_number(evidence, "access_count", gate, 0)
+    if access > 1:
         raise EvidenceError("holdout accessed more than once")
     if evidence.get("executor_independent") is not True:
         raise EvidenceError("holdout executor is not independent")
-    if not evidence.get("seed_commitment_sha256"):
-        raise EvidenceError("holdout seed commitment missing")
-    if not evidence.get("candidate_freeze_sha256"):
-        raise EvidenceError("candidate freeze digest missing")
+    assert_hex(evidence.get("seed_commitment_sha256"), gate, "seed_commitment_sha256")
+    assert_hex(evidence.get("candidate_freeze_sha256"), gate, "candidate_freeze_sha256")
 
 
 def check_release(evidence: dict[str, Any], gate: str) -> None:
@@ -152,53 +521,62 @@ def check_release(evidence: dict[str, Any], gate: str) -> None:
         if not isinstance(assets, list) or not assets:
             raise EvidenceError("PUBLIC: asset list missing")
         for asset in assets:
-            if not asset.get("sha256") or len(asset["sha256"]) != 64:
-                raise EvidenceError("PUBLIC: asset digest missing")
+            assert_hex(asset.get("sha256"), "PUBLIC", "asset.sha256")
             if asset.get("redownload_verified") is not True:
                 raise EvidenceError("PUBLIC: asset redownload not verified")
 
 
-def check_semantics(root: Path, gate: str, status: str, evidence: dict[str, Any], post: bool) -> None:
-    if status == "BLOCKED":
-        if gate not in BLOCKED_OK:
-            raise EvidenceError(f"{gate}: cannot be BLOCKED; it is a required gate")
-        if not evidence.get("blocker"):
-            raise EvidenceError(f"{gate}: blocked evidence must name a blocker")
+def check_semantics(
+    root: Path,
+    gate: str,
+    status: str,
+    evidence: dict[str, Any],
+    mode: str,
+    repo_root: Path,
+    families: set[str],
+    protocol_sha: str | None,
+) -> None:
+    if status != "PASS":
+        if mode != "research":
+            raise EvidenceError("gate is not PASS")
+        reason = evidence.get("blocker") or evidence.get("reason")
+        if not isinstance(reason, str) or not reason.strip():
+            raise EvidenceError(f"{gate}: {status} record must name a blocker/reason")
         return
-    if gate.startswith("D0") and gate[1:].isdigit() and gate in {f"D{i}" for i in range(7)}:
+    require_gate = mode in {"pre", "post"}
+    if gate in {f"D{i}" for i in range(7)}:
         assert_true(evidence, "completed", gate)
         return
     if gate in {f"D{i:02}" for i in range(1, 12)}:
-        check_data(evidence, gate, 40 if not post else 40)
+        check_data(evidence, gate, 1500)
         return
     if gate.startswith("C") and gate[1:].isdigit():
         check_correction(evidence, gate)
         return
     if gate == "L1":
-        check_training(evidence, gate, 6_336_000)
+        computed = check_training(
+            evidence, gate, MIN_TRAIN_INTERACTIONS, repo_root, families, protocol_sha
+        )
         assert_true(evidence, "three_fusions_delivered", gate)
+        if evidence.get("best_candidate") not in computed["candidates"]:
+            raise EvidenceError("L1: best candidate is not one of the bound runs")
         return
     if gate == "L2":
-        check_training(evidence, gate, 1_584_000)
-        assert_number(evidence, "relative_gain", gate, 0.05)
-        if evidence.get("seed_wins") != 5 and evidence.get("seed_wins") != 4:
-            raise EvidenceError("L2: at least four of five seeds must win")
-        if evidence.get("ci_low", -1) <= 0:
-            raise EvidenceError("L2: paired interval lower bound must be positive")
-        assert_true(evidence, "product_api_available", gate)
+        check_l2(evidence, repo_root, families, protocol_sha, require_gate)
         return
     if gate == "L3":
-        assert_true(evidence, "executed", gate)
-        if evidence.get("promoted") not in (True, False):
-            raise EvidenceError("L3: promotion decision missing")
+        check_l3(evidence, repo_root, families, protocol_sha)
         return
     if gate == "INDEPENDENT":
         check_holdout(evidence, gate)
+        if require_gate and access_count(evidence) != 1:
+            raise EvidenceError("INDEPENDENT: evaluation was not executed")
         return
     if gate == "REAL_CONFIRM":
         if evidence.get("real_environment") is not True:
             raise EvidenceError("REAL_CONFIRM: synthetic data cannot stand in")
         assert_number(evidence, "tasks", gate, 20)
+        assert_false(evidence, "synthetic_data", gate)
         return
     if gate == "PRODUCT_PREFLIGHT":
         assert_true(evidence, "behavior_related_tests_passed", gate)
@@ -212,39 +590,54 @@ def check_semantics(root: Path, gate: str, status: str, evidence: dict[str, Any]
     if gate == "S5":
         if evidence.get("frozen") is not True:
             raise EvidenceError("S5: candidate freeze missing")
-        if not evidence.get("freeze_sha256"):
-            raise EvidenceError("S5: freeze digest missing")
+        freeze = assert_hex(evidence.get("freeze_sha256"), gate, "freeze_sha256")
+        path = resolve_inside(repo_root, evidence.get("freeze_artifact"), "S5.freeze_artifact")
+        if digest(path) != freeze:
+            raise EvidenceError("S5: freeze digest does not match the artifact")
         return
     if gate in REQUIRED_POST:
         check_release(evidence, gate)
 
 
-def check(root: Path, records: list[dict[str, Any]], post: bool = False) -> list[str]:
-    required = set(REQUIRED_PRE)
-    if post:
-        required |= REQUIRED_POST
+def access_count(evidence: dict[str, Any]) -> int:
+    value = evidence.get("access_count", 0)
+    return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0
+
+
+def check(
+    root: Path,
+    records: list[dict[str, Any]],
+    mode: Any = "pre",
+    repo_root: Path | None = None,
+    families: set[str] | None = None,
+    protocol_sha256: str | None = None,
+) -> list[str]:
+    stage = normalize_mode(mode)
+    required = required_for(stage)
+    repo = (repo_root or root).resolve()
+    family_set = set(families or [f"D{i:02}" for i in range(1, 12)])
     errors: list[str] = []
     seen: set[str] = set()
-    digests: set[str] = set()
+    paths: set[str] = set()
     for record in records:
         gate = record.get("id", "<missing>")
         try:
             if gate in seen:
                 raise EvidenceError("duplicate gate id")
             seen.add(gate)
-            if gate not in required:
+            if gate not in KNOWN_GATES:
                 raise EvidenceError(f"unregistered gate id {gate}")
             status = record.get("status")
             if status not in ALLOWED_STATUS:
                 raise EvidenceError("invalid status")
-            if status not in {"PASS", "BLOCKED"}:
-                raise EvidenceError("gate is not PASS/BLOCKED")
             evidence = load_record(root, record)
-            if status == "PASS":
-                if record["sha256"] in digests:
-                    raise EvidenceError("primary evidence reused by another gate")
-                digests.add(record["sha256"])
-            check_semantics(root, gate, status, evidence, post)
+            resolved = str((root / record["path"]).resolve())
+            if resolved in paths:
+                raise EvidenceError("primary evidence reused by another gate")
+            paths.add(resolved)
+            check_semantics(
+                root, gate, status, evidence, stage, repo, family_set, protocol_sha256
+            )
         except EvidenceError as error:
             errors.append(f"{gate}: {error}")
         except (KeyError, TypeError, OSError, ValueError) as error:
@@ -259,18 +652,33 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("manifest", type=Path)
     parser.add_argument("--root", type=Path, default=None)
-    parser.add_argument("--post", action="store_true")
+    parser.add_argument("--mode", choices=MODES, default=None)
+    parser.add_argument("--post", action="store_true", help="legacy alias for --mode post")
+    parser.add_argument("--repo-root", type=Path, default=None)
+    parser.add_argument("--families", default="D02,D03,D04,D06")
+    parser.add_argument("--protocol", type=Path, default=None)
     args = parser.parse_args()
     manifest = json.loads(args.manifest.read_text())
     if not isinstance(manifest, list):
         print("manifest must be a list of gate records")
         return 2
     root = args.root if args.root is not None else args.manifest.parent
-    errors = check(root, manifest, args.post)
+    mode = args.mode or ("post" if args.post else "pre")
+    protocol_sha = digest(args.protocol) if args.protocol and args.protocol.is_file() else None
+    errors = check(
+        root,
+        manifest,
+        mode,
+        repo_root=args.repo_root,
+        families=set(args.families.split(",")) if args.families else None,
+        protocol_sha256=protocol_sha,
+    )
     if errors:
         print("\n".join(errors))
         return 1
-    print("SEMANTIC PASS (structure + required fields only; signatures and approvals are not verified)")
+    print(
+        f"{mode.upper()} RECORD VALID (structure + semantics; signatures and approvals are not verified)"
+    )
     return 0
 
 

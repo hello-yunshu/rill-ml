@@ -2,8 +2,14 @@
   "artifact": "research-artifacts/1.10-intelligence/corrections/corrections.json",
   "gate": "C3",
   "measurements": {
-    "nested_checks": 4,
-    "nested_groups": 1
+    "variants_transformer_t0_head_updates": 0,
+    "variants_transformer_t0_updates": 48,
+    "variants_transformer_t1_head_updates": 0,
+    "variants_transformer_t1_updates": 0,
+    "variants_transformer_t2_head_updates": 48,
+    "variants_transformer_t2_updates": 0,
+    "variants_transformer_t3_head_updates": 0,
+    "variants_transformer_t3_updates": 48
   },
   "passed": true,
   "schema": "rillml-correction-c3-v1",

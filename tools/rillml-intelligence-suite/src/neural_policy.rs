@@ -197,8 +197,30 @@ impl Policy for TinyMlpPolicy {
     }
 
     fn snapshot(&self) -> Option<serde_json::Value> {
+        let canonical = serde_json::json!({
+            "id": self.id,
+            "mode": match self.mode {
+                MlpMode::Direct => "direct",
+                MlpMode::Residual => "residual",
+            },
+            "hidden": self.model.hidden(),
+            "architecture": "tiny_mlp",
+            "parameter_count": self.model.parameter_count(),
+            "parameters": self.model.to_vec(),
+            "baseline_weights": self.expert.model.weights,
+            "updates": self.updates,
+        });
+        let digest = crate::generate::sha256_bytes(&serde_json::to_vec(&canonical).unwrap_or_default());
         Some(serde_json::json!({
             "id": self.id,
+            "mode": match self.mode {
+                MlpMode::Direct => "direct",
+                MlpMode::Residual => "residual",
+            },
+            "hidden": self.model.hidden(),
+            "architecture": "tiny_mlp",
+            "parameter_count": self.model.parameter_count(),
+            "config_sha256": digest,
             "parameters": self.model.to_vec(),
             "baseline_weights": self.expert.model.weights,
             "updates": self.updates,
@@ -206,6 +228,28 @@ impl Policy for TinyMlpPolicy {
     }
 
     fn restore(&mut self, state: &serde_json::Value) -> Result<(), String> {
+        // Mode, width and architecture are part of the candidate identity: a
+        // Direct h16 snapshot must never be accepted as the Residual h40
+        // candidate (or the reverse).
+        if let Some(mode) = state.get("mode").and_then(|value| value.as_str()) {
+            let expected = match self.mode {
+                MlpMode::Direct => "direct",
+                MlpMode::Residual => "residual",
+            };
+            if mode != expected {
+                return Err(format!("snapshot mode {mode} does not match {expected}"));
+            }
+        }
+        if let Some(hidden) = state.get("hidden").and_then(|value| value.as_u64()) {
+            if hidden != self.model.hidden() as u64 {
+                return Err("snapshot width does not match the candidate".into());
+            }
+        }
+        if let Some(count) = state.get("parameter_count").and_then(|value| value.as_u64()) {
+            if count != self.model.parameter_count() as u64 {
+                return Err("snapshot parameter count does not match the candidate".into());
+            }
+        }
         let params: Vec<f64> = serde_json::from_value(
             state
                 .get("parameters")
@@ -213,6 +257,9 @@ impl Policy for TinyMlpPolicy {
                 .ok_or("missing parameters")?,
         )
         .map_err(|e| e.to_string())?;
+        if params.iter().any(|value| !value.is_finite()) {
+            return Err("snapshot parameters contain a non-finite value".into());
+        }
         self.model.load_vec(&params)?;
         if let Some(weights) = state.get("baseline_weights") {
             let weights: [[f64; crate::policy::LINEAR_DIM]; ACTIONS] =

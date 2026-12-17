@@ -4,10 +4,7 @@
   "measurements": {
     "cost": 0.5250251759698965,
     "latency": 0.5990733976064315,
-    "missing_cost_masked": true,
-    "nan_target_rejected": true,
     "quality": 0.892893347954446,
-    "state_unchanged": true,
     "timeout": 0.019380219930522156
   },
   "passed": true,

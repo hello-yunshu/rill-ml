@@ -1,24 +1,16 @@
 {
   "frozen_at": "2026-12-17",
   "holdout_started": false,
-  "l1_candidates": [
-    "shared",
-    "action_ewma",
-    "context_ewma",
-    "strong_simple",
-    "exp4",
-    "gating",
-    "residual_fusion",
-    "linear_residual",
-    "discounted_linucb"
-  ],
+  "l1_candidate": "discounted_linucb",
   "l2_candidate": "tiny_mlp_residual",
   "l2_gate_passed": false,
+  "l2_relative_gain": 0.044600672025163386,
   "l3_candidates": [
     "transformer_t3",
     "multihead_mlp",
     "ssl_transfer"
   ],
   "protocol_sha256": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
-  "schema": "rillml-intelligence-freeze-v1"
+  "schema": "rillml-intelligence-freeze-v1",
+  "validation_rounds_used": 1
 }

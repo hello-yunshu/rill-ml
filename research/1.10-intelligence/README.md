@@ -46,21 +46,29 @@ cd tools/rillml-intelligence-suite && cargo build --release
   --protocol ../../research/1.10-intelligence/protocol/protocol.json \
   --dataset <corpus> --split train --sample 3 --out <stream.json>
 
-# 4. 正式实验（并行编排）
-research/1.10-intelligence/scripts/run_formal.sh
+# 4. 正式实验（统一入口，断点续跑）
+scripts/run_formal.sh smoke        # 小规模冒烟，不作正式证据
+scripts/run_formal.sh generate     # 生成 train/validation 语料
+scripts/run_formal.sh verify       # 质量门禁、流校验、C1-C9 预验收
+scripts/run_formal.sh train        # L1/L2/L3/capacity/reliability 正式运行
+scripts/run_formal.sh validate     # 唯一一轮 Validation
+scripts/run_formal.sh aggregate    # 块→family→种子的分层统计
+scripts/run_formal.sh product      # 真实进程 IPC/重启/回滚集成测试
+scripts/run_formal.sh evidence     # 生成证据与报告
+scripts/run_formal.sh resume       # 只补跑缺失或失效的运行
+scripts/run_formal.sh clean-dir <name>
+scripts/run_formal.sh holdout      # 独立入口，需 RILLML_HOLDOUT_EXECUTOR=independent
+scripts/run_formal.sh all
 
-# 5. 统计比较
+# 5. 统计比较（单独调用）
 ./target/release/rillml-intelligence-suite analyze --protocol <protocol> \
-  --runs <formal-dir> --baseline discounted_linucb --out <analysis.json>
+  --runs <dir> --baseline-runs <dir> --baseline discounted_linucb \
+  --scope primary|neural|all --out <analysis.json>
 
-# 6. 纠偏与预验收
-./target/release/rillml-intelligence-suite corrections --protocol <protocol> --out <corrections.json>
-./target/release/rillml-intelligence-suite reliability --protocol <protocol> --out <preflight.json>
-
-# 7. 证据
-python3 research/1.10-intelligence/tools/check_evidence.py \
-  research/1.10-intelligence/evidence/manifest.json
-python3 -m unittest research/1.10-intelligence/tools/test_check_evidence.py
+# 6. 证据检查（research / pre / post 三阶段）
+python3 tools/check_evidence.py evidence/manifest.json \
+  --root evidence --repo-root ../.. --mode research --protocol protocol/protocol.json
+python3 -m unittest discover -s tools -p "test_*.py"
 ```
 
 语料与研究输出落在 `research-artifacts/1.10-intelligence/`（已 gitignore，可再生），不进入

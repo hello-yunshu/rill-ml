@@ -1,11 +1,10 @@
 {
-  "freeze_sha256": "d872d98d7b8f6b48d37d239c84254c7fe821f12847b1184f414a2311d8c84a99",
+  "blocker": "no candidate reached the 5% gate; the recorded freeze is for reproducibility only and is not eligible for the Holdout",
+  "freeze_artifact": "research/1.10-intelligence/evidence/S5-freeze.json",
+  "freeze_sha256": "6005606170d43c20c2a36837120fca6c85d19b4fd4b3895c6d5c4b980bd4c16f",
   "frozen": true,
   "gate": "S5",
   "holdout_started": false,
   "l2_gate_passed": false,
-  "note": "candidates frozen after one Validation round; Holdout not executed because no independent executor is available",
-  "status": "PASS",
-  "validation_relative_gain": 0.011056241175322383,
-  "validation_runs": 10
+  "status": "BLOCKED"
 }

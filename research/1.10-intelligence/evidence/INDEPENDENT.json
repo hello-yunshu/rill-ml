@@ -1,6 +1,6 @@
 {
   "access_count": 0,
-  "blocker": "no independent-permission executor: the developer account owns the seeds and can edit the evaluator, so a self-run holdout is category C evidence only",
+  "blocker": "no independent-permission executor: this sandbox owns the seeds and can edit the evaluator, so a self-run holdout cannot count",
   "executor_independent": false,
   "gate": "INDEPENDENT",
   "status": "BLOCKED"

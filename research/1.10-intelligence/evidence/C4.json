@@ -2,10 +2,19 @@
   "artifact": "research-artifacts/1.10-intelligence/corrections/corrections.json",
   "gate": "C4",
   "measurements": {
-    "feedback_changes_weights": true,
-    "no_feedback_no_learning": true,
     "propensity_floor": 0.008333333333333333,
-    "propensity_floor_respected": true
+    "weights_before_0": 0.25,
+    "weights_before_1": 0.25,
+    "weights_before_2": 0.25,
+    "weights_before_3": 0.25,
+    "weights_with_feedback_0": 0.28877956255284326,
+    "weights_with_feedback_1": 0.28756397873985584,
+    "weights_with_feedback_2": 0.09240016511825062,
+    "weights_with_feedback_3": 0.3312562935890503,
+    "weights_without_feedback_0": 0.25,
+    "weights_without_feedback_1": 0.25,
+    "weights_without_feedback_2": 0.25,
+    "weights_without_feedback_3": 0.25
   },
   "passed": true,
   "schema": "rillml-correction-c4-v1",

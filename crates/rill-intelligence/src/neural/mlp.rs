@@ -62,6 +62,11 @@ impl TinyMlp {
         })
     }
 
+    /// Hidden-layer width of this model.
+    pub fn hidden(&self) -> usize {
+        self.hidden
+    }
+
     pub fn parameter_count(&self) -> usize {
         26 * self.hidden + 1
     }

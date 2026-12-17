@@ -3038,6 +3038,7 @@ dependencies = [
  "fs2",
  "hex",
  "rill-handler-api",
+ "rill-intelligence",
  "rill-ml",
  "rill-runtime-protocol",
  "semver",

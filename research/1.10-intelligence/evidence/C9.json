@@ -2,13 +2,10 @@
   "artifact": "research-artifacts/1.10-intelligence/preflight.json",
   "gate": "C9",
   "measurements": {
-    "corrupt_nan_rejected": true,
-    "decision_p95_us": 10.411999999999999,
-    "instances_isolated": true,
-    "max_model_bytes": 4200,
-    "nan_feedback_rejected": true,
-    "restore_reproduces_decision": true,
-    "state_unchanged_on_corruption": true
+    "decision_p95_us": 24.820999999999998,
+    "learn_p95_us": 19.193,
+    "max_model_bytes": 9192,
+    "max_state_bytes": 21224
   },
   "passed": true,
   "status": "PASS"

@@ -1,11 +1,38 @@
 {
   "baseline": "discounted_linucb",
+  "baseline_mean": 0.8246863023127096,
+  "candidate": "tiny_mlp_residual",
+  "candidate_mean": 0.8614678656058035,
   "candidates": [
+    "discounted_linucb",
     "tiny_mlp_residual"
   ],
-  "ci_high": 0.04523212921914543,
-  "ci_low": 0.04396916851340106,
+  "ci_high": 0.07445349556870433,
+  "ci_low": 0.01793248088009451,
+  "ci_relative_high": 0.09028098970470423,
+  "ci_relative_low": 0.021744608622461102,
+  "diagnostics": {
+    "d03_delta_matched": -0.036598820805575014,
+    "d04_delta_matched": -5.605659973772158e-05,
+    "per_family_delta_full": {
+      "D02": 0.12613930482509256,
+      "D03": -0.011727997224763862,
+      "D04": 0.0037458063741122372,
+      "D06": 0.028969139197934736
+    },
+    "per_family_delta_matched": {
+      "D02": 0.10568777533199189,
+      "D03": -0.036598820805575014,
+      "D04": -5.605659973772158e-05,
+      "D06": 0.023451334386784102
+    },
+    "validation_gap": -0.019168752421253335,
+    "worst_family": "D03",
+    "worst_family_delta": -0.011727997224763862
+  },
   "gate": "L2",
+  "gate_notes": [],
+  "model_artifact": "research-artifacts/1.10-intelligence/formal/models/tiny_mlp_residual-final-1101.json",
   "model_seeds": [
     1101,
     2202,
@@ -13,6 +40,7 @@
     4404,
     5505
   ],
+  "model_sha256": "7c0fb83ac3a8de6f6b4cafa5b99d44b14544a0b44cfa902ce3e790b9721df1ab",
   "neural_domain": [
     "D02",
     "D03",
@@ -20,16 +48,74 @@
     "D06"
   ],
   "product_api_available": true,
-  "product_ipc_available": false,
+  "product_ci_low": 0.025685547329619283,
+  "product_relative_gain": 0.038308545660683084,
+  "product_seed_wins": 5,
   "promotion_gate_passed": false,
-  "relative_gain": 0.04460064886627325,
+  "provenance": {
+    "artifact_sha256": "6142b27b5cab1104817fd1acdfd87e899a572c4db604a45282709e4e104da546",
+    "command": "run_formal.sh train (full-budget finalist vs full-budget L1)",
+    "dataset_manifest": "research-artifacts/1.10-intelligence/corpus/train/manifest-train.json",
+    "dataset_manifest_sha256": "6142b27b5cab1104817fd1acdfd87e899a572c4db604a45282709e4e104da546",
+    "exit_code": 0,
+    "log_sha256": "c87883f1a6bb04081e4d0e517a075f60bfea1697bb58aa92a80ca6bb94e6fef5",
+    "protocol_sha256": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
+    "source_sha": "3334c49b9165b7d49e62e481f918a194f7cfb1df",
+    "toolchain": "unrecorded: rustc/cargo not on PATH"
+  },
+  "reason": "measured result did not meet the pre-registered gate",
+  "relative_gain": 0.044600672025163386,
+  "resample_seed": 1374605313,
+  "resamples": 10000,
+  "runs": [
+    {
+      "path": "research-artifacts/1.10-intelligence/formal/finalist/tiny_mlp_residual-1101.json",
+      "sha256": "e30b8a1c03a214e34ae5f3b2481d74df8a183cc8b26624a9f85b740b10537b13"
+    },
+    {
+      "path": "research-artifacts/1.10-intelligence/formal/finalist/tiny_mlp_residual-2202.json",
+      "sha256": "598225ab0d1dc66e1731f933cba4a4abdc8e30f97ecf46177c869b8ce19e4fce"
+    },
+    {
+      "path": "research-artifacts/1.10-intelligence/formal/finalist/tiny_mlp_residual-3303.json",
+      "sha256": "9a06a9d207c734b7aacaab4900d40817dcce56ee8011beaedb0dfaf64f1a1e86"
+    },
+    {
+      "path": "research-artifacts/1.10-intelligence/formal/finalist/tiny_mlp_residual-4404.json",
+      "sha256": "9f451f71b210300ed4865ffbb9c0df7a175da0af6da52ab77f4d3800c6d2e8dc"
+    },
+    {
+      "path": "research-artifacts/1.10-intelligence/formal/finalist/tiny_mlp_residual-5505.json",
+      "sha256": "21685f3f64dd838374aa04176c7de2ed5ef5476c5a980afaea7360e97ffbf16e"
+    },
+    {
+      "path": "research-artifacts/1.10-intelligence/formal/l1/discounted_linucb-1101.json",
+      "sha256": "965efd0a97afe234fa4b749ad320901f578cc22640135f872d908ba1e551c3d6"
+    },
+    {
+      "path": "research-artifacts/1.10-intelligence/formal/l1/discounted_linucb-2202.json",
+      "sha256": "3508fb33b2809964c30ecc3f18f7e1bbbda3d4565e4ca9f60c5e8e207cdf2961"
+    },
+    {
+      "path": "research-artifacts/1.10-intelligence/formal/l1/discounted_linucb-3303.json",
+      "sha256": "b7e3eed105eae514768c2f8b3ad5b96fa9cc9f034bed1fc73b7147843cbc20d3"
+    },
+    {
+      "path": "research-artifacts/1.10-intelligence/formal/l1/discounted_linucb-4404.json",
+      "sha256": "f6990434b72bf24dab053fde67ef01828b785bdeb0eceaf09db8a70674ea9b44"
+    },
+    {
+      "path": "research-artifacts/1.10-intelligence/formal/l1/discounted_linucb-5505.json",
+      "sha256": "1e43e71be7d644d903f36f158fe93fc420bfac068ffbc76b50c7d0c778ac0636"
+    }
+  ],
+  "seed_total": 5,
   "seed_wins": 5,
   "status": "FAIL",
   "steps": 6336000,
-  "validation_ci_high": 0.011914917519442167,
-  "validation_ci_low": 0.010197564831202603,
-  "validation_relative_gain": 0.011056241175322383,
+  "validation_relative_gain": 0.02543191960391005,
   "validation_rounds_used": 1,
   "validation_seed_wins": 5,
-  "validation_split": "validation"
+  "validation_split": "validation",
+  "worst_seed_delta": 0.03599731233260794
 }

@@ -47,3 +47,4 @@ tools/rill-pack-zig/zig-out/
 /research-artifacts/1.10-intelligence/
 tools/rillml-intelligence-suite/target/
 /.attachments/
+/.pack-v13/

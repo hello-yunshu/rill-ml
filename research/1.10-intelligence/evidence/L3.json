@@ -1,12 +1,110 @@
 {
-  "blocker": null,
-  "capacity_runs": 15,
+  "baseline": "discounted_linucb",
+  "candidate": "transformer_t3",
+  "candidates": [
+    "discounted_linucb",
+    "transformer_t3"
+  ],
   "executed": true,
+  "experiments": {
+    "capacity": {
+      "result": "negative",
+      "runs": 15
+    },
+    "continual_learning": {
+      "result": "negative",
+      "runs": 10
+    },
+    "multi_objective": {
+      "result": "negative",
+      "runs": 5
+    },
+    "self_supervised": {
+      "result": "negative",
+      "runs": 10
+    },
+    "t0": {
+      "result": "positive",
+      "runs": 5
+    },
+    "t1": {
+      "result": "negative",
+      "runs": 5
+    },
+    "t2": {
+      "result": "negative",
+      "runs": 5
+    },
+    "t3": {
+      "result": "positive",
+      "runs": 5
+    }
+  },
   "gate": "L3",
-  "multihead_runs": 5,
+  "model_seeds": [
+    1101,
+    2202,
+    3303,
+    4404,
+    5505
+  ],
   "promoted": false,
-  "reliability_runs": 10,
-  "ssl_runs": 10,
+  "promotion_reason": "L2 gate did not reach the 5% threshold; L3 remains researched, not promoted",
+  "provenance": {
+    "artifact_sha256": "6142b27b5cab1104817fd1acdfd87e899a572c4db604a45282709e4e104da546",
+    "command": "run_formal.sh train (T3 vs matched-budget L1)",
+    "dataset_manifest": "research-artifacts/1.10-intelligence/corpus/train/manifest-train.json",
+    "dataset_manifest_sha256": "6142b27b5cab1104817fd1acdfd87e899a572c4db604a45282709e4e104da546",
+    "exit_code": 0,
+    "log_sha256": "c87883f1a6bb04081e4d0e517a075f60bfea1697bb58aa92a80ca6bb94e6fef5",
+    "protocol_sha256": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
+    "source_sha": "3334c49b9165b7d49e62e481f918a194f7cfb1df",
+    "toolchain": "unrecorded: rustc/cargo not on PATH"
+  },
+  "relative_gain": 0.010135332044461008,
+  "runs": [
+    {
+      "path": "research-artifacts/1.10-intelligence/formal/neural/transformer_t3-1101.json",
+      "sha256": "ce6cef20cc132de753c79ec9653e40b76dd6d17fba38d525a887606679e59134"
+    },
+    {
+      "path": "research-artifacts/1.10-intelligence/formal/neural/transformer_t3-2202.json",
+      "sha256": "6c1150ed45b20ebde2914bdbb22084aa91b467fcbe7b7df3916ce30991903d73"
+    },
+    {
+      "path": "research-artifacts/1.10-intelligence/formal/neural/transformer_t3-3303.json",
+      "sha256": "0a2f95e15afa26327758544eef94e7e6f7e14e4af3c61f1eaf51510bb649d93c"
+    },
+    {
+      "path": "research-artifacts/1.10-intelligence/formal/neural/transformer_t3-4404.json",
+      "sha256": "83c8497bdbb440ca4cc44f97920db18e246f0f7666c21bca425e4ab56ad61469"
+    },
+    {
+      "path": "research-artifacts/1.10-intelligence/formal/neural/transformer_t3-5505.json",
+      "sha256": "bb9c6f9caa227218874899f33c0aed64e69794fbd393578ddabfac132a2cfeff"
+    },
+    {
+      "path": "research-artifacts/1.10-intelligence/formal/matched/discounted_linucb-1101.json",
+      "sha256": "a0de07d40446e745545c82add29a40444308180390530f69934f04ee2aec4e3b"
+    },
+    {
+      "path": "research-artifacts/1.10-intelligence/formal/matched/discounted_linucb-2202.json",
+      "sha256": "e4c4952ac40b0e95816430a27a7478ebd686d98db825fab5384c0221370ea366"
+    },
+    {
+      "path": "research-artifacts/1.10-intelligence/formal/matched/discounted_linucb-3303.json",
+      "sha256": "b2b221d77eb12fe0fdd1958392617104d6ea4aa1eae00e2e939f40cc62871f74"
+    },
+    {
+      "path": "research-artifacts/1.10-intelligence/formal/matched/discounted_linucb-4404.json",
+      "sha256": "bc66e56c753e6d888ed3fd2e4c416d7fa8783b7bd9bf24ccf5a5733752601e85"
+    },
+    {
+      "path": "research-artifacts/1.10-intelligence/formal/matched/discounted_linucb-5505.json",
+      "sha256": "b852bf4b86bf80278e90ab8562d55b485fa825ad0afdf7e52ee307c0e626ac86"
+    }
+  ],
   "status": "PASS",
-  "t3_runs": 5
+  "steps": 1584000,
+  "validation_rounds_used": 1
 }

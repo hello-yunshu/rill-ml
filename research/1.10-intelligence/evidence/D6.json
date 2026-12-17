@@ -3,9 +3,10 @@
   "completed": true,
   "gate": "D6",
   "l1_candidates": 9,
-  "l2_candidates": 6,
-  "l3_candidates": 4,
-  "public_symbols_unchanged": true,
+  "l1_runs": 45,
+  "l2_candidates": 10,
+  "l3_t_tiers": 4,
   "reliability_guards": 2,
-  "status": "PASS"
+  "status": "PASS",
+  "validation_runs": 10
 }

@@ -1,9 +1,13 @@
 {
   "blocker": null,
+  "capacity_runs": 15,
   "completed": true,
+  "finalist_runs": 5,
   "gate": "S3",
   "l1_runs": 45,
-  "neural_runs": 55,
+  "matched_runs": 45,
+  "neural_runs": 50,
+  "reliability_runs": 10,
   "status": "PASS",
-  "total_steps": 396000000
+  "total_steps": 475200000
 }

@@ -3,5 +3,6 @@
   "gate": "REAL_CONFIRM",
   "real_environment": false,
   "status": "BLOCKED",
+  "synthetic_data": true,
   "tasks": 0
 }

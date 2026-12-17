@@ -110,6 +110,9 @@ enum Command {
         learning_rate: f64,
         #[arg(long)]
         pretrain_cache: Option<PathBuf>,
+        /// Write the final adapted model snapshot for evidence binding.
+        #[arg(long)]
+        dump_model: Option<PathBuf>,
         #[arg(long)]
         out: PathBuf,
     },
@@ -119,8 +122,17 @@ enum Command {
         protocol: PathBuf,
         #[arg(long)]
         runs: PathBuf,
+        /// Optional separate baseline directory (e.g. the full-budget L1 sweep).
+        #[arg(long)]
+        baseline_runs: Option<PathBuf>,
         #[arg(long, default_value = "strong_simple")]
         baseline: String,
+        /// Aggregate scope: primary (D01-D09), neural (D02/D03/D04/D06) or all.
+        #[arg(long, default_value = "all")]
+        scope: String,
+        /// Optional stage filter; mixed stages/budgets are rejected.
+        #[arg(long)]
+        stage: Option<String>,
         #[arg(long)]
         out: PathBuf,
     },
@@ -256,6 +268,7 @@ fn main() {
             hidden,
             learning_rate,
             pretrain_cache,
+            dump_model,
             out,
         } => (|| -> Result<(), String> {
             let protocol = Protocol::load(&protocol)?;
@@ -267,7 +280,9 @@ fn main() {
                 .clone()
                 .unwrap_or_else(|| out.parent().unwrap_or(Path::new(".")).join("pretrain"));
             if candidate.starts_with("transformer") {
-                let cache = cache_root.join(format!("transformer-{seed}.json"));
+                // Cache key covers seed and pretraining steps so a budget change
+                // never reuses stale weights.
+                let cache = cache_root.join(format!("transformer-{seed}-{pretrain_steps}.json"));
                 let parameters = if cache.exists() {
                     serde_json::from_slice::<Vec<f64>>(
                         &fs::read(&cache).map_err(|e| e.to_string())?,
@@ -294,7 +309,7 @@ fn main() {
                 config.transformer_parameters = Some(parameters);
             }
             if candidate == "ssl_transfer" || candidate == "ssl_frozen" {
-                let cache = cache_root.join(format!("ssl-{seed}.json"));
+                let cache = cache_root.join(format!("ssl-{seed}-50000.json"));
                 let (projection, bias, readout) = if cache.exists() {
                     serde_json::from_slice::<(Vec<f64>, Vec<f64>, Vec<f64>)>(
                         &fs::read(&cache).map_err(|e| e.to_string())?,
@@ -334,6 +349,21 @@ fn main() {
                 model_seed: seed,
             };
             let report = harness::run_candidate(&protocol, &spec, policy.as_mut())?;
+            if let Some(path) = &dump_model {
+                let snapshot = policy.snapshot();
+                let payload = json!({
+                    "schema": "rillml-intelligence-model-v1",
+                    "candidate": candidate.clone(),
+                    "model_seed": seed,
+                    "stage": stage.clone(),
+                    "split": spec.split.clone(),
+                    "parameter_count": policy.parameter_count(),
+                    "model_bytes": policy.model_bytes(),
+                    "state": snapshot,
+                });
+                write_json(path, &payload)?;
+                println!("model dump -> {}", path.display());
+            }
             let value = serde_json::to_value(&report).map_err(|e| e.to_string())?;
             write_json(&out, &value)?;
             println!(
@@ -349,11 +379,21 @@ fn main() {
         Command::Analyze {
             protocol,
             runs,
+            baseline_runs,
             baseline,
+            scope,
+            stage,
             out,
         } => (|| -> Result<(), String> {
             let protocol = Protocol::load(&protocol)?;
-            let comparisons = analyze(&runs, &baseline, &protocol)?;
+            let comparisons = analyze(
+                &runs,
+                baseline_runs.as_deref(),
+                &baseline,
+                &protocol,
+                &scope,
+                stage.as_deref(),
+            )?;
             write_json(&out, &comparisons)?;
             println!("{}", serde_json::to_string_pretty(&comparisons).unwrap());
             Ok(())
@@ -408,9 +448,13 @@ fn main() {
     }
 }
 
-/// Build paired comparisons from a directory of run reports. Every report is
-/// keyed by (candidate, model seed); comparisons use per-family blocks.
-fn analyze(runs: &Path, baseline: &str, protocol: &Protocol) -> Result<serde_json::Value, String> {
+/// Build paired comparisons from a directory of run reports.
+///
+/// Every report must be unique per `(candidate, model seed)`; mixed stages,
+/// splits or budgets are rejected because they would silently change the
+/// denominator. Block scores are aggregated by block first, then families and
+/// seeds are weighted equally by `stats::paired_bootstrap`.
+fn load_reports(runs: &Path) -> Result<Vec<harness::RunReport>, String> {
     let mut reports: Vec<harness::RunReport> = Vec::new();
     let mut stack = vec![runs.to_path_buf()];
     while let Some(path) = stack.pop() {
@@ -425,32 +469,70 @@ fn analyze(runs: &Path, baseline: &str, protocol: &Protocol) -> Result<serde_jso
             }
         }
     }
+    Ok(reports)
+}
+
+fn analyze(
+    runs: &Path,
+    baseline_runs: Option<&Path>,
+    baseline: &str,
+    protocol: &Protocol,
+    scope: &str,
+    stage_filter: Option<&str>,
+) -> Result<serde_json::Value, String> {
+    let mut reports = load_reports(runs)?;
+    let mut baseline_reports = match baseline_runs {
+        Some(path) => load_reports(path)?,
+        None => reports.clone(),
+    };
+    if let Some(stage) = stage_filter {
+        reports.retain(|report| report.stage == stage);
+        baseline_reports.retain(|report| report.stage == stage);
+    }
     if reports.is_empty() {
         return Err("no run reports found".into());
     }
-    let mut candidate_points: BTreeMap<String, BTreeMap<u64, Vec<f64>>> = BTreeMap::new();
-    let mut aggregates: BTreeMap<String, Vec<f64>> = BTreeMap::new();
-    let mut neural_aggregates: BTreeMap<String, Vec<f64>> = BTreeMap::new();
+    let scope_families: Vec<String> = match scope {
+        "primary" => protocol.primary_families.clone(),
+        "neural" => protocol.neural_domain.clone(),
+        "all" => protocol.families.clone(),
+        other => return Err(format!("unknown scope {other}; use primary, neural or all")),
+    };
+
+    let mut points: BTreeMap<String, stats::BlockPoints> = BTreeMap::new();
     let mut resources: BTreeMap<String, serde_json::Value> = BTreeMap::new();
-    for report in &reports {
-        let mut points = Vec::new();
-        for family in &report.families {
-            for block in &family.blocks {
-                points.push(*block);
-            }
+    let mut seen: BTreeMap<(String, u64), ()> = BTreeMap::new();
+    let mut scopes = std::collections::BTreeSet::new();
+    let combined: Vec<&harness::RunReport> = if baseline_runs.is_some() {
+        reports.iter().chain(baseline_reports.iter()).collect()
+    } else {
+        reports.iter().collect()
+    };
+    for report in combined {
+        if seen
+            .insert((report.candidate.clone(), report.model_seed), ())
+            .is_some()
+        {
+            return Err(format!(
+                "ambiguous run for candidate {} seed {} (mixed stage/split/budget)",
+                report.candidate, report.model_seed
+            ));
         }
-        candidate_points
+        scopes.insert(format!(
+            "{}|{}|{:.6}",
+            report.stage, report.split, report.budget_fraction
+        ));
+        let mut families = BTreeMap::new();
+        for family in &report.families {
+            if !scope_families.contains(&family.family) || family.blocks.is_empty() {
+                continue;
+            }
+            families.insert(family.family.clone(), family.blocks.clone());
+        }
+        points
             .entry(report.candidate.clone())
             .or_default()
-            .insert(report.model_seed, points);
-        aggregates
-            .entry(report.candidate.clone())
-            .or_default()
-            .push(report.primary_metric);
-        neural_aggregates
-            .entry(report.candidate.clone())
-            .or_default()
-            .push(report.neural_domain_metric);
+            .insert(report.model_seed, families);
         resources.insert(
             report.candidate.clone(),
             json!({
@@ -459,45 +541,69 @@ fn analyze(runs: &Path, baseline: &str, protocol: &Protocol) -> Result<serde_jso
                 "decision_p95_us": report.decision_p95_us,
                 "learn_p95_us": report.learn_p95_us,
                 "steps_per_second": report.steps_per_second,
-                "max_rss_kib": report.max_rss_kib,
+                "max_rss_kb": report.max_rss_kib,
+                "steps": report.steps,
             }),
         );
     }
-    let baseline_points = candidate_points
+    let baseline_points = points
         .get(baseline)
-        .ok_or_else(|| format!("baseline {baseline} missing"))?;
+        .ok_or_else(|| format!("baseline {baseline} missing"))?
+        .clone();
     let mut comparisons = Vec::new();
     let mut summaries = BTreeMap::new();
-    for (candidate, points) in &candidate_points {
+    let mut family_reports = BTreeMap::new();
+    for (candidate, candidate_points) in &points {
         if candidate == baseline {
             continue;
         }
         let comparison = stats::paired_bootstrap(
             candidate,
             baseline,
-            "normalized_utility",
-            points,
-            baseline_points,
+            match scope {
+                "primary" => "primary_block_utility",
+                "neural" => "neural_domain_block_utility",
+                _ => "normalized_block_utility",
+            },
+            candidate_points,
+            &baseline_points,
             protocol.statistics.bootstrap_resamples,
             0x51ee_d001,
         );
-        let mean_primary =
-            aggregates[candidate].iter().sum::<f64>() / aggregates[candidate].len() as f64;
-        let mean_neural = neural_aggregates[candidate].iter().sum::<f64>()
-            / neural_aggregates[candidate].len() as f64;
-        let gate = comparison.relative_delta >= protocol.thresholds.min_normalized_utility_gain
+        let gate = !comparison.abstained
+            && if comparison.uses_absolute_threshold {
+                comparison.relative_delta >= protocol.thresholds.min_information_gain
+            } else {
+                comparison.relative_delta >= protocol.thresholds.min_normalized_utility_gain
+            }
             && comparison.seed_wins >= protocol.thresholds.min_seed_wins
-            && comparison.ci_low > protocol.thresholds.bootstrap_lower_bound_gt;
+            && comparison.relative_ci_low > protocol.thresholds.bootstrap_lower_bound_gt;
+        family_reports.insert(
+            candidate.clone(),
+            stats::family_tests(
+                candidate_points,
+                &baseline_points,
+                protocol.statistics.bootstrap_resamples,
+                0x51ee_d002,
+            ),
+        );
         summaries.insert(
             candidate.clone(),
             json!({
-                "mean_primary_metric": mean_primary,
-                "mean_neural_domain_metric": mean_neural,
+                "mean_candidate": comparison.mean_candidate,
+                "mean_baseline": comparison.mean_baseline,
+                "mean_delta": comparison.mean_delta,
                 "relative_delta": comparison.relative_delta,
-                "ci_low": comparison.ci_low,
-                "ci_high": comparison.ci_high,
+                "relative_ci_low": comparison.relative_ci_low,
+                "relative_ci_high": comparison.relative_ci_high,
                 "seed_wins": comparison.seed_wins,
                 "seed_total": comparison.seed_total,
+                "worst_family": comparison.worst_family,
+                "worst_family_delta": comparison.worst_family_delta,
+                "worst_seed": comparison.worst_seed,
+                "worst_seed_delta": comparison.worst_seed_delta,
+                "resamples": comparison.resamples,
+                "resample_seed": comparison.resample_seed,
                 "promotion_gate_passed": gate,
                 "resource": resources.get(candidate),
             }),
@@ -505,10 +611,16 @@ fn analyze(runs: &Path, baseline: &str, protocol: &Protocol) -> Result<serde_jso
         comparisons.push(comparison);
     }
     Ok(json!({
-        "schema": "rillml-intelligence-analysis-v1",
+        "schema": "rillml-intelligence-analysis-v2",
         "baseline": baseline,
+        "scope": scope,
+        "families": scope_families,
         "runs": reports.len(),
+        "baseline_runs": baseline_reports.len(),
+        "scopes": scopes,
+        "aggregation": "block -> equal-weight family -> equal-weight seed",
         "summaries": summaries,
         "comparisons": comparisons,
+        "family_tests": family_reports,
     }))
 }

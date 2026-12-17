@@ -1,0 +1,111 @@
+//! Opt-in IPC v3 process host for the 1.10 intelligence policy.
+//!
+//! This binary is not part of the default runtime behaviour: it only starts
+//! when `--enabled` is passed together with a pinned model digest. It reads one
+//! [`EnvelopeV3`](rill_runtime_protocol::v3::EnvelopeV3) JSON per line from
+//! stdin, answers with one `RuntimeResponseV3` JSON per line and persists the
+//! full runtime snapshot after every request so that a restart resumes the
+//! learned state, pending decisions and rollback point.
+
+use std::io::{BufRead, Write};
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use clap::Parser;
+use rill_runtime::{
+    IntelligenceConfig, IntelligenceHandler, StatefulRuntimeConfigV3, StatefulRuntimeEngineV3,
+    StatefulRuntimeSnapshotV3,
+};
+use rill_runtime_protocol::v3::{IdentityV3, ResourceProfileV1};
+
+const FEATURE_SCHEMA_HASH: &str =
+    "5f0bb2b0f0a0e5c9c5b8a0b30c6b7f2c0f4b3f6a8d1e2c3b4a5968778695a4b3";
+
+#[derive(Parser)]
+#[command(name = "rill-intelligence-runtime", about)]
+struct Args {
+    /// Serialized policy JSON produced by the research suite.
+    #[arg(long)]
+    model: PathBuf,
+    /// Pinned SHA-256 of the model file.
+    #[arg(long)]
+    model_sha256: String,
+    /// Directory holding the persisted runtime snapshot.
+    #[arg(long)]
+    state_dir: PathBuf,
+    /// Explicit opt-in; without it the process refuses to start.
+    #[arg(long)]
+    enabled: bool,
+}
+
+fn snapshot_path(dir: &PathBuf) -> PathBuf {
+    dir.join("runtime-snapshot.json")
+}
+
+fn persist(
+    engine: &StatefulRuntimeEngineV3,
+    dir: &PathBuf,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let snapshot = engine.snapshot_runtime()?;
+    let bytes = serde_json::to_vec(&snapshot)?;
+    let target = snapshot_path(dir);
+    let temporary = dir.join("runtime-snapshot.json.tmp");
+    std::fs::write(&temporary, bytes)?;
+    std::fs::rename(temporary, target)?;
+    Ok(())
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let args = Args::parse();
+    if !args.enabled {
+        eprintln!("error: intelligence runtime requires --enabled (explicit opt-in)");
+        std::process::exit(2);
+    }
+    let model = std::fs::read(&args.model)?;
+    let handler = Arc::new(IntelligenceHandler::load(IntelligenceConfig {
+        enabled: true,
+        expected_model_sha256: args.model_sha256.clone(),
+        model,
+    })?);
+    std::fs::create_dir_all(&args.state_dir)?;
+    let config = StatefulRuntimeConfigV3::new(
+        IdentityV3 {
+            name: "rill-intelligence-runtime".into(),
+            version: env!("CARGO_PKG_VERSION").into(),
+        },
+        1,
+        FEATURE_SCHEMA_HASH.into(),
+        rill_runtime::INTELLIGENCE_CAPABILITIES
+            .iter()
+            .map(|item| (*item).to_string())
+            .collect(),
+        handler.initial_state(),
+    )
+    .with_resource_profile(ResourceProfileV1::default());
+    let engine = StatefulRuntimeEngineV3::new(config, handler)?;
+    let restored = std::fs::read(snapshot_path(&args.state_dir))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<StatefulRuntimeSnapshotV3>(&bytes).ok());
+    if let Some(snapshot) = restored {
+        engine.restore_runtime(snapshot)?;
+        eprintln!("restored runtime snapshot");
+    }
+    let stdin = std::io::stdin();
+    let stdout = std::io::stdout();
+    let mut out = stdout.lock();
+    let mut now = 0u64;
+    for line in stdin.lock().lines() {
+        let line = line?;
+        if line.trim().is_empty() {
+            continue;
+        }
+        now = now.saturating_add(1);
+        let response = engine.handle_json_at(line.as_bytes(), now);
+        let encoded = serde_json::to_vec(&response)?;
+        out.write_all(&encoded)?;
+        out.write_all(b"\n")?;
+        out.flush()?;
+        persist(&engine, &args.state_dir)?;
+    }
+    Ok(())
+}

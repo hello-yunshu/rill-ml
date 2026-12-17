@@ -1,0 +1,411 @@
+//! End-to-end lifecycle tests for the opt-in intelligence runtime bridge.
+//!
+//! These tests exercise the production IPC v3 engine, not the research harness:
+//! explicit opt-in model loading, decision, delayed feedback, learning,
+//! persistence, process restart, migration, rollback, partition isolation,
+//! duplicate/out-of-order feedback and fail-closed fallbacks.
+
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::Arc;
+
+use rill_intelligence::bandit::{BanditConfig, DiscountedLinUcb};
+use rill_runtime::{
+    IntelligenceConfig, IntelligenceHandler, PartitionScopeV3, StatefulHandlerErrorKindV2,
+    StatefulRuntimeConfigV3, StatefulRuntimeEngineV3, StatefulRuntimeSnapshotV3,
+    StatefulStateMigratorV1, StatefulStateSnapshotV2,
+};
+use rill_runtime_protocol::v3::{
+    EnvelopeV3, IdentityV3, RUNTIME_API_VERSION_V3, ResourceProfileV1, RuntimeErrorCodeV3,
+    RuntimeRequestV3, RuntimeResponseBodyV3, RuntimeResponseV3,
+};
+use serde_json::{Value, json};
+
+const FEATURE_SCHEMA: &str = "5f0bb2b0f0a0e5c9c5b8a0b30c6b7f2c0f4b3f6a8d1e2c3b4a5968778695a4b3";
+const CONTEXT: usize = 24;
+
+fn model_bytes() -> Vec<u8> {
+    let policy = DiscountedLinUcb::new(BanditConfig::default()).expect("policy");
+    serde_json::to_vec(&policy).expect("model")
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    let mut hasher = Sha256::new();
+    hasher.update(bytes);
+    hex::encode(hasher.finalize())
+}
+
+fn handler() -> Arc<IntelligenceHandler> {
+    let model = model_bytes();
+    Arc::new(
+        IntelligenceHandler::load(IntelligenceConfig {
+            enabled: true,
+            expected_model_sha256: sha256_hex(&model),
+            model,
+        })
+        .expect("handler"),
+    )
+}
+
+fn build_engine(handler: Arc<IntelligenceHandler>) -> StatefulRuntimeEngineV3 {
+    let config = StatefulRuntimeConfigV3::new(
+        IdentityV3 {
+            name: "test-runtime".into(),
+            version: "1.0.0".into(),
+        },
+        1,
+        FEATURE_SCHEMA.into(),
+        rill_runtime::INTELLIGENCE_CAPABILITIES
+            .iter()
+            .map(|item| (*item).to_string())
+            .collect(),
+        handler.initial_state(),
+    )
+    .with_resource_profile(ResourceProfileV1::default());
+    StatefulRuntimeEngineV3::new(config, handler).expect("engine")
+}
+
+fn actions() -> Value {
+    let action = |id: &str, value: f64| {
+        let mut features = vec![0.0; CONTEXT];
+        features[0] = value;
+        json!({"id": id, "features": features})
+    };
+    json!([action("a", 0.1), action("b", 0.9)])
+}
+
+fn envelope(partition: &str, id: &str, generation: u64, request: RuntimeRequestV3) -> EnvelopeV3 {
+    EnvelopeV3 {
+        request_id: id.into(),
+        api_version: RUNTIME_API_VERSION_V3,
+        client_identity: IdentityV3 {
+            name: "test-client".into(),
+            version: "1.0.0".into(),
+        },
+        partition_key: partition.into(),
+        capability: Some(
+            match request {
+                RuntimeRequestV3::Feedback { .. } => "feedback",
+                _ => "decide",
+            }
+            .into(),
+        ),
+        deadline_unix_ms: None,
+        feature_schema_hash: Some(FEATURE_SCHEMA.into()),
+        model_generation: 1,
+        state_generation: generation,
+        payload_limit: 1_048_576,
+        request,
+    }
+}
+
+fn decide(
+    engine: &StatefulRuntimeEngineV3,
+    partition: &str,
+    id: &str,
+    generation: u64,
+) -> (RuntimeResponseV3, String) {
+    let request = RuntimeRequestV3::Decide {
+        context: json!({"actions": actions()}),
+        deterministic_seed: Some(7),
+    };
+    let response = engine.handle_at(envelope(partition, id, generation, request), 1_000);
+    let selected = match &response.response {
+        RuntimeResponseBodyV3::Result { output } => output
+            .get("selectedActionId")
+            .and_then(Value::as_str)
+            .expect("selected action")
+            .to_string(),
+        other => panic!("unexpected decide response: {other:?}"),
+    };
+    (response, selected)
+}
+
+fn feedback(
+    engine: &StatefulRuntimeEngineV3,
+    partition: &str,
+    id: &str,
+    generation: u64,
+    decision_id: &str,
+    selected: &str,
+    reward: f64,
+    outcome_time_ms: u64,
+) -> RuntimeResponseV3 {
+    let request = RuntimeRequestV3::Feedback {
+        decision_id: decision_id.into(),
+        selected_action_id: selected.into(),
+        reward,
+        outcome_time_ms,
+        generation: 1,
+    };
+    engine.handle_at(envelope(partition, id, generation, request), 2_000)
+}
+
+/// `Inspect` is itself a committed request, so it returns the generation the
+/// next request must present.
+fn inspect(engine: &StatefulRuntimeEngineV3, partition: &str, generation: u64) -> (Value, u64) {
+    let response = engine.handle_at(
+        envelope(
+            partition,
+            "inspect",
+            generation,
+            RuntimeRequestV3::Inspect {},
+        ),
+        3_000,
+    );
+    let next = response.state_generation;
+    match response.response {
+        RuntimeResponseBodyV3::Inspection { summary } => (summary, next),
+        other => panic!("unexpected inspect response: {other:?}"),
+    }
+}
+
+fn error_code(response: &RuntimeResponseV3) -> Option<RuntimeErrorCodeV3> {
+    match &response.response {
+        RuntimeResponseBodyV3::Error { error } => Some(error.code),
+        _ => None,
+    }
+}
+
+#[test]
+fn decide_feedback_persist_and_restart() {
+    let engine = build_engine(handler());
+    let (response, selected) = decide(&engine, "p1", "d1", 0);
+    assert_eq!(response.state_generation, 1);
+    let learned = feedback(&engine, "p1", "f1", 1, "d1", &selected, 0.75, 10);
+    assert!(matches!(
+        learned.response,
+        RuntimeResponseBodyV3::Result { .. }
+    ));
+    let generation = learned.state_generation;
+    let (summary, _) = inspect(&engine, "p1", generation);
+    assert_eq!(summary["handler"]["updates"], 1);
+
+    let snapshot = engine.snapshot_runtime().expect("snapshot");
+    let restored_generation = snapshot
+        .partitions
+        .iter()
+        .find(|partition| partition.partition_key == "p1")
+        .expect("partition")
+        .handler_snapshot
+        .state_generation;
+    let restored = build_engine(handler());
+    restored.restore_runtime(snapshot).expect("restore");
+    let before_restart = inspect(&restored, "p1", restored_generation).1;
+    let (after, next_generation) = inspect(&restored, "p1", before_restart);
+    assert_eq!(after["handler"]["updates"], 1);
+    assert_eq!(
+        after["handler"]["modelSha256"],
+        summary["handler"]["modelSha256"]
+    );
+    // Learned state is usable for the next decision after the restart.
+    let (next, _) = decide(&restored, "p1", "d2", next_generation);
+    assert_eq!(next.state_generation, next_generation + 1);
+}
+
+#[test]
+fn duplicate_and_unknown_feedback_are_rejected() {
+    let engine = build_engine(handler());
+    let (_, selected) = decide(&engine, "p1", "d1", 0);
+    let ok = feedback(&engine, "p1", "f1", 1, "d1", &selected, 0.5, 10);
+    assert!(matches!(ok.response, RuntimeResponseBodyV3::Result { .. }));
+    let duplicate = feedback(&engine, "p1", "f2", 2, "d1", &selected, 0.5, 11);
+    assert_eq!(
+        error_code(&duplicate),
+        Some(RuntimeErrorCodeV3::DuplicateFeedback)
+    );
+    // Out-of-order feedback against a decision that is not pending in this
+    // partition is refused and leaves the state generation unchanged.
+    let generation = duplicate.state_generation;
+    let unknown = feedback(
+        &engine, "p1", "f3", generation, "missing", &selected, 0.5, 12,
+    );
+    assert!(error_code(&unknown).is_some());
+    assert_eq!(unknown.state_generation, generation);
+}
+
+#[test]
+fn partitions_are_isolated() {
+    let engine = build_engine(handler());
+    let (_, selected) = decide(&engine, "p1", "d1", 0);
+    let learned = feedback(&engine, "p1", "f1", 1, "d1", &selected, 0.9, 10);
+    assert_eq!(
+        inspect(&engine, "p1", learned.state_generation).0["handler"]["updates"],
+        1
+    );
+    // A different partition starts from the initial generation and state.
+    let (other, _) = decide(&engine, "p2", "d1", 0);
+    assert_eq!(
+        inspect(&engine, "p2", other.state_generation).0["handler"]["updates"],
+        0
+    );
+}
+
+#[test]
+fn corrupt_state_is_rejected_and_previous_good_is_kept() {
+    let engine = build_engine(handler());
+    let (_, selected) = decide(&engine, "p1", "d1", 0);
+    let learned = feedback(&engine, "p1", "f1", 1, "d1", &selected, 0.5, 10);
+    let scope = PartitionScopeV3::new("test-client", "p1");
+    let corrupt = StatefulStateSnapshotV2::new(1, 9, b"{\"schemaVersion\":1,".to_vec());
+    assert!(engine.restore_partition_snapshot(&scope, corrupt).is_err());
+    // The current good state is still usable.
+    assert_eq!(
+        inspect(&engine, "p1", learned.state_generation).0["handler"]["updates"],
+        1
+    );
+}
+
+#[test]
+fn bad_model_digest_fails_closed() {
+    let model = model_bytes();
+    let error = IntelligenceHandler::load(IntelligenceConfig {
+        enabled: true,
+        expected_model_sha256: "0".repeat(64),
+        model,
+    })
+    .unwrap_err();
+    assert_eq!(error.kind(), StatefulHandlerErrorKindV2::InvalidModel);
+}
+
+struct LegacyMigrator;
+
+impl StatefulStateMigratorV1 for LegacyMigrator {
+    fn migrate(
+        &self,
+        from_schema_version: u32,
+        state: &[u8],
+    ) -> Result<(u32, Vec<u8>), rill_runtime::StatefulHandlerErrorV2> {
+        assert_eq!(from_schema_version, 0);
+        let _ = state;
+        let migrated = serde_json::to_vec(&json!({
+            "schemaVersion": rill_runtime::INTELLIGENCE_STATE_SCHEMA_VERSION,
+            "policy": serde_json::from_slice::<Value>(&model_bytes()).unwrap(),
+            "updates": 0,
+            "lastNowMs": 0,
+        }))
+        .unwrap();
+        Ok((rill_runtime::INTELLIGENCE_STATE_SCHEMA_VERSION, migrated))
+    }
+}
+
+#[test]
+fn legacy_state_migrates_to_the_current_schema() {
+    let engine = build_engine(handler());
+    let scope = PartitionScopeV3::new("test-client", "p1");
+    let legacy = StatefulStateSnapshotV2::new(0, 0, b"{\"schemaVersion\":0}".to_vec());
+    engine
+        .restore_snapshot_with_migration_for_scope(&scope, legacy, &LegacyMigrator)
+        .expect("migration");
+    let (response, _) = decide(&engine, "p1", "d1", 0);
+    assert_eq!(response.state_generation, 1);
+}
+
+struct Process {
+    child: Child,
+    reader: BufReader<std::process::ChildStdout>,
+}
+
+impl Process {
+    fn start(binary: &Path, model: &Path, digest: &str, state: &Path) -> Self {
+        let mut child = Command::new(binary)
+            .arg("--enabled")
+            .arg("--model")
+            .arg(model)
+            .arg("--model-sha256")
+            .arg(digest)
+            .arg("--state-dir")
+            .arg(state)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("spawn");
+        let reader = BufReader::new(child.stdout.take().expect("stdout"));
+        Self { child, reader }
+    }
+
+    fn request(&mut self, envelope: &EnvelopeV3) -> RuntimeResponseV3 {
+        let stdin = self.child.stdin.as_mut().expect("stdin");
+        stdin
+            .write_all(serde_json::to_vec(envelope).unwrap().as_slice())
+            .unwrap();
+        stdin.write_all(b"\n").unwrap();
+        stdin.flush().unwrap();
+        let mut line = String::new();
+        self.reader.read_line(&mut line).expect("read response");
+        serde_json::from_str(&line).expect("response json")
+    }
+
+    fn stop(mut self) {
+        drop(self.child.stdin.take());
+        let _ = self.child.wait();
+    }
+}
+
+#[test]
+fn real_process_restart_preserves_learning() {
+    let binary = PathBuf::from(env!("CARGO_BIN_EXE_rill-intelligence-runtime"));
+    let directory = tempfile::tempdir().expect("tempdir");
+    let model_path = directory.path().join("model.json");
+    let model = model_bytes();
+    std::fs::write(&model_path, &model).unwrap();
+    let digest = sha256_hex(&model);
+    let state = directory.path().join("state");
+
+    let mut process = Process::start(&binary, &model_path, &digest, &state);
+    let decide_request = envelope(
+        "p1",
+        "d1",
+        0,
+        RuntimeRequestV3::Decide {
+            context: json!({"actions": actions()}),
+            deterministic_seed: Some(3),
+        },
+    );
+    let response = process.request(&decide_request);
+    let selected = match &response.response {
+        RuntimeResponseBodyV3::Result { output } => {
+            output["selectedActionId"].as_str().unwrap().to_string()
+        }
+        other => panic!("unexpected response: {other:?}"),
+    };
+    let feedback_request = envelope(
+        "p1",
+        "f1",
+        1,
+        RuntimeRequestV3::Feedback {
+            decision_id: "d1".into(),
+            selected_action_id: selected,
+            reward: 0.8,
+            outcome_time_ms: 10,
+            generation: 1,
+        },
+    );
+    process.request(&feedback_request);
+    process.stop();
+
+    // Restart the real process against the persisted snapshot.
+    let mut restarted = Process::start(&binary, &model_path, &digest, &state);
+    let response = restarted.request(&envelope("p1", "inspect", 2, RuntimeRequestV3::Inspect {}));
+    match response.response {
+        RuntimeResponseBodyV3::Inspection { summary } => {
+            assert_eq!(summary["handler"]["updates"], 1);
+            assert_eq!(summary["handler"]["modelSha256"], digest);
+        }
+        other => panic!("unexpected response after restart: {other:?}"),
+    }
+    restarted.stop();
+}
+
+#[test]
+fn runtime_snapshot_round_trips_json() {
+    let engine = build_engine(handler());
+    decide(&engine, "p1", "d1", 0);
+    let snapshot = engine.snapshot_runtime().expect("snapshot");
+    let encoded = serde_json::to_vec(&snapshot).unwrap();
+    let decoded: StatefulRuntimeSnapshotV3 = serde_json::from_slice(&encoded).unwrap();
+    engine.restore_runtime(decoded).expect("restore");
+}

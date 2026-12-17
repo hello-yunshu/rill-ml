@@ -1,11 +1,11 @@
 {
   "completed": true,
   "families": 11,
-  "fixtures": "research/1.10-intelligence/data/fixtures/smoke",
   "gate": "D2",
   "quality_train": true,
   "quality_validation": true,
   "status": "PASS",
   "train_steps": 6336000,
+  "validation_families": 11,
   "validation_steps": 1267200
 }

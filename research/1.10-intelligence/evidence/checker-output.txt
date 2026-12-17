@@ -1,2 +1,0 @@
-L2: gate is not PASS/BLOCKED
-exit=1

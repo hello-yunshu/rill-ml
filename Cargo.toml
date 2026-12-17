@@ -81,6 +81,7 @@ repository = "https://github.com/hello-yunshu/rill-ml"
 # Internal workspace crates — Stable crates follow [workspace.package].
 # Preview crates override their own version and depend on Stable crates here.
 rill-handler-api = { version = "1.9.0", path = "crates/rill-handler-api" }
+rill-intelligence = { version = "0.1.0", path = "crates/rill-intelligence" }
 rill-ml = { version = "1.9.0", path = "." }
 rill-runtime-protocol = { version = "1.9.0", path = "crates/rill-runtime-protocol" }
 # External dependencies.

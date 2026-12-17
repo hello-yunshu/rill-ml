@@ -142,6 +142,24 @@ jobs:
       - name: cargo test docs
         run: cargo test --locked --workspace --doc --all-features --exclude rill-ml-python
 
+  intelligence-evidence:
+    name: intelligence evidence checker (${{ matrix.os }})
+    if: github.event_name != 'workflow_dispatch' || inputs.verification_only == true
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7 # v7
+        with:
+          persist-credentials: false
+      - name: Checker unit tests (positive and negative fixtures)
+        run: python3 -m unittest discover -s research/1.10-intelligence/tools -p "test_*.py"
+      - name: Three-stage acceptance probe
+        run: python3 research/1.10-intelligence/tools/probe.py
+
   windows-arm64:
     name: Windows ARM64 (aarch64) native
     # Phase 4: Runtime smoke + signed-WASM Handler invoke on the native
