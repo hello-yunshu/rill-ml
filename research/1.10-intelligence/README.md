@@ -22,7 +22,7 @@
 | `recovery/RECOVERY_AUDIT.json` | 研究代码恢复审计与不可恢复项 |
 | `scripts/run_formal.sh` | 正式实验编排（5 路并行，只读 train split） |
 | `tools/check_evidence.py` | 证据检查器（结构 + 语义字段，fail-closed） |
-| `tools/test_check_evidence.py` | 检查器负例测试（18 个真实负例） |
+| `tools/test_check_evidence.py` | 检查器正负例测试（30 个） |
 | `data/fixtures/` | 可入库的小型 D01–D11 固定夹具 |
 | `evidence/` | 各门禁证据与清单 |
 | `report/REPORT.md` | 最终报告（结果、阻断、下一步） |
@@ -73,6 +73,46 @@ python3 -m unittest discover -s tools -p "test_*.py"
 
 语料与研究输出落在 `research-artifacts/1.10-intelligence/`（已 gitignore，可再生），不进入
 发行资产，也不作为训练产物的唯一副本。
+
+## 交接（本沙箱无权限项的命令与输入）
+
+### 独立 Holdout 评价（INDEPENDENT，当前未接触）
+
+输入：
+
+- 冻结候选 `research-artifacts/1.10-intelligence/formal/models/tiny_mlp_residual-final-1101.json`，
+  SHA-256 `7c0fb83ac3a8de6f6b4cafa5b99d44b14544a0b44cfa902ce3e790b9721df1ab`；回退 `discounted_linucb`。
+- 协议 `protocol/protocol.json`（SHA-256 `70537a6a…87607c`）与冻结记录 `evidence/S5-freeze.json`。
+- 独立执行者按 `contracts/DATA_GENERATION.md` 生成 `research-artifacts/1.10-intelligence/holdout/manifest-holdout.json`，
+  并在评价前记录种子承诺。
+
+命令（每个预注册候选只评价一次，不得重抽）：
+
+```bash
+RILLML_HOLDOUT_EXECUTOR=independent scripts/run_formal.sh holdout
+```
+
+评价后由执行者把身份、访问记录与结果写入 `evidence/INDEPENDENT.json`，再执行
+`scripts/run_formal.sh evidence` 重新生成 `evidence/manifest.json` 与报告。
+
+### 真实下游配对确认（REAL_CONFIRM）
+
+输入：事前冻结的任务清单、指标与安全阈值、配对单位（环境/轨迹）、候选与回退标识、模型摘要，
+以及 IPC v3 请求流（Observe/Decide/Feedback/Inspect/Snapshot/Reset）。
+
+```bash
+cargo build --release -p rill-runtime --bin rill-intelligence-runtime
+target/release/rill-intelligence-runtime --enabled \
+  --model research-artifacts/1.10-intelligence/formal/models/tiny_mlp_residual-final-1101.json \
+  --model-sha256 7c0fb83a… --state-dir <state>
+```
+
+由授权方用真实任务驱动该进程并记录配对结果，写回 `evidence/REAL_CONFIRM.json`
+（要求 `real_environment=true`、`tasks>0`）。
+
+### 受保护发布
+
+PREPARE/PUBLISH/PUBLIC/CLOSURE 需要受保护审批与签名密钥；本仓库不生成、不模拟签名。
 
 ## 边界
 
