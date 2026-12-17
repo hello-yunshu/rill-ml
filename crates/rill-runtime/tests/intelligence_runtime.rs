@@ -22,7 +22,8 @@ use rill_runtime_protocol::v3::{
 };
 use serde_json::{Value, json};
 
-const FEATURE_SCHEMA: &str = "5f0bb2b0f0a0e5c9c5b8a0b30c6b7f2c0f4b3f6a8d1e2c3b4a5968778695a4b3";
+/// SHA-256 of `rill_runtime::INTELLIGENCE_FEATURE_SCHEMA`.
+const FEATURE_SCHEMA: &str = "3e39d941f4d80ed95fc421bd6e31c2464af241d65b5af340e57104a89c870cdb";
 const CONTEXT: usize = 24;
 
 fn model_bytes() -> Vec<u8> {
@@ -137,9 +138,16 @@ fn feedback(
     let request = RuntimeRequestV3::Feedback {
         decision_id: decision_id.into(),
         selected_action_id: selected.into(),
-        reward,
+        reward: Some(reward),
         outcome_time_ms,
         generation: 1,
+        feedback_id: None,
+        transaction_id: None,
+        observed_at_ms: None,
+        window_ms: None,
+        validity: None,
+        topology_generation: None,
+        reward_definition: None,
     };
     engine.handle_at(envelope(partition, id, generation, request), 2_000)
 }
@@ -401,9 +409,16 @@ fn real_process_restart_preserves_learning() {
         RuntimeRequestV3::Feedback {
             decision_id: "d1".into(),
             selected_action_id: selected,
-            reward: 0.8,
+            reward: Some(0.8),
             outcome_time_ms: 10,
             generation: 1,
+            feedback_id: None,
+            transaction_id: None,
+            observed_at_ms: None,
+            window_ms: None,
+            validity: None,
+            topology_generation: None,
+            reward_definition: None,
         },
     );
     process.request(&feedback_request);
@@ -484,9 +499,16 @@ fn residual_runtime_matches_training_conformance() {
         RuntimeRequestV3::Feedback {
             decision_id: "c0".into(),
             selected_action_id: selected.into(),
-            reward: update["reward"].as_f64().unwrap(),
+            reward: Some(update["reward"].as_f64().unwrap()),
             outcome_time_ms: 10,
             generation: first_generation,
+            feedback_id: None,
+            transaction_id: None,
+            observed_at_ms: None,
+            window_ms: None,
+            validity: None,
+            topology_generation: None,
+            reward_definition: None,
         },
     ));
     match feedback.response {
@@ -544,4 +566,234 @@ fn runtime_snapshot_round_trips_json() {
     let encoded = serde_json::to_vec(&snapshot).unwrap();
     let decoded: StatefulRuntimeSnapshotV3 = serde_json::from_slice(&encoded).unwrap();
     engine.restore_runtime(decoded).expect("restore");
+}
+
+fn feedback_request(
+    decision_id: &str,
+    selected: &str,
+    reward: Option<f64>,
+    observed_at_ms: u64,
+    window_ms: Option<u64>,
+    feedback_id: Option<&str>,
+    validity: Option<rill_runtime_protocol::v3::FeedbackValidityV3>,
+) -> RuntimeRequestV3 {
+    RuntimeRequestV3::Feedback {
+        decision_id: decision_id.into(),
+        selected_action_id: selected.into(),
+        reward,
+        outcome_time_ms: observed_at_ms,
+        generation: 1,
+        feedback_id: feedback_id.map(str::to_owned),
+        transaction_id: None,
+        observed_at_ms: Some(observed_at_ms),
+        window_ms,
+        validity,
+        topology_generation: None,
+        reward_definition: Some("test.reward.v1".into()),
+    }
+}
+
+#[test]
+fn feedback_null_zero_window_and_duplicate_semantics() {
+    use rill_runtime_protocol::v3::FeedbackValidityV3;
+
+    let engine = build_engine(handler());
+
+    // 1) null reward is a missing observation: completed but never trained.
+    let (decision, selected) = decide(&engine, "p1", "d1", 0);
+    let mut generation = decision.state_generation;
+    let response = engine.handle_at(
+        envelope(
+            "p1",
+            "f-null",
+            generation,
+            feedback_request("d1", &selected, None, 1_500, None, Some("fb-null"), None),
+        ),
+        2_000,
+    );
+    generation = response.state_generation;
+    match response.response {
+        RuntimeResponseBodyV3::Result { output } => {
+            assert_eq!(output["learned"], false);
+            assert_eq!(output["outcome"], "missing");
+        }
+        other => panic!("unexpected null-reward response: {other:?}"),
+    }
+
+    // 2) a measured numeric zero is a real update, distinct from null.
+    let (decision, selected) = decide(&engine, "p1", "d2", generation);
+    generation = decision.state_generation;
+    let response = engine.handle_at(
+        envelope(
+            "p1",
+            "f-zero",
+            generation,
+            feedback_request(
+                "d2",
+                &selected,
+                Some(0.0),
+                1_600,
+                None,
+                Some("fb-zero"),
+                None,
+            ),
+        ),
+        2_000,
+    );
+    generation = response.state_generation;
+    match response.response {
+        RuntimeResponseBodyV3::Result { output } => assert_eq!(output["learned"], true),
+        other => panic!("unexpected zero-reward response: {other:?}"),
+    }
+
+    // 3) duplicate feedback ids never produce a second update.
+    let (decision, selected) = decide(&engine, "p1", "d3", generation);
+    generation = decision.state_generation;
+    let response = engine.handle_at(
+        envelope(
+            "p1",
+            "f-dup-1",
+            generation,
+            feedback_request(
+                "d3",
+                &selected,
+                Some(0.5),
+                1_700,
+                None,
+                Some("fb-dup"),
+                None,
+            ),
+        ),
+        2_000,
+    );
+    generation = response.state_generation;
+    let duplicate = engine.handle_at(
+        envelope(
+            "p1",
+            "f-dup-2",
+            generation,
+            feedback_request(
+                "d3",
+                &selected,
+                Some(0.5),
+                1_700,
+                None,
+                Some("fb-dup"),
+                None,
+            ),
+        ),
+        2_000,
+    );
+    assert_eq!(
+        error_code(&duplicate),
+        Some(RuntimeErrorCodeV3::DuplicateFeedback)
+    );
+
+    // 4) an immature window is retryable and does not complete the decision.
+    let (decision, selected) = decide(&engine, "p1", "d4", generation);
+    generation = decision.state_generation;
+    let immature = engine.handle_at(
+        envelope(
+            "p1",
+            "f-early",
+            generation,
+            feedback_request(
+                "d4",
+                &selected,
+                Some(0.4),
+                1_800,
+                Some(60_000),
+                Some("fb-window"),
+                None,
+            ),
+        ),
+        2_000,
+    );
+    match &immature.response {
+        RuntimeResponseBodyV3::Result { output } => {
+            assert_eq!(output["learned"], false);
+            assert_eq!(output["reason"], "window_not_matured");
+            assert_eq!(output["retryable"], true);
+        }
+        other => panic!("unexpected immature response: {other:?}"),
+    }
+    assert_eq!(
+        immature.state_generation, generation,
+        "retry must not commit"
+    );
+
+    // Same decision id becomes learnable once the declared window matured.
+    let mature = engine.handle_at(
+        envelope(
+            "p1",
+            "f-mature",
+            generation,
+            feedback_request(
+                "d4",
+                &selected,
+                Some(0.4),
+                61_000,
+                Some(60_000),
+                Some("fb-window"),
+                None,
+            ),
+        ),
+        62_000,
+    );
+    generation = mature.state_generation;
+    match mature.response {
+        RuntimeResponseBodyV3::Result { output } => assert_eq!(output["learned"], true),
+        other => panic!("unexpected mature response: {other:?}"),
+    }
+
+    // 5) invalid validity is retained without training.
+    let (decision, selected) = decide(&engine, "p1", "d5", generation);
+    generation = decision.state_generation;
+    let invalid = engine.handle_at(
+        envelope(
+            "p1",
+            "f-invalid",
+            generation,
+            feedback_request(
+                "d5",
+                &selected,
+                Some(0.9),
+                1_900,
+                None,
+                Some("fb-invalid"),
+                Some(FeedbackValidityV3::Invalid),
+            ),
+        ),
+        2_000,
+    );
+    generation = invalid.state_generation;
+    match invalid.response {
+        RuntimeResponseBodyV3::Result { output } => assert_eq!(output["outcome"], "invalid"),
+        other => panic!("unexpected invalid response: {other:?}"),
+    }
+
+    // 6) unknown decision ids are explicit, not internal errors.
+    let unknown = engine.handle_at(
+        envelope(
+            "p1",
+            "f-unknown",
+            generation,
+            feedback_request("never-decided", "a", Some(1.0), 2_000, None, None, None),
+        ),
+        2_000,
+    );
+    assert_eq!(
+        error_code(&unknown),
+        Some(RuntimeErrorCodeV3::UnknownDecision)
+    );
+
+    let (summary, _) = inspect(&engine, "p1", generation);
+    // Only the zero, duplicate-first and mature feedback updated the policy.
+    assert_eq!(summary["handler"]["updates"], 3);
+    assert_eq!(summary["outcomeCounts"]["missing"], 1);
+    assert_eq!(summary["outcomeCounts"]["learned"], 3);
+    assert_eq!(summary["outcomeCounts"]["invalid"], 1);
+    assert_eq!(summary["compatibility"]["featureDimensions"], 24);
+    assert_eq!(summary["compatibility"]["stateSchemaVersion"], 3);
+    assert_eq!(summary["pendingDecisions"], 0);
 }

@@ -254,9 +254,16 @@ fn preview_v3_real_subprocess_restart_and_feedback_ledger() {
         RuntimeRequestV3::Feedback {
             decision_id: "decision-1".into(),
             selected_action_id: "route-a".into(),
-            reward: 1.0,
+            reward: Some(1.0),
             outcome_time_ms: 2,
             generation: 0,
+            feedback_id: None,
+            transaction_id: None,
+            observed_at_ms: None,
+            window_ms: None,
+            validity: None,
+            topology_generation: None,
+            reward_definition: None,
         },
     );
     let duplicate = preview_envelope(
@@ -266,9 +273,16 @@ fn preview_v3_real_subprocess_restart_and_feedback_ledger() {
         RuntimeRequestV3::Feedback {
             decision_id: "decision-1".into(),
             selected_action_id: "route-a".into(),
-            reward: 1.0,
+            reward: Some(1.0),
             outcome_time_ms: 2,
             generation: 0,
+            feedback_id: None,
+            transaction_id: None,
+            observed_at_ms: None,
+            window_ms: None,
+            validity: None,
+            topology_generation: None,
+            reward_definition: None,
         },
     );
     let mut second = runtime_command()
@@ -358,9 +372,16 @@ fn preview_v3_uses_opaque_action_ids_and_context_features() {
             RuntimeRequestV3::Feedback {
                 decision_id: "contextual-decision".into(),
                 selected_action_id: "opaque-a".into(),
-                reward: 1.0,
+                reward: Some(1.0),
                 outcome_time_ms: 2,
                 generation: 0,
+                feedback_id: None,
+                transaction_id: None,
+                observed_at_ms: None,
+                window_ms: None,
+                validity: None,
+                topology_generation: None,
+                reward_definition: None,
             },
         );
         serde_json::to_writer(&mut *stdin, &feedback).unwrap();

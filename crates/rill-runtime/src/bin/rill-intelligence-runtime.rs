@@ -18,8 +18,15 @@ use rill_runtime::{
 };
 use rill_runtime_protocol::v3::{IdentityV3, ResourceProfileV1};
 
-const FEATURE_SCHEMA_HASH: &str =
-    "5f0bb2b0f0a0e5c9c5b8a0b30c6b7f2c0f4b3f6a8d1e2c3b4a5968778695a4b3";
+use sha2::{Digest, Sha256};
+
+/// Derived from the public feature contract so a reordering of the 24 features
+/// changes the handshake hash automatically.
+fn feature_schema_hash() -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(rill_runtime::INTELLIGENCE_FEATURE_SCHEMA.as_bytes());
+    hex::encode(hasher.finalize())
+}
 
 #[derive(Parser)]
 #[command(name = "rill-intelligence-runtime", about)]
@@ -71,7 +78,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             version: env!("CARGO_PKG_VERSION").into(),
         },
         1,
-        FEATURE_SCHEMA_HASH.into(),
+        feature_schema_hash(),
         rill_runtime::INTELLIGENCE_CAPABILITIES
             .iter()
             .map(|item| (*item).to_string())

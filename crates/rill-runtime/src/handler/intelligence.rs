@@ -42,13 +42,17 @@ pub const INTELLIGENCE_CAPABILITIES: [&str; 2] = ["decide", "feedback"];
 pub const INTELLIGENCE_HANDLER_ID: &str = "rillml.intelligence.discounted-linucb";
 /// Stable handler id reported for the residual model.
 pub(crate) const INTELLIGENCE_RESIDUAL_HANDLER_ID: &str = "rillml.intelligence.tiny-mlp-residual";
-/// State schema version written by this handler. Version 1 states (bandit only)
-/// are migrated on read.
-pub const INTELLIGENCE_STATE_SCHEMA_VERSION: u32 = 2;
+/// State schema version written by this handler. Version 1 (bandit only) and
+/// version 2 (residual pending log) states are migrated on read.
+pub const INTELLIGENCE_STATE_SCHEMA_VERSION: u32 = 3;
 /// Discovery bonus applied to the discounted LinUCB uncertainty scale.
 pub const INTELLIGENCE_EXPLORATION_BONUS: f64 = 0.5;
 /// Context features required by the research policy.
 pub const INTELLIGENCE_CONTEXT_FEATURES: usize = 24;
+/// Stable, machine-readable description of the feature contract. The runtime
+/// handshake hash is derived from exactly these bytes so a feature-order change
+/// cannot be silent.
+pub const INTELLIGENCE_FEATURE_SCHEMA: &str = "rillml.intelligence.features.v1|dims=24|context=0..18|action-one-hot=18..24|normalization=none";
 const MAX_STATE_BYTES: usize = 262_144;
 const MAX_ACTIONS: usize = 32;
 const MAX_ACTION_FEATURES: usize = 32;
@@ -79,6 +83,20 @@ struct PendingBaseline {
     selected_action: String,
     baseline: [f64; ACTIONS],
     at_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    decision_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    feedback_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct FeedbackCounters {
+    learned: u64,
+    missing: u64,
+    invalid: u64,
+    incomplete: u64,
+    rejected: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -90,6 +108,8 @@ struct HandlerState {
     last_now_ms: u64,
     #[serde(default)]
     pending: Vec<PendingBaseline>,
+    #[serde(default)]
+    feedback: FeedbackCounters,
 }
 
 /// Version-1 state: a bare bandit policy, migrated on read.
@@ -288,6 +308,7 @@ impl IntelligenceHandler {
             updates: 0,
             last_now_ms: 0,
             pending: Vec::new(),
+            feedback: FeedbackCounters::default(),
         })?;
         Ok(Self {
             metadata: StatefulHandlerMetadataV2 {
@@ -412,9 +433,10 @@ impl IntelligenceHandler {
                 updates: legacy.updates,
                 last_now_ms: legacy.last_now_ms,
                 pending: Vec::new(),
+                feedback: FeedbackCounters::default(),
             });
         }
-        if version != u64::from(INTELLIGENCE_STATE_SCHEMA_VERSION) {
+        if version != 2 && version != u64::from(INTELLIGENCE_STATE_SCHEMA_VERSION) {
             return Err(error(
                 StatefulHandlerErrorKindV2::IncompatibleVersion,
                 "state schema version is not supported",
@@ -454,6 +476,10 @@ impl IntelligenceHandler {
                 "pending decision log exceeds the handler limit",
             ));
         }
+        let mut state = state;
+        if state.schema_version != INTELLIGENCE_STATE_SCHEMA_VERSION {
+            state.schema_version = INTELLIGENCE_STATE_SCHEMA_VERSION;
+        }
         Ok(state)
     }
 
@@ -470,6 +496,7 @@ impl IntelligenceHandler {
         state: &HandlerState,
         context: &Value,
         now_ms: u64,
+        decision_id: Option<&str>,
     ) -> Result<(Value, Option<PendingBaseline>), StatefulHandlerErrorV2> {
         let actions = parse_actions(context)?;
         match &state.policy {
@@ -557,6 +584,8 @@ impl IntelligenceHandler {
                     selected_action: selected.clone(),
                     baseline: selected_baseline,
                     at_ms: now_ms,
+                    decision_id: decision_id.map(str::to_owned),
+                    feedback_id: None,
                 };
                 Ok((
                     json!({
@@ -579,12 +608,45 @@ impl IntelligenceHandler {
         state: &mut HandlerState,
         last_now_ms: u64,
     ) -> Result<(Value, u64), StatefulHandlerErrorV2> {
-        let reward = event.get("reward").and_then(Value::as_f64).ok_or_else(|| {
-            error(
-                StatefulHandlerErrorKindV2::InvalidEvent,
-                "reward is missing",
-            )
-        })?;
+        let validity = event
+            .get("validity")
+            .and_then(Value::as_str)
+            .unwrap_or("valid");
+        let reward = event.get("reward").and_then(Value::as_f64);
+        // `null` is a missing observation and is never equivalent to a measured
+        // zero reward. Missing/incomplete/invalid feedback never updates.
+        if validity != "valid" || reward.is_none() {
+            let outcome = match validity {
+                "missing" => "missing",
+                "incomplete" => "incomplete",
+                "invalid" => "invalid",
+                _ => "missing",
+            };
+            let decision_id = event.get("decisionId").and_then(Value::as_str);
+            if let Some(decision_id) = decision_id {
+                state
+                    .pending
+                    .retain(|entry| entry.decision_id.as_deref() != Some(decision_id));
+            }
+            return Ok((
+                json!({
+                    "learned": false,
+                    "outcome": outcome,
+                    "reason": if reward.is_none() && validity == "valid" {
+                        "reward_missing"
+                    } else {
+                        "validity_not_trainable"
+                    },
+                    "retryable": outcome == "incomplete",
+                    "actionId": event.get("selectedActionId").cloned().unwrap_or(Value::Null),
+                    "decisionId": decision_id,
+                    "updates": state.updates,
+                    "explanation": self.explain("feedback retained without a learning update"),
+                }),
+                last_now_ms,
+            ));
+        }
+        let reward = reward.expect("reward is present");
         if !reward.is_finite() {
             return Err(error(
                 StatefulHandlerErrorKindV2::InvalidEvent,
@@ -635,7 +697,9 @@ impl IntelligenceHandler {
                 Ok((
                     json!({
                         "learned": true,
+                        "outcome": "learned",
                         "actionId": event.get("selectedActionId").cloned().unwrap_or(Value::Null),
+                        "decisionId": event.get("decisionId").cloned().unwrap_or(Value::Null),
                         "updates": state.updates + 1,
                         "weight": report.weight,
                         "ageMs": report.age_ms,
@@ -651,11 +715,18 @@ impl IntelligenceHandler {
                     .and_then(Value::as_str)
                     .unwrap_or_default()
                     .to_string();
-                let index = state
-                    .pending
-                    .iter()
-                    .position(|entry| {
-                        entry.features_sha256 == digest && entry.selected_action == selected
+                let decision_id = event.get("decisionId").and_then(Value::as_str);
+                let index = decision_id
+                    .and_then(|id| {
+                        state
+                            .pending
+                            .iter()
+                            .position(|entry| entry.decision_id.as_deref() == Some(id))
+                    })
+                    .or_else(|| {
+                        state.pending.iter().position(|entry| {
+                            entry.features_sha256 == digest && entry.selected_action == selected
+                        })
                     })
                     .ok_or_else(|| {
                         error(
@@ -671,7 +742,9 @@ impl IntelligenceHandler {
                 Ok((
                     json!({
                         "learned": true,
+                        "outcome": "learned",
                         "actionId": event.get("selectedActionId").cloned().unwrap_or(Value::Null),
+                        "decisionId": event.get("decisionId").cloned().unwrap_or(Value::Null),
                         "updates": state.updates + 1,
                         "baselineReference": snapshot.baseline.to_vec(),
                         "ageMs": now_ms.saturating_sub(snapshot.at_ms),
@@ -697,6 +770,13 @@ impl IntelligenceHandler {
                     "policyUpdates": summary.updates,
                     "policyStateSha256": summary.state_sha256,
                     "policyStateBytes": summary.canonical_bytes,
+                    "featureDimensions": INTELLIGENCE_CONTEXT_FEATURES,
+                    "featureSchema": INTELLIGENCE_FEATURE_SCHEMA,
+                    "actionEncoding": "one-hot slots 18..24, stable action ids",
+                    "policySource": self.handler_id,
+                    "modelSchema": "discounted_linucb",
+                    "pending": state.pending.len(),
+                    "feedback": state.feedback,
                 }))
             }
             PolicyState::Residual { model } => Ok(json!({
@@ -709,6 +789,12 @@ impl IntelligenceHandler {
                     error(StatefulHandlerErrorKindV2::Internal, detail)
                 })?,
                 "pending": state.pending.len(),
+                "featureDimensions": INTELLIGENCE_CONTEXT_FEATURES,
+                "featureSchema": INTELLIGENCE_FEATURE_SCHEMA,
+                "actionEncoding": "one-hot slots 18..24, stable action ids",
+                "policySource": self.handler_id,
+                "modelSchema": "tiny_mlp_residual",
+                "feedback": state.feedback,
             })),
         }
     }
@@ -745,7 +831,9 @@ impl StatefulHandlerV2 for IntelligenceHandler {
                 let context = event.get("context").ok_or_else(|| {
                     error(StatefulHandlerErrorKindV2::InvalidEvent, "context missing")
                 })?;
-                let (output, pending) = self.decide(&state, context, state.last_now_ms)?;
+                let decision_id = event.get("decisionId").and_then(Value::as_str);
+                let (output, pending) =
+                    self.decide(&state, context, state.last_now_ms, decision_id)?;
                 if let Some(pending) = pending {
                     if state.pending.len() >= MAX_PENDING {
                         state.pending.remove(0);
@@ -757,7 +845,16 @@ impl StatefulHandlerV2 for IntelligenceHandler {
             "feedback" => {
                 let clock = state.last_now_ms;
                 let (output, next_clock) = self.feedback(&event, &mut state, clock)?;
-                state.updates += 1;
+                match output.get("outcome").and_then(Value::as_str) {
+                    Some("learned") => {
+                        state.updates += 1;
+                        state.feedback.learned += 1;
+                    }
+                    Some("missing") => state.feedback.missing += 1,
+                    Some("invalid") => state.feedback.invalid += 1,
+                    Some("incomplete") => state.feedback.incomplete += 1,
+                    _ => state.feedback.rejected += 1,
+                }
                 state.last_now_ms = next_clock;
                 output
             }
@@ -995,7 +1092,7 @@ mod tests {
         let result = handler.handle(&decide_event(), &bytes, None).unwrap();
         assert!(result.output.get("selectedActionId").is_some());
         let migrated: Value = serde_json::from_slice(&result.next_state).unwrap();
-        assert_eq!(migrated["schemaVersion"], 2);
+        assert_eq!(migrated["schemaVersion"], 3);
     }
 
     #[test]

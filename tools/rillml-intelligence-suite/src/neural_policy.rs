@@ -44,6 +44,33 @@ pub enum MlpMode {
     Residual,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum HistoryVariant {
+    #[default]
+    None,
+    /// Replace the two raw lag groups with fast/medium and slow context EWMAs.
+    MultiScale,
+    /// Scale the residual by an inverse function of past absolute error.
+    ErrorGate,
+    /// Forget model and baseline when the observable context jumps.
+    Drift,
+    /// All three mechanisms together.
+    Combo,
+}
+
+impl HistoryVariant {
+    pub fn uses_multiscale(self) -> bool {
+        matches!(self, Self::MultiScale | Self::Combo)
+    }
+    pub fn uses_error_gate(self) -> bool {
+        matches!(self, Self::ErrorGate | Self::Combo)
+    }
+    pub fn uses_drift(self) -> bool {
+        matches!(self, Self::Drift | Self::Combo)
+    }
+}
+
 pub struct TinyMlpPolicy {
     pub id: &'static str,
     pub mode: MlpMode,
@@ -57,6 +84,12 @@ pub struct TinyMlpPolicy {
     pub replay_capacity: usize,
     pub updates: u64,
     pub max_parameter_norm: f64,
+    pub variant: HistoryVariant,
+    pub fast_context: [f64; 6],
+    pub slow_context: [f64; 6],
+    pub residual_error_ewma: f64,
+    pub drift_events: u64,
+    drift_pending: bool,
 }
 
 impl TinyMlpPolicy {
@@ -85,7 +118,77 @@ impl TinyMlpPolicy {
             replay_capacity: 0,
             updates: 0,
             max_parameter_norm,
+            variant: HistoryVariant::None,
+            fast_context: [0.0; 6],
+            slow_context: [0.0; 6],
+            residual_error_ewma: 0.0,
+            drift_events: 0,
+            drift_pending: false,
         })
+    }
+
+    pub fn with_variant(mut self, variant: HistoryVariant) -> Self {
+        self.variant = variant;
+        self
+    }
+
+    fn history_slots(&mut self, observation: &Observation) -> Option<[f64; 18]> {
+        if self.variant.uses_drift() {
+            let shift = (0..6)
+                .map(|index| (observation.features[index] - self.slow_context[index]).abs())
+                .sum::<f64>()
+                / 6.0;
+            if shift > 0.35 {
+                self.drift_pending = true;
+            }
+        }
+        if !self.variant.uses_multiscale() {
+            return None;
+        }
+        let current: [f64; 6] = observation.features[..6]
+            .try_into()
+            .expect("six context slots");
+        for index in 0..6 {
+            self.fast_context[index] = 0.5 * self.fast_context[index] + 0.5 * current[index];
+            self.slow_context[index] = 0.95 * self.slow_context[index] + 0.05 * current[index];
+        }
+        let mut slots = [0.0; 18];
+        slots[..6].copy_from_slice(&current);
+        slots[6..12].copy_from_slice(&self.fast_context);
+        slots[12..18].copy_from_slice(&self.slow_context);
+        Some(slots)
+    }
+
+    fn features_for(
+        &self,
+        observation: &Observation,
+        action: usize,
+        history: &Option<[f64; 18]>,
+    ) -> [f64; FEATURES] {
+        let mut features = with_action_slot(&observation.features, action);
+        if let Some(history) = history {
+            features[..18].copy_from_slice(history);
+        }
+        features
+    }
+
+    fn residual_gate(&self) -> f64 {
+        if self.variant.uses_error_gate() {
+            1.0 / (1.0 + 8.0 * self.residual_error_ewma)
+        } else {
+            1.0
+        }
+    }
+
+    fn forget_after_drift(&mut self) {
+        let params = self.model.to_vec();
+        let scaled: Vec<f64> = params.iter().map(|value| value * 0.5).collect();
+        let _ = self.model.load_vec(&scaled);
+        self.baseline = rill_intelligence::residual::BaselineRls::new();
+        self.fast_context = [0.0; 6];
+        self.slow_context = [0.0; 6];
+        self.residual_error_ewma = 0.0;
+        self.drift_events += 1;
     }
 
     pub fn with_anchor(mut self, strength: f64) -> Self {
@@ -135,15 +238,17 @@ impl Policy for TinyMlpPolicy {
 
     fn decide(&mut self, observation: &Observation, rng: &mut Rng, _step: u64) -> Decision {
         let baseline = self.baseline.score(&observation.features);
+        let gate = self.residual_gate();
+        let history = self.history_slots(observation);
         let mut scores = [0.0; ACTIONS];
         for action in 0..ACTIONS {
             if !observation.legal[action] {
                 continue;
             }
-            let features = with_action_slot(&observation.features, action);
+            let features = self.features_for(observation, action, &history);
             let predicted = self.model.predict(&features).unwrap_or(0.0);
             scores[action] = if self.mode == MlpMode::Residual {
-                (baseline[action] + predicted).clamp(0.0, 1.0)
+                (baseline[action] + gate * predicted).clamp(0.0, 1.0)
             } else {
                 predicted.clamp(0.0, 1.0)
             };
@@ -160,11 +265,25 @@ impl Policy for TinyMlpPolicy {
         decision.propensity = probs[action];
         decision.probs = probs;
         decision.baseline = baseline;
-        decision.features = with_action_slot(&observation.features, action).to_vec();
+        decision.features = self.features_for(observation, action, &history).to_vec();
         decision
     }
 
     fn observe(&mut self, decision: &Decision, feedback: &Feedback) {
+        if self.drift_pending {
+            self.drift_pending = false;
+            self.forget_after_drift();
+        }
+        if self.variant.uses_error_gate() {
+            let predicted = self.model.predict(&decision.features).unwrap_or(0.0);
+            let target = if self.mode == MlpMode::Residual {
+                feedback.utility - decision.baseline[decision.action]
+            } else {
+                feedback.utility
+            };
+            let error = (target - predicted).abs();
+            self.residual_error_ewma = 0.9 * self.residual_error_ewma + 0.1 * error;
+        }
         let target = if self.mode == MlpMode::Residual {
             feedback.utility - decision.baseline[decision.action]
         } else {
@@ -209,6 +328,7 @@ impl Policy for TinyMlpPolicy {
             },
             "hidden": self.model.hidden(),
             "architecture": "tiny_mlp",
+            "variant": self.variant,
             "parameter_count": self.model.parameter_count(),
             "parameters": self.model.to_vec(),
             "baseline_weights": self.baseline.weights,
@@ -226,6 +346,7 @@ impl Policy for TinyMlpPolicy {
             },
             "hidden": self.model.hidden(),
             "architecture": "tiny_mlp",
+            "variant": self.variant,
             "parameter_count": self.model.parameter_count(),
             "config_sha256": digest,
             "parameters": self.model.to_vec(),
@@ -253,6 +374,19 @@ impl Policy for TinyMlpPolicy {
             if hidden != self.model.hidden() as u64 {
                 return Err("snapshot width does not match the candidate".into());
             }
+        }
+        match state.get("variant") {
+            Some(value) => {
+                let variant: HistoryVariant =
+                    serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
+                if variant != self.variant {
+                    return Err("snapshot history variant does not match the candidate".into());
+                }
+            }
+            None if self.variant != HistoryVariant::None => {
+                return Err("snapshot is missing the required history variant".into());
+            }
+            None => {}
         }
         if let Some(count) = state
             .get("parameter_count")
@@ -1009,4 +1143,66 @@ pub fn pooled_tokens(tokens: &[Token]) -> [f64; 36] {
         }
     }
     mean
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::env::{Family, Sim};
+    use crate::policy::Feedback;
+
+    fn make(variant: HistoryVariant) -> TinyMlpPolicy {
+        TinyMlpPolicy::new("variant", MlpMode::Residual, 8, 7, 0.05, 0.05, 0.2)
+            .expect("policy")
+            .with_variant(variant)
+    }
+
+    #[test]
+    fn every_history_variant_decides_learns_and_survives_restore() {
+        for variant in [
+            HistoryVariant::MultiScale,
+            HistoryVariant::ErrorGate,
+            HistoryVariant::Drift,
+            HistoryVariant::Combo,
+        ] {
+            let mut policy = make(variant);
+            let mut feedback_policy = make(variant);
+            let mut sim = Sim::new(Family::D03, "smoke", 99, &[0.45, 0.25, 0.15, 0.15])
+                .expect("sim");
+            let mut rng = Rng::new(11);
+            let mut updates = 0;
+            for step in 0..120 {
+                let observation = sim.observe();
+                let decision = policy.decide(&observation, &mut rng, step);
+                assert!(decision.probs.iter().all(|value| value.is_finite()));
+                let result = sim.step(decision.action).expect("step");
+                policy.observe(
+                    &decision,
+                    &Feedback {
+                        utility: result.utility,
+                        targets: result.targets,
+                        decision_t: step,
+                        arrival_t: step + 1,
+                        duplicate: false,
+                        next_context: result.observation.features[..18]
+                            .try_into()
+                            .expect("context"),
+                    },
+                );
+                updates += 1;
+            }
+            assert_eq!(updates, 120);
+            let snapshot = feedback_policy.snapshot().expect("snapshot");
+            feedback_policy.restore(&snapshot).expect("restore");
+            assert_eq!(feedback_policy.variant, variant);
+            // A snapshot from a different mechanism is refused.
+            let other = if variant == HistoryVariant::Combo {
+                HistoryVariant::ErrorGate
+            } else {
+                HistoryVariant::Combo
+            };
+            let mut mismatched = make(other);
+            assert!(mismatched.restore(&snapshot).is_err());
+        }
+    }
 }

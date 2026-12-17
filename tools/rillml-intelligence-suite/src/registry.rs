@@ -4,8 +4,8 @@ use rill_intelligence::neural::TemporalTinyTransformer;
 
 use crate::env::Family;
 use crate::neural_policy::{
-    MlpMode, MultiHeadPolicy, PoolingPolicy, SslTransferPolicy, TinyMlpPolicy, TransformerPolicy,
-    build_neural_policies,
+    HistoryVariant, MlpMode, MultiHeadPolicy, PoolingPolicy, SslTransferPolicy, TinyMlpPolicy,
+    TransformerPolicy, build_neural_policies,
 };
 use crate::policy::{
     ActionEwmaExpert, ContextEwmaExpert, DiscountedLinUcb, Exp4Fusion, Expert, ExpertPolicy,
@@ -131,30 +131,60 @@ pub fn make_policy(id: &str, config: &PolicyConfig) -> Result<Box<dyn Policy>, S
         ),
         "mlp_capacity_small" => Box::new(TinyMlpPolicy::new(
             "mlp_capacity_small",
-            MlpMode::Direct,
-            8,
-            config.seed,
+            MlpMode::Residual,
+            24,
+            config.seed ^ 0x55,
             config.learning_rate,
             epsilon,
             temperature,
         )?),
         "mlp_capacity_large" => Box::new(TinyMlpPolicy::new(
             "mlp_capacity_large",
-            MlpMode::Direct,
-            40,
-            config.seed,
+            MlpMode::Residual,
+            64,
+            config.seed ^ 0x55,
             config.learning_rate,
             epsilon,
             temperature,
         )?),
         "mlp_capacity_xl" => Box::new(TinyMlpPolicy::new(
             "mlp_capacity_xl",
-            MlpMode::Direct,
-            158,
-            config.seed,
+            MlpMode::Residual,
+            128,
+            config.seed ^ 0x55,
             config.learning_rate,
             epsilon,
             temperature,
+        )?),
+        "mlp_capacity_max" => Box::new(TinyMlpPolicy::new(
+            "mlp_capacity_max",
+            MlpMode::Residual,
+            192,
+            config.seed ^ 0x55,
+            config.learning_rate,
+            epsilon,
+            temperature,
+        )?),
+        "tiny_mlp_residual_ms" => Box::new(
+            residual_variant(config, "tiny_mlp_residual_ms", 40, HistoryVariant::MultiScale)?,
+        ),
+        "tiny_mlp_residual_gate" => Box::new(residual_variant(
+            config,
+            "tiny_mlp_residual_gate",
+            40,
+            HistoryVariant::ErrorGate,
+        )?),
+        "tiny_mlp_residual_drift" => Box::new(residual_variant(
+            config,
+            "tiny_mlp_residual_drift",
+            40,
+            HistoryVariant::Drift,
+        )?),
+        "tiny_mlp_residual_combo" => Box::new(residual_variant(
+            config,
+            "tiny_mlp_residual_combo",
+            40,
+            HistoryVariant::Combo,
         )?),
         "pooling" => Box::new(PoolingPolicy::new(
             config.seed ^ 0x99,
@@ -194,6 +224,24 @@ pub fn make_policy(id: &str, config: &PolicyConfig) -> Result<Box<dyn Policy>, S
         }
         other => return Err(format!("unknown candidate {other}")),
     })
+}
+
+fn residual_variant(
+    config: &PolicyConfig,
+    id: &'static str,
+    hidden: usize,
+    variant: HistoryVariant,
+) -> Result<TinyMlpPolicy, String> {
+    Ok(TinyMlpPolicy::new(
+        id,
+        MlpMode::Residual,
+        hidden,
+        config.seed ^ 0x55,
+        config.learning_rate,
+        config.epsilon,
+        config.temperature,
+    )?
+    .with_variant(variant))
 }
 
 fn transformer(config: &PolicyConfig, variant: u8) -> Result<TransformerPolicy, String> {
