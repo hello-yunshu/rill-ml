@@ -1056,6 +1056,7 @@ def build_dev2(
     export = paths["exports"] / "tiny_mlp_residual-1101.export.json"
     trace = paths["exports"] / "tiny_mlp_residual-1101.conformance.json"
     preflight = load(paths["root"] / "preflight-export.json", {}) or {}
+    product = load(paths["root"] / "product" / "integration.json", {}) or {}
     lifecycle = preflight.get("lifecycle") or {}
     resources = preflight.get("resources") or {}
     runtime_alignment = {
@@ -1068,6 +1069,13 @@ def build_dev2(
         "exported_model_loaded": bool(lifecycle.get("exported_model_loaded")),
         "lifecycle_passed": bool(lifecycle.get("passed")),
         "resources_passed": bool(resources.get("passed")),
+        "product_integration": {
+            "path": rel(paths["root"] / "product" / "integration.json"),
+            "passed": bool(product.get("passed")),
+            "conformance_parity": bool(product.get("conformance_parity")),
+            "ipc_available": bool(product.get("ipc_available")),
+            "instances": product.get("instances"),
+        },
         "latency": [
             {
                 "instances": item.get("instances"),
@@ -1265,6 +1273,13 @@ def dev2_report(record: dict[str, Any]) -> str:
             f"- 导出模型可加载：{runtime.get('exported_model_loaded')}；"
             f"生命周期检查：{runtime.get('lifecycle_passed')}；资源检查：{runtime.get('resources_passed')}",
         ]
+        product = runtime.get("product_integration") or {}
+        if product:
+            lines.append(
+                f"- 产品集成：`{product.get('path')}` passed={product.get('passed')}，"
+                f"一致性 parity={product.get('conformance_parity')}，"
+                f"真实子进程 IPC={product.get('ipc_available')}，实例数 {product.get('instances')}"
+            )
         for item in runtime.get("latency") or []:
             lines.append(
                 f"- {item.get('instances')} 实例：决策 P95 "

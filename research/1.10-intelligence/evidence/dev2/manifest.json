@@ -3,7 +3,7 @@
     "id": "DEV2",
     "status": "BLOCKED",
     "path": "DEV2.json",
-    "sha256": "643e00046488d95f0f0bef088799e71b324e2a76cb09ff1ffecb087cb209b9d2",
+    "sha256": "18837ad42e9f68dd807a77579bbf6f609f4b5be529271889bdc67b9309705d8c",
     "evidence": {
       "blocker": "no candidate met the pre-registered selection rule",
       "candidates": [
@@ -1062,6 +1062,13 @@
         "model": "research-artifacts/1.10-intelligence/dev-v16/formal/exports/tiny_mlp_residual-1101.export.json",
         "model_bytes": 32708,
         "model_sha256": "aa381a173fb3894934f5a324d69f4d4f1141bcf0b7448f6cfc502e322ceb50e2",
+        "product_integration": {
+          "conformance_parity": true,
+          "instances": 100,
+          "ipc_available": true,
+          "passed": true,
+          "path": "research-artifacts/1.10-intelligence/dev-v16/product/integration.json"
+        },
         "resources_passed": true,
         "role": "\u8bca\u65ad\u7528\u6700\u4f73\u6b8b\u5dee\u5bfc\u51fa\uff08\u672a\u901a\u8fc7\u9884\u6ce8\u518c\u95e8\u69db\uff0c\u4e0d\u6784\u6210\u51bb\u7ed3\u6216\u4ea4\u4ed8\uff09"
       },
@@ -1086,7 +1093,7 @@
           "tiny_mlp_residual_drift",
           "tiny_mlp_residual_combo"
         ],
-        "decided_at": "2026-12-17T20:41:41Z",
+        "decided_at": "2026-12-17T20:46:36Z",
         "eligible": [],
         "metric": "neural_domain_relative_gain",
         "rejected": [

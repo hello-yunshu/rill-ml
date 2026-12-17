@@ -46,6 +46,8 @@ v1.6 开发轮（`protocol-dev-v16.json` / 1.3.0-dev / `FROZEN_DEV`）已实跑�
 | `data/fixtures/` | 可入库的小型 D01–D11 固定夹具 |
 | `evidence/` | 各门禁证据与清单 |
 | `report/REPORT.md` | 最终报告（结果、阻断、下一步） |
+| `report/REPORT-dev2.md` | v1.6 dev2 单轮开发记录（账本、质量偏差、容量四档、Runtime 对齐） |
+| `report/COMPATIBILITY.md` | Runtime 兼容矩阵与 `rill-incompatibleRuntime` 已证实/假设/待采证分支 |
 
 ## 复现
 

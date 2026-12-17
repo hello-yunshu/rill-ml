@@ -125,6 +125,7 @@
 - 导出：`research-artifacts/1.10-intelligence/dev-v16/formal/exports/tiny_mlp_residual-1101.export.json`（32708 B，SHA-256 `aa381a173fb3…`）
 - 一致性轨迹：`research-artifacts/1.10-intelligence/dev-v16/formal/exports/tiny_mlp_residual-1101.conformance.json`；`cargo test -p rill-runtime --test intelligence_runtime residual_runtime_matches_training_conformance` 通过
 - 导出模型可加载：True；生命周期检查：True；资源检查：True
+- 产品集成：`research-artifacts/1.10-intelligence/dev-v16/product/integration.json` passed=True，一致性 parity=True，真实子进程 IPC=True，实例数 100
 - 1 实例：决策 P95 25.8 µs，学习 P95 16.9 µs
 - 10 实例：决策 P95 26.5 µs，学习 P95 18.5 µs
 - 100 实例：决策 P95 21.4 µs，学习 P95 15.8 µs

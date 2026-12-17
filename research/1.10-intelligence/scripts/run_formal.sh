@@ -403,8 +403,8 @@ cmd_product() {
   local status=0
   local seed
   seed=$(printf '%s\n' $SEEDS | head -1)
-  local model="$A/formal/models/tiny_mlp_residual-final-$seed.export.json"
-  local trace="$A/formal/models/tiny_mlp_residual-final-$seed.conformance.json"
+  local model="${RILLML_PRODUCT_MODEL:-$A/formal/models/tiny_mlp_residual-final-$seed.export.json}"
+  local trace="${RILLML_PRODUCT_TRACE:-$A/formal/models/tiny_mlp_residual-final-$seed.conformance.json}"
   if [ -f "$model" ] && [ -f "$trace" ]; then
     RILLML_RESIDUAL_MODEL="$model" RILLML_RESIDUAL_CONFORMANCE="$trace" \
       cargo test --manifest-path "$ROOT/Cargo.toml" -p rill-runtime --test intelligence_runtime \
