@@ -210,7 +210,8 @@ impl Policy for TinyMlpPolicy {
             "baseline_weights": self.expert.model.weights,
             "updates": self.updates,
         });
-        let digest = crate::generate::sha256_bytes(&serde_json::to_vec(&canonical).unwrap_or_default());
+        let digest =
+            crate::generate::sha256_bytes(&serde_json::to_vec(&canonical).unwrap_or_default());
         Some(serde_json::json!({
             "id": self.id,
             "mode": match self.mode {
@@ -245,7 +246,10 @@ impl Policy for TinyMlpPolicy {
                 return Err("snapshot width does not match the candidate".into());
             }
         }
-        if let Some(count) = state.get("parameter_count").and_then(|value| value.as_u64()) {
+        if let Some(count) = state
+            .get("parameter_count")
+            .and_then(|value| value.as_u64())
+        {
             if count != self.model.parameter_count() as u64 {
                 return Err("snapshot parameter count does not match the candidate".into());
             }

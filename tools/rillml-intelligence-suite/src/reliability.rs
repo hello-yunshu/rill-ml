@@ -129,7 +129,10 @@ pub fn lifecycle(protocol: &Protocol) -> Result<Value, String> {
     wrong_mode["mode"] = json!("direct");
     let wrong_mode_rejected = victim.restore(&wrong_mode).is_err();
     let mut truncated = snapshot.clone();
-    if let Some(values) = truncated.get_mut("parameters").and_then(Value::as_array_mut) {
+    if let Some(values) = truncated
+        .get_mut("parameters")
+        .and_then(Value::as_array_mut)
+    {
         values.pop();
     }
     let short_parameter_vector_rejected = victim.restore(&truncated).is_err();
@@ -231,7 +234,11 @@ fn max_rss_kib() -> u64 {
             status
                 .lines()
                 .find(|line| line.starts_with("VmHWM:"))
-                .and_then(|line| line.split_whitespace().nth(1).and_then(|value| value.parse::<u64>().ok()))
+                .and_then(|line| {
+                    line.split_whitespace()
+                        .nth(1)
+                        .and_then(|value| value.parse::<u64>().ok())
+                })
         })
         .unwrap_or(0)
 }
@@ -274,10 +281,9 @@ pub fn resources(protocol: &Protocol) -> Result<Value, String> {
         for index in 0..instances {
             policies.push(reference(protocol, index as u64)?);
         }
-        let state_bytes =
-            serde_json::to_vec(&verified_snapshot(policies[0].as_ref())?)
-                .map_err(|error| error.to_string())?
-                .len() as u64;
+        let state_bytes = serde_json::to_vec(&verified_snapshot(policies[0].as_ref())?)
+            .map_err(|error| error.to_string())?
+            .len() as u64;
         let mut decision_us = Vec::with_capacity(4096);
         let mut learn_us = Vec::with_capacity(512);
         let mut rng = Rng::new(5);
@@ -327,19 +333,31 @@ pub fn resources(protocol: &Protocol) -> Result<Value, String> {
             [
                 (
                     format!("decision_p95_us@{}", entry["instances"]),
-                    within(caps.max_decision_p95_us, entry["decision_p95_us"].as_f64().unwrap_or(f64::MAX)),
+                    within(
+                        caps.max_decision_p95_us,
+                        entry["decision_p95_us"].as_f64().unwrap_or(f64::MAX),
+                    ),
                 ),
                 (
                     format!("learn_p95_us@{}", entry["instances"]),
-                    within(caps.max_learn_p95_us, entry["learn_p95_us"].as_f64().unwrap_or(f64::MAX)),
+                    within(
+                        caps.max_learn_p95_us,
+                        entry["learn_p95_us"].as_f64().unwrap_or(f64::MAX),
+                    ),
                 ),
                 (
                     format!("state_bytes@{}", entry["instances"]),
-                    within(caps.max_state_bytes as f64, entry["state_bytes"].as_f64().unwrap_or(f64::MAX)),
+                    within(
+                        caps.max_state_bytes as f64,
+                        entry["state_bytes"].as_f64().unwrap_or(f64::MAX),
+                    ),
                 ),
                 (
                     format!("model_bytes@{}", entry["instances"]),
-                    within(caps.max_model_bytes as f64, entry["model_bytes"].as_f64().unwrap_or(f64::MAX)),
+                    within(
+                        caps.max_model_bytes as f64,
+                        entry["model_bytes"].as_f64().unwrap_or(f64::MAX),
+                    ),
                 ),
             ]
         })
@@ -348,8 +366,14 @@ pub fn resources(protocol: &Protocol) -> Result<Value, String> {
     let negatives = [
         within(caps.max_decision_p95_us, caps.max_decision_p95_us + 1.0),
         within(caps.max_learn_p95_us, caps.max_learn_p95_us + 1.0),
-        within(caps.max_state_bytes as f64, caps.max_state_bytes as f64 + 1.0),
-        within(caps.max_model_bytes as f64, caps.max_model_bytes as f64 + 1.0),
+        within(
+            caps.max_state_bytes as f64,
+            caps.max_state_bytes as f64 + 1.0,
+        ),
+        within(
+            caps.max_model_bytes as f64,
+            caps.max_model_bytes as f64 + 1.0,
+        ),
     ];
     let within_budget = checks.iter().all(|(_, ok)| *ok);
     Ok(json!({

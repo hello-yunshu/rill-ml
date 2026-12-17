@@ -418,14 +418,8 @@ mod tests {
     #[test]
     fn families_are_weighted_equally_not_by_volume() {
         // A single heavy family must not dominate: score is the mean of family means.
-        let candidate = points(&[
-            (1, "D01", &[0.9, 0.9, 0.9, 0.9, 0.9]),
-            (1, "D10", &[0.1]),
-        ]);
-        let baseline = points(&[
-            (1, "D01", &[0.5, 0.5, 0.5, 0.5, 0.5]),
-            (1, "D10", &[0.1]),
-        ]);
+        let candidate = points(&[(1, "D01", &[0.9, 0.9, 0.9, 0.9, 0.9]), (1, "D10", &[0.1])]);
+        let baseline = points(&[(1, "D01", &[0.5, 0.5, 0.5, 0.5, 0.5]), (1, "D10", &[0.1])]);
         let comparison = paired_bootstrap("c", "b", "m", &candidate, &baseline, 200, 3);
         // Family means are 0.9 and 0.1 -> candidate score 0.5, baseline 0.3.
         assert!((comparison.mean_candidate - 0.5).abs() < 1e-12);
@@ -434,7 +428,9 @@ mod tests {
 
     #[test]
     fn d10_only_change_leaves_primary_and_neural_scopes_unchanged() {
-        let primary = ["D01", "D02", "D03", "D04", "D05", "D06", "D07", "D08", "D09"];
+        let primary = [
+            "D01", "D02", "D03", "D04", "D05", "D06", "D07", "D08", "D09",
+        ];
         let neural = ["D02", "D03", "D04", "D06"];
         let mut candidate = BTreeMap::new();
         let mut baseline = BTreeMap::new();
@@ -464,12 +460,7 @@ mod tests {
                     )
                 })
                 .collect();
-            seed_score(
-                filtered
-                    .values()
-                    .next()
-                    .expect("seed"),
-            )
+            seed_score(filtered.values().next().expect("seed"))
         };
         let primary_delta = scope_score(&candidate, &primary) - scope_score(&baseline, &primary);
         let neural_delta = scope_score(&candidate, &neural) - scope_score(&baseline, &neural);
