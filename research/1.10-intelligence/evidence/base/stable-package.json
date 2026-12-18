@@ -19,9 +19,9 @@
       "sha256": "ae0b0359cfc2c43ac1ddd19d96690824eb33808b3cb3d6cf4d1760ac3cf34f24"
     },
     {
-      "bytes": 1418,
+      "bytes": 1423,
       "path": "release-plan.toml",
-      "sha256": "d2583b8d81515f796f977aea061a04d276f9c0216fc5150d65ffda499fa2b5b8"
+      "sha256": "4ed7cd40a62a4098ec6d0f1888ed9f6ebf70752ee21b62876685afc0324f5dd6"
     }
   ],
   "files_scanned": 4,
@@ -40,5 +40,5 @@
     "sha256": null
   },
   "schema": "rillml-stable-package-v1",
-  "source_sha": "536f43294b0160bdfe52ffc315c1504a4e9f7e16"
+  "source_sha": "8e46c34c28da747ce657724d75e0d5a308778b29"
 }
