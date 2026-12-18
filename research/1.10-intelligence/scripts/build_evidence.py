@@ -66,7 +66,7 @@ def rel(path: Path) -> str:
 
 def load(path: Path, default: Any = None) -> Any:
     try:
-        return json.loads(path.read_text())
+        return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return default
 
@@ -84,7 +84,7 @@ def write_gate(
     if status == "FAIL" and not payload.get("blocker") and not payload.get("reason"):
         payload["reason"] = "measured result did not meet the pre-registered gate"
     path = EVIDENCE / f"{gate}.json"
-    path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n")
+    path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     record = {
         "id": gate,
         "status": status,
@@ -147,15 +147,15 @@ def status_exit() -> tuple[str, int]:
     """Return a log path and exit code derived from the recorded job status."""
     status = ART / "logs" / "status.txt"
     run_log = ART / "logs" / "run.log"
-    if run_log.is_file() and run_log.read_text().strip():
+    if run_log.is_file() and run_log.read_text(encoding="utf-8").strip():
         failures = [
             line
-            for line in status.read_text().splitlines()
+            for line in status.read_text(encoding="utf-8").splitlines()
             if line.strip() and not line.startswith("0 ")
         ] if status.is_file() else []
         return rel(run_log), 0 if not failures else 1
     if status.is_file():
-        failures = [line for line in status.read_text().splitlines() if line.strip() and not line.startswith("0 ")]
+        failures = [line for line in status.read_text(encoding="utf-8").splitlines() if line.strip() and not line.startswith("0 ")]
         return rel(status), 0 if not failures else 1
     return rel(PROTOCOL), 1
 
@@ -618,7 +618,7 @@ def write_once(path: Path, payload: Any) -> str:
         descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o444)
     except FileExistsError:
         try:
-            existing = json.loads(path.read_text())
+            existing = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             existing = None
         if existing is not None and _stable(existing) == _stable(payload):
@@ -1425,19 +1425,19 @@ def main_dev2(artifacts: Path, repo: Path, protocol_path: Path | None, write: bo
     directory = EVIDENCE / DEV2_EVIDENCE_DIR
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / DEV2_RECORD_NAME
-    path.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
+    path.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     manifest = [
         {
             "id": DEV2_RECORD_NAME.removesuffix(".json"),
             "status": record["status"],
             "path": DEV2_RECORD_NAME,
             "sha256": sha(path),
-            "evidence": json.loads(path.read_text()),
+            "evidence": json.loads(path.read_text(encoding="utf-8")),
         }
     ]
-    (directory / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    (directory / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     REPORT.mkdir(parents=True, exist_ok=True)
-    (REPORT / DEV2_REPORT_FILE).write_text(dev2_report(record))
+    (REPORT / DEV2_REPORT_FILE).write_text(dev2_report(record), encoding="utf-8")
     print(f"{DEV2_LABEL}: {record['status']} round {record['round']} under {record['protocol']}")
     if record.get("blocker"):
         print(f"{DEV2_LABEL} blocker: {record['blocker']}")
@@ -2196,7 +2196,7 @@ def main() -> int:
         "holdout_started": False,
     }
     freeze_path = EVIDENCE / "S5-freeze.json"
-    freeze_path.write_text(json.dumps(freeze, indent=2, sort_keys=True) + "\n")
+    freeze_path.write_text(json.dumps(freeze, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     if not model_digest:
         s5_status = "BLOCKED"
         s5_blocker = "no final candidate model artifact is bound to the freeze"
@@ -2313,7 +2313,7 @@ def main() -> int:
     )
 
     manifest_path = EVIDENCE / "manifest.json"
-    manifest_path.write_text(json.dumps(RECORDS, indent=2) + "\n")
+    manifest_path.write_text(json.dumps(RECORDS, indent=2) + "\n", encoding="utf-8")
 
     # The research-stage record must validate; pre/post are reported honestly.
     research_errors = checker.check(
@@ -2646,7 +2646,7 @@ def write_report(
     if pre_errors:
         lines += ["", "## pre 阶段尚未满足的项", ""]
         lines += [f"- {error}" for error in pre_errors]
-    REPORT.write_text("\n".join(lines) + "\n")
+    REPORT.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

@@ -127,7 +127,7 @@ class PortableLockTest(unittest.TestCase):
         for process in processes:
             process.communicate(timeout=120)
             self.assertEqual(process.returncode, 0, process.stderr)
-        self.assertEqual(target.read_text().splitlines(), ["start", "end", "start", "end"])
+        self.assertEqual(target.read_text(encoding="utf-8").splitlines(), ["start", "end", "start", "end"])
 
     def test_retry_until_release_and_timeout_while_held(self) -> None:
         target = self.root / "held.log"
@@ -191,7 +191,7 @@ class PortableLockTest(unittest.TestCase):
             self.assertEqual(process.returncode, 0, stderr)
             results.append(stdout.strip())
         self.assertEqual(sorted(results), ["ok", "refused"])
-        records = [json.loads(line) for line in ledger.read_text().splitlines() if line.strip()]
+        records = [json.loads(line) for line in ledger.read_text(encoding="utf-8").splitlines() if line.strip()]
         self.assertEqual(len(records), 1)
         self.assertEqual(records[0]["experiment_id"], entry["experiment_id"])
 

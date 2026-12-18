@@ -108,7 +108,7 @@ class PromotionTest(unittest.TestCase):
     def test_api_evidence_parses_the_real_report(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "integration.json"
-            path.write_text(json.dumps(report()))
+            path.write_text(json.dumps(report()), encoding="utf-8")
             evidence = builder.product_api_evidence(path)
         self.assertTrue(evidence["available"], evidence)
 
@@ -125,7 +125,7 @@ class PromotionTest(unittest.TestCase):
         ):
             with tempfile.TemporaryDirectory() as directory:
                 path = Path(directory) / "integration.json"
-                path.write_text(json.dumps(report(**patch)))
+                path.write_text(json.dumps(report(**patch)), encoding="utf-8")
                 evidence = builder.product_api_evidence(path)
             self.assertFalse(evidence["available"], patch)
 

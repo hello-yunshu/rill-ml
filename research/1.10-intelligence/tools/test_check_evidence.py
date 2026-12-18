@@ -27,7 +27,7 @@ def sha(path: Path) -> str:
 
 def write_json(path: Path, payload: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n")
+    path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
 def run_report(candidate: str, seed: int, steps: int, uplift: float) -> dict:
@@ -57,7 +57,7 @@ class Fixture:
         write_json(self.dataset, manifest)
         self.log = root / "artifacts" / "formal.log"
         self.log.parent.mkdir(parents=True, exist_ok=True)
-        self.log.write_text("formal sweep log\n")
+        self.log.write_text("formal sweep log\n", encoding="utf-8")
         self.records: list[dict] = []
 
     def provenance(self, artifact_paths: list[Path]) -> dict:
@@ -320,18 +320,18 @@ class CheckerTests(unittest.TestCase):
 
     def test_empty_evidence(self) -> None:
         records = build(self.root)
-        (self.root / "evidence" / "S1.json").write_text("   \n")
+        (self.root / "evidence" / "S1.json").write_text("   \n", encoding="utf-8")
         self.assert_fails(records, "empty evidence")
 
     def test_digest_mismatch(self) -> None:
         records = build(self.root)
-        (self.root / "evidence" / "D03.json").write_text(json.dumps({"tampered": True}))
+        (self.root / "evidence" / "D03.json").write_text(json.dumps({"tampered": True}), encoding="utf-8")
         self.assert_fails(records, "digest mismatch")
 
     def test_path_outside_root(self) -> None:
         records = build(self.root)
         outside = Path(self.tmp.name).parent / "outside-evidence.json"
-        outside.write_text("{}")
+        outside.write_text("{}", encoding="utf-8")
         records[0]["path"] = str(outside)
         self.assert_fails(records, "outside repository root")
 

@@ -33,7 +33,7 @@ class BaseModeTest(unittest.TestCase):
         self.record = self.root / "BASE.json"
 
     def write(self, payload):
-        self.record.write_text(json.dumps(payload))
+        self.record.write_text(json.dumps(payload), encoding="utf-8")
         return [{"id": "base", "path": self.record.name, "sha256": "", "evidence": payload}]
 
     def test_valid_record_passes(self):
@@ -55,7 +55,7 @@ class BaseModeTest(unittest.TestCase):
 
     def test_artifact_digest_must_match(self):
         artifact = self.root / "preflight.json"
-        artifact.write_text("{}")
+        artifact.write_text("{}", encoding="utf-8")
         payload = json.loads(json.dumps(BASE))
         payload["checks"].append(
             {"name": "preflight", "passed": True, "path": str(artifact), "sha256": "0" * 64}

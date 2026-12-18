@@ -22,7 +22,7 @@ def block(root: Path, records: list[dict], gates: set[str]) -> None:
         record = next(item for item in records if item["id"] == gate)
         path = root / record["path"]
         evidence = {"blocker": "pending " + gate}
-        path.write_text(json.dumps(evidence))
+        path.write_text(json.dumps(evidence), encoding="utf-8")
         record.update(
             status="BLOCKED",
             evidence=evidence,

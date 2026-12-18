@@ -113,7 +113,7 @@ def preflight(artifacts: Path, repo: Path) -> dict:
     path = artifacts / "dev-v17" / "preflight-export.json"
     if not path.is_file():
         return {"name": "preflight", "passed": False, "reason": f"missing {path}"}
-    payload = json.loads(path.read_text())
+    payload = json.loads(path.read_text(encoding="utf-8"))
     sections = {
         key: isinstance(payload.get(key), dict) and payload[key].get("passed") is True
         for key in ("lifecycle", "isolation", "feedback_attacks", "resources")
@@ -155,7 +155,7 @@ def main() -> int:
         "checks": checks,
     }
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
+    args.out.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     manifest = [
         {
             "id": "base",
@@ -165,7 +165,7 @@ def main() -> int:
             "evidence": record,
         }
     ]
-    (args.out.parent / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    (args.out.parent / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     print(f"base acceptance: {record['status']} ({args.out})")
     return 0 if record["status"] == "PASS" else 1
 

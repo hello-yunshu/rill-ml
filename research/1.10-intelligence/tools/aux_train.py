@@ -226,8 +226,7 @@ def main() -> int:
         score_holdout = max(holdout.get("accuracy", 0.0), 1.0 - holdout.get("accuracy", 0.0))
         checkpoint = args.checkpoints / f"aux-weights-{seed}.json"
         checkpoint.write_text(
-            json.dumps({"seed": seed, "features": FEATURES, "weights": weights}, sort_keys=True) + "\n"
-        )
+            json.dumps({"seed": seed, "features": FEATURES, "weights": weights}, sort_keys=True) + "\n", encoding="utf-8")
         runs.append(
             {
                 "seed": seed,
@@ -258,8 +257,8 @@ def main() -> int:
             "selection_sha256": digest(args.selection),
             "shards": len(selection_names),
             "shard_steps": SHARD_STEPS,
-            "generator_sha256": (json.loads((args.samples / "train" / "index.json").read_text()))["generator"],
-            "generator_version": (json.loads((args.samples / "train" / "index.json").read_text()))["version"],
+            "generator_sha256": (json.loads((args.samples / "train" / "index.json").read_text(encoding="utf-8")))["generator"],
+            "generator_version": (json.loads((args.samples / "train" / "index.json").read_text(encoding="utf-8")))["version"],
         },
         "consumption": {
             "read": corpus["read"],
@@ -293,7 +292,7 @@ def main() -> int:
         "seconds": round(time.time() - started, 3),
     }
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n")
+    args.out.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print(json.dumps({k: payload["consumption"][k] for k in ("read", "effective", "missing", "zero_reward")}))
     print(f"aux: {len(runs)} seeds, report {args.out}")
     return 0

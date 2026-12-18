@@ -25,7 +25,7 @@ def sha(path: Path) -> str:
 
 def write_json(path: Path, payload: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n")
+    path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
 def future(days: int = 30) -> str:
@@ -142,10 +142,10 @@ class HoldoutEntryTest(unittest.TestCase):
         self.assertEqual(summary["selected_candidate"], "tiny_mlp_residual")
         self.assertTrue(any(results.iterdir()))
         digest_before = sha(results / entry.RESULT_NAME)
-        self.assertEqual(summary["result_sha256"], json.loads((results / entry.RESULT_NAME).read_text())["result_sha256"])
+        self.assertEqual(summary["result_sha256"], json.loads((results / entry.RESULT_NAME).read_text(encoding="utf-8"))["result_sha256"])
         log = [
             json.loads(line)
-            for line in (self.fixture.artifacts / "holdout" / entry.ACCESS_LOG).read_text().splitlines()
+            for line in (self.fixture.artifacts / "holdout" / entry.ACCESS_LOG).read_text(encoding="utf-8").splitlines()
         ]
         self.assertEqual([item["event"] for item in log], ["registration", "started", "result"])
         self.assertEqual(log[-1]["result_sha256"], summary["result_sha256"])
@@ -179,7 +179,7 @@ class HoldoutEntryTest(unittest.TestCase):
         self.assertTrue(self.fixture.enter()["result_sha256"])
 
     def test_freeze_list_must_bind_five_checkpoints_and_the_delivered_model(self) -> None:
-        payload = json.loads(self.fixture.freeze.read_text())
+        payload = json.loads(self.fixture.freeze.read_text(encoding="utf-8"))
         broken = json.loads(json.dumps(payload))
         broken["checkpoints"].pop(str(SEEDS[-1]))
         write_json(self.fixture.freeze, broken)
@@ -187,7 +187,7 @@ class HoldoutEntryTest(unittest.TestCase):
             self.fixture.enter()
 
         write_json(self.fixture.freeze, payload)
-        (self.fixture.models / f"tiny_mlp_residual-{SEEDS[0]}.json").write_text('{"tampered": true}\n')
+        (self.fixture.models / f"tiny_mlp_residual-{SEEDS[0]}.json").write_text('{"tampered": true}\n', encoding="utf-8")
         with self.assertRaises(entry.HoldoutRefused):
             self.fixture.enter()
 
@@ -231,13 +231,13 @@ class HoldoutEntryTest(unittest.TestCase):
             self.fixture.enter(runner=failing_runner)
         trail = self.fixture.artifacts / "holdout" / entry.FAILURE_NAME
         self.assertTrue(trail.is_file())
-        payload = json.loads(trail.read_text())
+        payload = json.loads(trail.read_text(encoding="utf-8"))
         self.assertIn("suite exited 3", payload["error"])
         self.assertEqual(payload["registration_sha256"], sha(self.fixture.artifacts / "holdout" / "registration" / entry.REGISTRATION_NAME))
         digest_before = sha(trail)
         log = [
             json.loads(line)
-            for line in (self.fixture.artifacts / "holdout" / entry.ACCESS_LOG).read_text().splitlines()
+            for line in (self.fixture.artifacts / "holdout" / entry.ACCESS_LOG).read_text(encoding="utf-8").splitlines()
         ]
         self.assertEqual([item["event"] for item in log], ["registration", "started", "failed"])
         with self.assertRaises(entry.HoldoutRefused):

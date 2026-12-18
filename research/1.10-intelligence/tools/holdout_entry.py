@@ -77,7 +77,7 @@ def load_json(path: Path, label: str) -> dict[str, Any]:
     if not path.is_file():
         raise HoldoutRefused(f"{label}: file missing: {path}")
     try:
-        payload = json.loads(path.read_text())
+        payload = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as error:
         raise HoldoutRefused(f"{label}: unreadable JSON: {error}") from error
     if not isinstance(payload, dict):

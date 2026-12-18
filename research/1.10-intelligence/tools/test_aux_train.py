@@ -81,12 +81,11 @@ class EntryPointTest(unittest.TestCase):
             samples = root / "samples" / "train"
             samples.mkdir(parents=True)
             (samples / "index.json").write_text(
-                json.dumps({"generator": "g" * 64, "version": "1.7.1"})
-            )
+                json.dumps({"generator": "g" * 64, "version": "1.7.1"}), encoding="utf-8")
             module = root / "fake_data.py"
-            module.write_text(FAKE_MODULE.format(records=RECORDS))
+            module.write_text(FAKE_MODULE.format(records=RECORDS), encoding="utf-8")
             selection = root / "selection-abc.json"
-            selection.write_text(json.dumps({"split": "train", "files": {"fake.bin": ["x"]}}))
+            selection.write_text(json.dumps({"split": "train", "files": {"fake.bin": ["x"]}}), encoding="utf-8")
             out = root / "report.json"
             checkpoints = root / "checkpoints"
             result = subprocess.run(
@@ -110,7 +109,7 @@ class EntryPointTest(unittest.TestCase):
                 text=True,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
-            payload = json.loads(out.read_text())
+            payload = json.loads(out.read_text(encoding="utf-8"))
             self.assertEqual(payload["consumption"]["read"], 4)
             self.assertEqual(payload["consumption"]["missing"], 1)
             self.assertEqual(payload["consumption"]["zero_reward"], 1)

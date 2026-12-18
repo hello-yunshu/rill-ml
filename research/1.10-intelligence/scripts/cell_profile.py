@@ -27,7 +27,7 @@ def mean(values):
 
 def load_cell(root: Path, directory: str, candidate: str):
     runs = sorted((root / directory).glob(f"{candidate}-*.json"))
-    return [json.loads(path.read_text()) for path in runs]
+    return [json.loads(path.read_text(encoding="utf-8")) for path in runs]
 
 
 def profile(reports):
@@ -83,7 +83,7 @@ def main() -> int:
         if summary:
             summary["regime"] = regime
             payload["cells"][name] = summary
-    Path(args.out).write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n")
+    Path(args.out).write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print("cells:", ", ".join(sorted(payload["cells"])) or "none")
     return 0
 

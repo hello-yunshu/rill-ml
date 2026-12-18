@@ -239,7 +239,7 @@ def load_run(repo_root: Path, entry: Any, gate: str) -> dict[str, Any]:
     if digest(path) != assert_hex(entry.get("sha256"), gate, "run.sha256"):
         raise EvidenceError(f"{gate}: run digest mismatch")
     try:
-        report = json.loads(path.read_text())
+        report = json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as error:
         raise EvidenceError(f"{gate}: run artifact is not JSON") from error
     if report.get("schema") != "rillml-intelligence-run-v1":
@@ -860,7 +860,7 @@ def main() -> int:
     parser.add_argument("--families", default="D02,D03,D04,D06")
     parser.add_argument("--protocol", type=Path, default=None)
     args = parser.parse_args()
-    manifest = json.loads(args.manifest.read_text())
+    manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
     if not isinstance(manifest, list):
         print("manifest must be a list of gate records")
         return 2

@@ -37,7 +37,7 @@ def sha(path: Path) -> str:
 
 def write_json(path: Path, payload: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n")
+    path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
 def record(
@@ -126,7 +126,7 @@ class LedgerTest(unittest.TestCase):
         self.ledger.write_bytes(self.ledger.read_bytes().rstrip(b"\n"))
         with self.assertRaises(builder.LedgerError):
             builder.read_ledger(self.ledger)
-        self.ledger.write_text("not json\n")
+        self.ledger.write_text("not json\n", encoding="utf-8")
         with self.assertRaises(builder.LedgerError):
             builder.read_ledger(self.ledger)
 
@@ -323,7 +323,7 @@ class Dev2RecordTest(unittest.TestCase):
         self.assertEqual(result["selection"]["selected"], "tiny_mlp_residual")
         freeze = result["freeze_list"]
         self.assertEqual(freeze["sha256"], sha(self.paths["freeze"] / "freeze-list.json"))
-        freeze_payload = json.loads((self.paths["freeze"] / "freeze-list.json").read_text())
+        freeze_payload = json.loads((self.paths["freeze"] / "freeze-list.json").read_text(encoding="utf-8"))
         self.assertEqual(set(freeze_payload["checkpoints"]), {str(seed) for seed in SEEDS})
         self.assertEqual(result["validation_rounds_used"], 1)
 
@@ -331,7 +331,7 @@ class Dev2RecordTest(unittest.TestCase):
         self.build_complete_round()
         builder.main_dev2(self.artifacts, self.repo, self.protocol)
         evidence = self.repo / "research" / "1.10-intelligence" / "evidence" / "dev2"
-        manifest = json.loads((evidence / "manifest.json").read_text())
+        manifest = json.loads((evidence / "manifest.json").read_text(encoding="utf-8"))
         errors = checker.check(
             evidence,
             manifest,
@@ -348,12 +348,12 @@ class Dev2RecordTest(unittest.TestCase):
         self.build_complete_round()
         builder.main_dev2(self.artifacts, self.repo, self.protocol)
         evidence = self.repo / "research" / "1.10-intelligence" / "evidence" / "dev2"
-        manifest = json.loads((evidence / "manifest.json").read_text())
+        manifest = json.loads((evidence / "manifest.json").read_text(encoding="utf-8"))
         stale = checker.check(evidence, manifest, "dev2", repo_root=self.repo, protocol_sha256="f" * 64)
         self.assertTrue(any("stale evidence" in error for error in stale), stale)
-        record_ = json.loads((evidence / "DEV2.json").read_text())
+        record_ = json.loads((evidence / "DEV2.json").read_text(encoding="utf-8"))
         record_["data_version"] = "v1.2"
-        (evidence / "DEV2.json").write_text(json.dumps(record_, indent=2, sort_keys=True) + "\n")
+        (evidence / "DEV2.json").write_text(json.dumps(record_, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         manifest = [
             {
                 "id": "DEV2",
