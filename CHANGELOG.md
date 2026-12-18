@@ -20,23 +20,36 @@ with the Rust-specific convention that 0.x releases may break the public API.
 
 ## [Unreleased]
 
-### Intelligence (1.10.0 candidate)
+Nothing yet.
 
-- Generator `rillml-intelligence-generator-v1.3` fixes two registered data
-  quality defects without touching a threshold or a seed: D09 context-sign
-  amplitude now clears the 0.1 random/oracle gap, and D07 parameter draws that
-  make one action dominant above 0.70 on the pilot stream are rejected. The
-  frozen dev3 split passes every quality gate on all eleven families.
+## [1.10.0] - 2026-12-18
+
+Stable base edition. The neural capability stays an explicitly enabled
+experiment: no candidate met the pre-registered promotion gate, so no
+experimental weight ships in the stable package and the runtime refuses to
+start without `--enabled`.
+
+### Intelligence (1.10.0 candidate, not promoted)
+
+- Generator `rillml-intelligence-generator-v1.3` changes sampling only; no
+  threshold, seed or selection rule moved. D09 now amplifies the context-sign
+  term so the random/oracle gap clears its registered 0.1 floor, and D07 rejects
+  parameter draws whose single-action dominance exceeds 0.70 on the pilot
+  stream (the registered 0.8 gate is unchanged). The frozen dev3 split then
+  passes every quality gate on all eleven families, and the dev3-validation
+  split records one D01 draw at 0.8665 dominance, above the frozen 0.8 gate.
 - Final controlled round: five registered candidates x five paired seeds at
-  1,584,000 interactions on the new dev3 split, then one 6,336,000-interaction
-  confirmation of the best candidate and both L1 references. The 32 KiB
-  residual (`mlp_capacity_small`, 24,144-24,205 exported bytes) reaches
-  +4.75% neural-domain gain over discounted LinUCB (5/5 seeds, 95% lower bound
-  +2.09%). This is below the frozen 5% promotion gate, so **no neural candidate
-  is promoted for 1.10**: the stable base edition is the 1.10.0 candidate and
-  the experimental capability stays off by default. The 64 KiB tier
-  (`mlp_capacity_large`, 45,517 exported bytes) gains +3.29% on the screening
-  budget and is kept as the size reference, not as a promotion candidate.
+  1,584,000 interactions on the dev3 split, plus fifteen 6,336,000-interaction
+  diagnostic runs (best candidate and both L1 references). The registered
+  screening results are +3.33% neural-domain for `tiny_mlp_residual` (5/5 seeds,
+  95% lower bound +0.53%), +3.37% for `mlp_capacity_small` (+0.55%) and +3.29%
+  for `mlp_capacity_large` (+0.51%); the capacity table reports +0.04% for the
+  32 KiB tier (3/5, -0.09%) and -0.04% for the 64 KiB tier (2/5, -0.12%). Every
+  one of them is below the frozen 5% promotion gate, so **no neural candidate is
+  promoted for 1.10**. The full-budget diagnostic analysis was written outside
+  the repository and is not registered evidence, so this release cites no
+  full-budget gain; re-running `scripts/run_formal.sh dev3` regenerates and
+  archives it before any such number may be used.
 - The dev3-validation split contains an independent D01 draw with a 0.8665
   single-action dominance, above the frozen 0.8 gate, so the round cannot be
   used for promotion and no validation run was spent. A future round must apply
@@ -47,17 +60,48 @@ with the Rust-specific convention that 0.x releases may break the public API.
   zero rewards). Missing rewards performed zero updates; the generic corpus is
   shape- and semantics-incompatible with the native 24-feature/six-action task,
   so no migrated weights are produced.
-- Evidence tooling now uses one portable cross-process lock (`fcntl` on POSIX,
+
+### Acceptance and evidence
+
+- The stable-base gate now has a reviewed, versioned specification
+  (`rillml-base-acceptance-v2`) that fixes the ten required items instead of
+  letting the checked manifest declare its own list: default-off, bad-model
+  rejection, legacy state migration, restart recovery, corrupt-state rollback,
+  upgrade/rollback, preflight, stable-package isolation, API/protocol
+  compatibility and the reviewed security profile. Missing, duplicated,
+  unknown, mistyped, stale or artifact-reusing records fail closed, and
+  `--expect-source-sha` rejects evidence produced from another revision.
+- `base_acceptance.py` now proves that each cargo test actually ran: the
+  summary line must report exactly one passing, zero failed, zero ignored and
+  zero measured test, so a mistyped test name or a zero-match filter fails
+  instead of passing on exit code 0. The default-off check runs the runtime with
+  every other argument valid and asserts no state was written.
+- The base preflight is regenerated from the committed protocol and archived at
+  `research/1.10-intelligence/evidence/base/preflight.json`, so a clean
+  workspace can re-verify it without any private artifact. The staged stable
+  package is scanned by content, with renamed-copy (`.dat`) and
+  extension-swap (`.bin`) negative cases.
+- The dev3 report generator no longer emits dev2 labels, a "0 KiB baseline"
+  tier, a 256 KiB residue or an `h40` annotation; capacity rows name the
+  registered byte tiers, the diagnostic export is named from the record, and a
+  statistics-scope section states the comparison, denominator, budget and the
+  family sets behind each number.
+- Evidence tooling keeps one portable cross-process lock (`fcntl` on POSIX,
   `msvcrt` on Windows) for the run ledger and the Holdout access log, with
   concurrency, timeout and killed-writer regressions. The public API baseline
   is regenerated and `cargo semver-checks` passes for all stable crates against
   every historical baseline.
-- Real-data replay (private workspace only): Mira 60-minute two-stage MAE
-  0.996941 versus 1.284810 flat, 30-minute best model 0.635402 versus 0.550000
-  flat, so the 30-minute horizon falls back to the flat rate. OpenWrt replay
-  keeps historical learning-parameter state `UNKNOWN` and proves the reward
-  contract with an instrumented replay instead: missing reward 0 calls,
-  explicit zero reward exactly 1 update.
+- CI wording is now literal: the pull request's commit-level status is 44
+  required check runs across the six merged workflows, while the run-level view
+  of run 50251114022 is 21 success / 20 skipped. Skipped jobs (including the
+  scheduled extended fuzz and the protected release jobs) are not passes and are
+  never counted as release evidence.
+- Private real-data replay is not part of this repository. The Mira and OpenWrt
+  diagnostics ran in a private workspace and no measured error value, model or
+  record from that data is published here; only the generic method is
+  documented. The OpenWrt replay keeps historical learning-parameter state
+  `UNKNOWN` and proves the reward contract with an instrumented replay instead:
+  missing reward 0 calls, explicit zero reward exactly 1 update.
 
 ### Security
 
@@ -1854,6 +1898,7 @@ by River but implemented independently.
   `HashMap<String, f64>`.
 
 [Unreleased]: https://github.com/hello-yunshu/rill-ml/compare/v1.9.0...HEAD
+[1.10.0]: https://github.com/hello-yunshu/rill-ml/releases/tag/v1.10.0
 [1.9.0]: https://github.com/hello-yunshu/rill-ml/releases/tag/v1.9.0
 [1.5.6]: https://github.com/hello-yunshu/rill-ml/releases/tag/v1.5.6
 [1.5.5]: https://github.com/hello-yunshu/rill-ml/releases/tag/v1.5.5

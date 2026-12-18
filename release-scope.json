@@ -1,6 +1,6 @@
 {
   "schema": "rillml-release-scope-v1",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "status": "FROZEN",
   "stable_crates": [
     "rill-handler-api",
@@ -149,102 +149,102 @@
   ],
   "release_files": [
     {
-      "path": "crates/rill-handler-api-1.9.0.crate",
+      "path": "crates/rill-handler-api-1.10.0.crate",
       "asset_id": "crate:rill-handler-api",
       "github_release": false
     },
     {
-      "path": "crates/rill-runtime-protocol-1.9.0.crate",
+      "path": "crates/rill-runtime-protocol-1.10.0.crate",
       "asset_id": "crate:rill-runtime-protocol",
       "github_release": false
     },
     {
-      "path": "crates/rill-ml-1.9.0.crate",
+      "path": "crates/rill-ml-1.10.0.crate",
       "asset_id": "crate:rill-ml",
       "github_release": false
     },
     {
-      "path": "crates/rill-runtime-1.9.0.crate",
+      "path": "crates/rill-runtime-1.10.0.crate",
       "asset_id": "crate:rill-runtime",
       "github_release": false
     },
     {
-      "path": "rill-runtime-1.9.0-linux-x86_64",
+      "path": "rill-runtime-1.10.0-linux-x86_64",
       "asset_id": "runtime:x86_64-unknown-linux-gnu",
       "github_release": true
     },
     {
-      "path": "rill-runtime-1.9.0-linux-x86_64-musl",
+      "path": "rill-runtime-1.10.0-linux-x86_64-musl",
       "asset_id": "runtime:x86_64-unknown-linux-musl",
       "github_release": true
     },
     {
-      "path": "rill-runtime-1.9.0-linux-aarch64",
+      "path": "rill-runtime-1.10.0-linux-aarch64",
       "asset_id": "runtime:aarch64-unknown-linux-gnu",
       "github_release": true
     },
     {
-      "path": "rill-runtime-1.9.0-linux-aarch64-musl",
+      "path": "rill-runtime-1.10.0-linux-aarch64-musl",
       "asset_id": "runtime:aarch64-unknown-linux-musl",
       "github_release": true
     },
     {
-      "path": "rill-runtime-1.9.0-linux-riscv64-musl",
+      "path": "rill-runtime-1.10.0-linux-riscv64-musl",
       "asset_id": "runtime:riscv64gc-unknown-linux-musl",
       "github_release": true
     },
     {
-      "path": "rill-runtime-1.9.0-linux-armv7-musl",
+      "path": "rill-runtime-1.10.0-linux-armv7-musl",
       "asset_id": "runtime:armv7-unknown-linux-musleabihf",
       "github_release": true
     },
     {
-      "path": "rill-runtime-1.9.0-linux-i686-musl",
+      "path": "rill-runtime-1.10.0-linux-i686-musl",
       "asset_id": "runtime:i686-unknown-linux-musl",
       "github_release": true
     },
     {
-      "path": "rill-runtime-1.9.0-windows-x86_64.exe",
+      "path": "rill-runtime-1.10.0-windows-x86_64.exe",
       "asset_id": "runtime:x86_64-pc-windows-msvc",
       "github_release": true
     },
     {
-      "path": "rill-runtime-1.9.0-windows-aarch64.exe",
+      "path": "rill-runtime-1.10.0-windows-aarch64.exe",
       "asset_id": "runtime:aarch64-pc-windows-msvc",
       "github_release": true
     },
     {
-      "path": "rill-runtime-1.9.0-macos-aarch64",
+      "path": "rill-runtime-1.10.0-macos-aarch64",
       "asset_id": "runtime:aarch64-apple-darwin",
       "github_release": true
     },
     {
-      "path": "rill-runtime-1.9.0-linux-riscv64",
+      "path": "rill-runtime-1.10.0-linux-riscv64",
       "asset_id": "runtime:riscv64gc-unknown-linux-gnu",
       "github_release": true
     },
     {
-      "path": "rill-runtime-1.9.0-linux-loongarch64",
+      "path": "rill-runtime-1.10.0-linux-loongarch64",
       "asset_id": "runtime:loongarch64-unknown-linux-gnu",
       "github_release": true
     },
     {
-      "path": "rill-runtime-1.9.0-freebsd-x86_64",
+      "path": "rill-runtime-1.10.0-freebsd-x86_64",
       "asset_id": "runtime:x86_64-unknown-freebsd",
       "github_release": true
     },
     {
-      "path": "rill-runtime-1.9.0-ohos-aarch64",
+      "path": "rill-runtime-1.10.0-ohos-aarch64",
       "asset_id": "runtime:aarch64-unknown-linux-ohos",
       "github_release": true
     },
     {
-      "path": "example-default-1.9.0.rillpack",
+      "path": "example-default-1.10.0.rillpack",
       "asset_id": "model:example-default",
       "github_release": true
     },
     {
-      "path": "echo-handler-1.9.0.rillhandler",
+      "path": "echo-handler-1.10.0.rillhandler",
       "asset_id": "handler:echo-handler",
       "github_release": true
     },
@@ -259,22 +259,22 @@
       "github_release": true
     },
     {
-      "path": "rill-ml-1.9.0.cdx.json",
+      "path": "rill-ml-1.10.0.cdx.json",
       "asset_id": "sbom:cyclonedx",
       "github_release": true
     },
     {
-      "path": "rill-ml-1.9.0.spdx.json",
+      "path": "rill-ml-1.10.0.spdx.json",
       "asset_id": "sbom:spdx",
       "github_release": true
     },
     {
-      "path": "rill-runtime-1.9.0-licenses.tar.gz",
+      "path": "rill-runtime-1.10.0-licenses.tar.gz",
       "asset_id": "licenses:runtime",
       "github_release": true
     },
     {
-      "path": "rill-runtime-1.9.0-macos-aarch64.unsigned.json",
+      "path": "rill-runtime-1.10.0-macos-aarch64.unsigned.json",
       "asset_id": "metadata:macos-unsigned",
       "github_release": true
     }

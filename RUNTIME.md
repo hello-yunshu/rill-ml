@@ -62,6 +62,24 @@ rill-runtime serve \
 回退到内置 handler。`--builtin-handler linear-regression` 是保留的、已弃用
 兼容路径。
 
+### 实验开关（1.10.0）
+
+神经增强运行时 `rill-intelligence-runtime` 在 1.10.0 是**默认关闭的实验能力**，稳定安装包不
+包含实验权重：
+
+```bash
+rill-intelligence-runtime \
+  --enabled \
+  --model <export.json> --model-sha256 <sha256> \
+  --state-dir <state>
+```
+
+- 缺少 `--enabled` 时进程以退出码 2 拒绝启动，且不写入任何状态；这是默认安装的行为。
+- 模型摘要不符、状态损坏、决策上下文缺失都会拒绝；快照在损坏时保留上一份可用状态。
+- 关闭实验（不传 `--enabled` 或回退 1.9.0 二进制）即回到稳定行为；旧 schema 状态的迁移
+  与回滚由 `research/1.10-intelligence/evidence/base/BASE.json` 逐项验证。
+- 1.10.0 没有晋升任何神经候选（未达预注册 5% 门槛），因此不要把实验数值当作产品收益。
+
 ## IPC 协议版本
 
 - API v1（0.5.0 起）：握手返回 runtime 与 model 身份，不包含 handler 字段。

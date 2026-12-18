@@ -4,10 +4,12 @@ import importlib.util
 import json
 from pathlib import Path
 import tempfile
+import tomllib
 import unittest
 
 
 ROOT = Path(__file__).resolve().parents[2]
+VERSION = tomllib.loads((ROOT / "release-plan.toml").read_text())["stable"]["version"]
 SPEC = importlib.util.spec_from_file_location(
     "release_lock", ROOT / "scripts/release_lock.py")
 release_lock = importlib.util.module_from_spec(SPEC)
@@ -60,7 +62,7 @@ class ReleaseLockTests(unittest.TestCase):
         doc = json.loads((ROOT / "release-control.json").read_text())
         self.assertIn(doc["release_enabled"], (True, False))
         self.assertEqual(doc["schema"], release_lock.SCHEMA)
-        self.assertEqual(doc["target_version"], "1.9.0")
+        self.assertEqual(doc["target_version"], VERSION)
         self.assertIs(doc["protected_prepare_required"], True)
         self.assertIs(doc["protected_publish_required"], True)
 

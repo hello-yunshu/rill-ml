@@ -11,20 +11,33 @@
 v1.7.1 收官轮（`protocol-dev-v17.json` / 1.4.0-dev / `FROZEN_DEV`）已实跑，结论见
 [report/REPORT-dev3.md](report/REPORT-dev3.md)：
 
-- 数据质量缺陷已修复并登记：生成器 `rillml-intelligence-generator-v1.3` 放大 D09 上下文
-  符号项（dev3 gap 0.1276，旧 0.0976），并对 D07 参数抽样拒绝单动作支配 >0.70 的退化抽样
-  （dev3 dominance 0.3201，旧 0.9264）。阈值、种子与选择规则未改；dev3 全部 11 个 family
-  通过冻结质量门。
-- 受控训练：5 个注册候选 × 5 个配对种子 × 1,584,000 步筛选（25 次），再对最优候选与两个
-  L1 参照各跑 5 个种子 × 6,336,000 步（15 次）。32 KiB 残差（h24，导出 24,144–24,205 B）
-  神经域相对 `discounted_linucb` +4.75%（5/5，95% 下界 +2.09%），未达 5% 晋升门槛；
-  64 KiB（h64，dev3 导出 45,517 B）同样未达标。**1.10 不晋升神经能力**，稳定基础版
-  作为 1.10.0 候选，实验能力默认关闭。
+- 生成器 `rillml-intelligence-generator-v1.3` 只改抽样，不改门槛：D07 参数抽样新增
+  「单动作支配 >0.70 的抽样直接拒绝」（登记阈值仍是 0.8），D09 放大上下文符号项以满足
+  0.1 的随机/oracle 差距下限。种子、阈值（0.8 / 0.1 / 信息增益 0.05）与选择规则均未改。
+  改动的效果由 dev3 质量门禁登记：dev3 split 的 11 个 family 全部通过（`passed=true`），
+  dev3-validation 只有 D01 单动作支配 0.8665 超过 0.8 阈值（见
+  [evidence/dev3/DEV3.json](evidence/dev3/DEV3.json) 的 `data_quality`）。需要逐 family 实测值时，
+  用 `scripts/run_formal.sh dev3` 从冻结协议重算，本目录不另存手工数字。
+- 受控训练：5 个注册候选 × 5 个配对种子 × 1,584,000 步筛选（25 次），另有 15 次
+  6,336,000 步全预算诊断（最优候选与两个 L1 参照各 5 个种子）。**没有任何候选达到预注册的
+  5% 晋升门槛**，登记在案的筛选结果是 `tiny_mlp_residual` 神经域 +3.33%（5/5，95% 下界
+  +0.53%）、`mlp_capacity_small` +3.37%（5/5，+0.55%）、`mlp_capacity_large` +3.29%
+  （5/5，+0.51%）；容量档同口径为 32 KiB +0.04%（3/5，-0.09%）、64 KiB -0.04%（2/5，
+  95% 下界 -0.12%）。全预算诊断的分析产物没有归档进证据树（生成器此前把它写到了
+  仓库外的临时目录），因此本目录**不引用任何全预算数字**；需要时用
+  `scripts/run_formal.sh dev3` 重新产生并归档后才能引用。
+- 由此 **1.10 不晋升神经能力**：稳定基础版作为 1.10.0 候选，实验能力默认关闭，稳定安装包
+  不含实验权重（见 [evidence/base/BASE.json](evidence/base/BASE.json) 的
+  `no_experimental_model_shipped`）。
 - dev3-validation 中 D01 独立抽样出现 0.8665 单动作支配（>0.8 冻结门槛），因此该轮不能用于
   晋升，也未消耗验证运行；下一轮必须把参数平衡保护扩展到所有 family 后才能冻结候选。
 - 辅助合成数据首批 2,000,000 步经 selection 适配器真实消费（有效 1,892,131、缺失 107,869、
   合法零奖励 946,378），缺失奖励 0 次更新；特征/动作/奖励语义与原生 24 特征 6 动作任务不
   兼容，未做强制映射或迁移权重。
+- 稳定基础版有独立的验收路径 `tools/base_acceptance.py`（证据 `evidence/base/`，schema
+  `rillml-base-acceptance-v2`）：默认关闭、坏模型拒绝、旧状态迁移、重启恢复、损坏状态回退、
+  升级回滚、preflight、正式包隔离、API/协议兼容与安全 profile 共 10 项。preflight 由仓库内
+  提交的协议重新生成并归档，不依赖仓库外的私有产物。
 - Runtime 反馈闭环、SemVer 与公开 API 基线、Windows 跨进程锁、资源与真实子进程调用链均已
   复验；正式 Holdout 仍封存，未提前使用。
 
@@ -39,14 +52,18 @@ v1.7.1 收官轮（`protocol-dev-v17.json` / 1.4.0-dev / `FROZEN_DEV`）已实�
 | `protocol/protocol.json` | 冻结协议（SHA-256 `70537a6a…87607c`）：数据规模、种子、候选、预算、阈值 |
 | `recovery/RECOVERY_AUDIT.json` | 研究代码恢复审计与不可恢复项 |
 | `scripts/run_formal.sh` | 正式实验编排（5 路并行，只读 train split） |
-| `tools/check_evidence.py` | 证据检查器（结构 + 语义字段，fail-closed） |
+| `tools/check_evidence.py` | 证据检查器（结构 + 语义字段，fail-closed）；`--mode base` 使用受审查的 `rillml-base-acceptance-v2` 必需项规范 |
 | `tools/test_check_evidence.py` | 检查器正负例测试（34 个） |
+| `tools/base_acceptance.py` | 稳定基础版独立验收：10 项必需项、严格 cargo 测试解析、可复现 preflight、正式包隔离 |
+| `tools/test_base_mode.py` | 基础版门禁正负例（含「自造 checks 清单」复现、测试名拼错、制品复用、路径越界、旧代码树） |
 | `tools/test_stage_acceptance.py` | 阶段验收回归（pre 允许未来发布项显式延后，post 仍要求全通过） |
 | `tools/test_promotion.py` | 晋升资格负例（仅神经域过线、产品未过线、区间跨零、缺种子、错误模型、报告缺失） |
 | `scripts/cell_profile.py` | 四格验证单元的冷启动/稳态/最差块/恢复/最差组摘要 |
 | `data/fixtures/` | 可入库的小型 D01–D11 固定夹具 |
 | `evidence/` | 各门禁证据与清单 |
+| `evidence/base/` | 稳定基础版验收记录、可复现 preflight 与正式包清单（不依赖私有产物） |
 | `report/REPORT.md` | 最终报告（结果、阻断、下一步） |
+| `report/REPORT-dev3.md` | v1.7.1 dev3 单轮开发记录（账本、质量偏差、容量档、Runtime 对齐、统计口径） |
 | `report/REPORT-dev2.md` | v1.6 dev2 单轮开发记录（账本、质量偏差、容量四档、Runtime 对齐） |
 | `report/COMPATIBILITY.md` | Runtime 兼容矩阵与 `rill-incompatibleRuntime` 已证实/假设/待采证分支 |
 
@@ -93,10 +110,27 @@ scripts/run_formal.sh all
 python3 tools/check_evidence.py evidence/manifest.json \
   --root evidence --repo-root ../.. --mode research --protocol protocol/protocol.json
 python3 -m unittest discover -s tools -p "test_*.py"
+
+# 7. 稳定基础版验收（10 项必需项；preflight 由提交的协议重新生成并归档）
+python3 tools/base_acceptance.py --repo ../.. \
+  --out evidence/base/BASE.json
+python3 tools/check_evidence.py evidence/base/manifest.json \
+  --root evidence/base --repo-root ../.. --mode base \
+  --expect-source-sha "$(git -C ../.. rev-parse HEAD)"
 ```
+
+基础版记录绑定两件事：生成时的源码 SHA（`--expect-source-sha`，发布前用最终 SHA 复验）和
+**代码树摘要**（`code_tree_sha256`，覆盖 `crates/`、`src/`、`scripts/`、`models/`、`tools/` 等
+发行代码路径）。因此只有文档或证据提交不会让记录失效，而任何影响发行代码的改动都会让旧记录
+被拒绝——不需要靠人记住重新生成。
 
 语料与研究输出落在 `research-artifacts/1.10-intelligence/`（已 gitignore，可再生），不进入
 发行资产，也不作为训练产物的唯一副本。
+
+> 复验边界：`base` 门禁（`evidence/base/`）只用仓库内提交的协议与源码即可复验；
+> L1/L2/L3、C*、D* 等研究门禁按设计绑定 `research-artifacts/` 里的运行产物，干净工作区需要
+> 先按上面的步骤重新生成这些产物才能复验。发行判断以受审查的 `base` 门禁与发布门禁为准，
+> 研究门禁只用于记录实验结论。
 
 ## 真实数据（私有离线诊断，不入库）
 

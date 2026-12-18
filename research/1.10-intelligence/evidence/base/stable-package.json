@@ -1,0 +1,36 @@
+{
+  "build_profile": "debug",
+  "default_model_present": true,
+  "experimental_weights": [],
+  "files": [
+    {
+      "bytes": 252,
+      "path": "models/example-default/manifest.json",
+      "sha256": "5c9d9c75c68cb59f73240d3e69d2fafa6f911bf0f20f95b81c5cddfb3a3688d6"
+    },
+    {
+      "bytes": 92,
+      "path": "models/example-default/model.json",
+      "sha256": "755bf4f7f248ba38d9397a0223b338471c13afca08aaa77caee80c9c7bdbd472"
+    },
+    {
+      "bytes": 583,
+      "path": "models/example-default/PROVENANCE.md",
+      "sha256": "ae0b0359cfc2c43ac1ddd19d96690824eb33808b3cb3d6cf4d1760ac3cf34f24"
+    },
+    {
+      "bytes": 875,
+      "path": "release-plan.toml",
+      "sha256": "2c12ec5fdcfc3d5094170f71992e483d78d7c0cddd0d40e9c60903b8a15473a9"
+    }
+  ],
+  "files_scanned": 4,
+  "negative_extension_hits": [
+    "residual-weights.bin"
+  ],
+  "negative_renamed_hits": [
+    "residual-weights.dat"
+  ],
+  "schema": "rillml-stable-package-v1",
+  "source_sha": "b3f46b84455b416a7e155282a4f240e11cb40089"
+}

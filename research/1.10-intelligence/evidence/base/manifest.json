@@ -3,62 +3,141 @@
     "id": "base",
     "status": "PASS",
     "path": "BASE.json",
-    "sha256": "e1bbf8109699f4451a7be605dbfea222d01617983c1f020191b1ba4a0fc143e2",
+    "sha256": "03d54498f45cc8a4b9a4f64120a9966211694b3c6e1af5ab219df6d815e2d1aa",
     "evidence": {
-      "schema": "rillml-base-acceptance-v1",
+      "schema": "rillml-base-acceptance-v2",
       "gate": "base",
       "status": "PASS",
-      "generated_at": "2026-12-18T07:24:02Z",
+      "generated_at": "2026-12-18T09:10:58Z",
+      "provenance": {
+        "source_sha": "b3f46b84455b416a7e155282a4f240e11cb40089",
+        "build_id": "base-b3f46b84455b-20261218T091058Z",
+        "toolchain": "rustc 1.96.0 (ac68faa20 2026-05-25)",
+        "platform": "x86_64-unknown-linux-gnu",
+        "generated_at": "2026-12-18T09:10:58Z",
+        "package": "research/1.10-intelligence/evidence/base/stable-package.json",
+        "package_sha256": "67022f2386efa3851d43f058f255b0e2113175498fc6ac90575eb79979f1156b",
+        "code_tree_sha256": "484c332a97f1d42ae896b37f7992a9bf6be25ce8c9cd9074dca37a15eb675d4a"
+      },
       "checks": [
         {
           "name": "default_off",
           "passed": true,
+          "arguments_complete": true,
+          "state_written": false,
           "exit_code": 2,
+          "command": "/workspace/rill-ml-nsdjxtmt/target/debug/rill-intelligence-runtime --model /workspace/rill-ml-nsdjxtmt/models/example-default/model.json --model-sha256 755bf4f7f248ba38d9397a0223b338471c13afca08aaa77caee80c9c7bdbd472 --state-dir /tmp/tmp1afdyqhv/state",
           "message": "error: intelligence runtime requires --enabled (explicit opt-in)"
         },
         {
-          "command": "cargo test -p rill-runtime --test intelligence_runtime bad_model_digest_fails_closed -- --exact",
-          "exit_code": 0,
+          "name": "bad_model_digest_fails_closed",
           "passed": true,
-          "output": [
-            "",
-            "\u001b[1m\u001b[92m    Finished\u001b[0m `test` profile [unoptimized + debuginfo] target(s) in 7.99s",
-            "\u001b[1m\u001b[92m     Running\u001b[0m tests/intelligence_runtime.rs (target/debug/deps/intelligence_runtime-185b2cb30a7e929a)"
+          "commands": [
+            "cargo test -p rill-runtime --test intelligence_runtime bad_model_digest_fails_closed -- --exact"
           ],
-          "name": "bad_model_digest_fails_closed"
+          "test_names": [
+            "bad_model_digest_fails_closed"
+          ],
+          "metrics": [
+            {
+              "exit_code": 0,
+              "passed": 1,
+              "failed": 0,
+              "ignored": 0,
+              "measured": 0,
+              "filtered_out": 9
+            }
+          ]
         },
         {
-          "command": "cargo test -p rill-runtime --test intelligence_runtime legacy_state_migrates_to_the_current_schema -- --exact",
-          "exit_code": 0,
+          "name": "legacy_state_migrates",
           "passed": true,
-          "output": [
-            "",
-            "\u001b[1m\u001b[92m    Finished\u001b[0m `test` profile [unoptimized + debuginfo] target(s) in 5.40s",
-            "\u001b[1m\u001b[92m     Running\u001b[0m tests/intelligence_runtime.rs (target/debug/deps/intelligence_runtime-185b2cb30a7e929a)"
+          "commands": [
+            "cargo test -p rill-runtime --test intelligence_runtime legacy_state_migrates_to_the_current_schema -- --exact"
           ],
-          "name": "legacy_state_migrates"
+          "test_names": [
+            "legacy_state_migrates_to_the_current_schema"
+          ],
+          "metrics": [
+            {
+              "exit_code": 0,
+              "passed": 1,
+              "failed": 0,
+              "ignored": 0,
+              "measured": 0,
+              "filtered_out": 9
+            }
+          ]
         },
         {
-          "command": "cargo test -p rill-runtime --test intelligence_runtime real_process_restart_preserves_learning -- --exact",
-          "exit_code": 0,
+          "name": "restart_preserves_learning",
           "passed": true,
-          "output": [
-            "",
-            "\u001b[1m\u001b[92m    Finished\u001b[0m `test` profile [unoptimized + debuginfo] target(s) in 5.26s",
-            "\u001b[1m\u001b[92m     Running\u001b[0m tests/intelligence_runtime.rs (target/debug/deps/intelligence_runtime-185b2cb30a7e929a)"
+          "commands": [
+            "cargo test -p rill-runtime --test intelligence_runtime real_process_restart_preserves_learning -- --exact"
           ],
-          "name": "restart_preserves_learning"
+          "test_names": [
+            "real_process_restart_preserves_learning"
+          ],
+          "metrics": [
+            {
+              "exit_code": 0,
+              "passed": 1,
+              "failed": 0,
+              "ignored": 0,
+              "measured": 0,
+              "filtered_out": 9
+            }
+          ]
         },
         {
-          "command": "cargo test -p rill-runtime --test intelligence_runtime corrupt_state_is_rejected_and_previous_good_is_kept -- --exact",
-          "exit_code": 0,
+          "name": "corrupt_state_keeps_previous_good",
           "passed": true,
-          "output": [
-            "",
-            "\u001b[1m\u001b[92m    Finished\u001b[0m `test` profile [unoptimized + debuginfo] target(s) in 5.41s",
-            "\u001b[1m\u001b[92m     Running\u001b[0m tests/intelligence_runtime.rs (target/debug/deps/intelligence_runtime-185b2cb30a7e929a)"
+          "commands": [
+            "cargo test -p rill-runtime --test intelligence_runtime corrupt_state_is_rejected_and_previous_good_is_kept -- --exact"
           ],
-          "name": "corrupt_state_keeps_previous_good"
+          "test_names": [
+            "corrupt_state_is_rejected_and_previous_good_is_kept"
+          ],
+          "metrics": [
+            {
+              "exit_code": 0,
+              "passed": 1,
+              "failed": 0,
+              "ignored": 0,
+              "measured": 0,
+              "filtered_out": 9
+            }
+          ]
+        },
+        {
+          "name": "upgrade_rollback",
+          "passed": true,
+          "commands": [
+            "cargo test -p rill-runtime --test intelligence_runtime legacy_state_migrates_to_the_current_schema -- --exact",
+            "cargo test -p rill-runtime --test intelligence_runtime corrupt_state_is_rejected_and_previous_good_is_kept -- --exact"
+          ],
+          "test_names": [
+            "legacy_state_migrates_to_the_current_schema",
+            "corrupt_state_is_rejected_and_previous_good_is_kept"
+          ],
+          "metrics": [
+            {
+              "exit_code": 0,
+              "passed": 1,
+              "failed": 0,
+              "ignored": 0,
+              "measured": 0,
+              "filtered_out": 9
+            },
+            {
+              "exit_code": 0,
+              "passed": 1,
+              "failed": 0,
+              "ignored": 0,
+              "measured": 0,
+              "filtered_out": 9
+            }
+          ]
         },
         {
           "name": "preflight",
@@ -69,16 +148,39 @@
             "feedback_attacks": true,
             "resources": true
           },
-          "path": "research-artifacts/1.10-intelligence/dev-v17/preflight-export.json",
-          "sha256": "6517b441bcccb5ffda6af5c0fc66e684dce196d4d03539d6361359283fedf241"
+          "path": "research/1.10-intelligence/evidence/base/preflight.json",
+          "sha256": "c765962c4e5a6b16f5f25b8ecc87b973077bb79132913034eb233d9b544ef0f0",
+          "reproduce": "tools/rillml-intelligence-suite/target/release/rillml-intelligence-suite reliability --protocol research/1.10-intelligence/protocol/protocol.json --out research/1.10-intelligence/evidence/base/preflight.json",
+          "verifiable_without_private_inputs": true,
+          "inputs": {
+            "protocol": "research/1.10-intelligence/protocol/protocol.json",
+            "protocol_sha256": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c"
+          }
         },
         {
           "name": "no_experimental_model_shipped",
           "passed": true,
-          "files": [
-            "models/example-default/manifest.json",
-            "models/example-default/model.json"
-          ]
+          "package": "research/1.10-intelligence/evidence/base/stable-package.json",
+          "package_sha256": "67022f2386efa3851d43f058f255b0e2113175498fc6ac90575eb79979f1156b",
+          "files_scanned": 4,
+          "experimental_weights": [],
+          "default_model_present": true,
+          "renamed_copy_rejected": true,
+          "extension_swap_rejected": true
+        },
+        {
+          "name": "api_protocol_compat",
+          "passed": true,
+          "command": "python3 scripts/check_wit_abi.py",
+          "exit_code": 0,
+          "output_digest": "d28a848df9e8bb3377a7d060271cdec8546ac9894be973f3c49e1511381b9c21"
+        },
+        {
+          "name": "security_profile",
+          "passed": true,
+          "command": "python3 scripts/check_runtime_security_profile.py --target x86_64-unknown-linux-gnu",
+          "exit_code": 0,
+          "output_digest": "e5ff9d65f5d5b6862bd6b6e7df0f1e0c6b68d78370077cb1f5328681984e3fb8"
         }
       ]
     }

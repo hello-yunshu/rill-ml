@@ -92,6 +92,106 @@ DEV2_PROTOCOL_NAME = "protocol-dev-v16.json"
 DEV2_SEEDS = [1101, 2202, 3303, 4404, 5505]
 KNOWN_GATES = REQUIRED_PRE | REQUIRED_POST | {"DEV2", "DEV3"}
 MODES = ("research", "pre", "post", "dev2", "dev3", "base")
+
+# --------------------------------------------------------------------- base spec
+# The stable-base gate has a reviewed, versioned specification. The required
+# items are fixed here instead of being read from the record under test, so a
+# record cannot decide for itself what "passing" means. Bump BASE_SCHEMA when a
+# reviewed change lands; older records then fail until they are regenerated.
+BASE_SCHEMA = "rillml-base-acceptance-v2"
+BASE_PLATFORMS = {
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-unknown-linux-musl",
+    "aarch64-unknown-linux-musl",
+    "x86_64-apple-darwin",
+    "aarch64-apple-darwin",
+    "x86_64-pc-windows-msvc",
+    "aarch64-pc-windows-msvc",
+}
+BASE_TEST_TARGET = "intelligence_runtime"
+BASE_CARGO_TESTS: dict[str, tuple[str, ...]] = {
+    "bad_model_digest_fails_closed": ("bad_model_digest_fails_closed",),
+    "legacy_state_migrates": ("legacy_state_migrates_to_the_current_schema",),
+    "restart_preserves_learning": ("real_process_restart_preserves_learning",),
+    "corrupt_state_keeps_previous_good": (
+        "corrupt_state_is_rejected_and_previous_good_is_kept",
+    ),
+    # Upgrade (schema migration) and rollback (previous-good restore) must both
+    # be proven by the same production code path that serves requests.
+    "upgrade_rollback": (
+        "legacy_state_migrates_to_the_current_schema",
+        "corrupt_state_is_rejected_and_previous_good_is_kept",
+    ),
+}
+BASE_PREFLIGHT_SECTIONS = ("lifecycle", "isolation", "feedback_attacks", "resources")
+BASE_REVIEWED_COMMANDS = {
+    "api_protocol_compat": "python3 scripts/check_wit_abi.py",
+    "security_profile": (
+        "python3 scripts/check_runtime_security_profile.py "
+        "--target x86_64-unknown-linux-gnu"
+    ),
+}
+BASE_PREFLIGHT_COMMAND = (
+    "tools/rillml-intelligence-suite/target/release/rillml-intelligence-suite "
+    "reliability --protocol research/1.10-intelligence/protocol/protocol.json "
+    "--out research/1.10-intelligence/evidence/base/preflight.json"
+)
+BASE_REQUIRED = (
+    {"default_off"}
+    | set(BASE_CARGO_TESTS)
+    | {"preflight", "no_experimental_model_shipped"}
+    | set(BASE_REVIEWED_COMMANDS)
+)
+BASE_RECORD_FIELDS = {"schema", "gate", "status", "generated_at", "provenance", "checks"}
+# The acceptance record binds the code tree it measured, not a commit id alone:
+# documentation or evidence commits that follow must not invalidate it, while
+# any change to shipped code, packaging inputs or the release contract must.
+BASE_CODE_PATHS = (
+    "Cargo.toml",
+    "Cargo.lock",
+    "crates",
+    "src",
+    "scripts",
+    "models",
+    "tools",
+    "handlers",
+    "schemas",
+    "tests",
+    "conformance",
+    "benches",
+    "examples",
+    "platform-support.toml",
+    "state-schema-manifest.toml",
+    "release-plan.toml",
+    "release-scope.json",
+    "release-control.json",
+)
+
+
+def code_tree_digest(repo_root: Path) -> str:
+    """SHA-256 over every shipped source file's path and content digest."""
+    import subprocess
+
+    result = subprocess.run(
+        ["git", "ls-files", "-z", "--", *BASE_CODE_PATHS],
+        cwd=repo_root,
+        capture_output=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        raise EvidenceError("cannot enumerate the code tree (git ls-files failed)")
+    entries = [item for item in result.stdout.split(b"\0") if item]
+    hasher = hashlib.sha256()
+    for entry in sorted(entries):
+        path = repo_root / entry.decode("utf-8")
+        if not path.is_file():
+            continue
+        hasher.update(entry)
+        hasher.update(b"\0")
+        hasher.update(path.read_bytes())
+        hasher.update(b"\0")
+    return hasher.hexdigest()
 ALLOWED_STATUS = {"PASS", "FAIL", "BLOCKED", "NOT_RUN"}
 MIN_TRAIN_INTERACTIONS = 6_336_000
 MIN_NEURAL_INTERACTIONS = 1_584_000
@@ -778,30 +878,229 @@ def access_count(evidence: dict[str, Any]) -> int:
     return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0
 
 
-def check_base(records: list[dict[str, Any]], repo_root: Path) -> list[str]:
-    """Validate the independent stable-base acceptance record."""
-    errors: list[str] = []
+def check_base(
+    records: list[dict[str, Any]],
+    root: Path,
+    repo_root: Path | None = None,
+    expected_source_sha: str | None = None,
+) -> list[str]:
+    """Validate the stable-base acceptance record against the reviewed spec.
+
+    The record is evidence, not a specification: every required item, its type
+    and the exact command/test it must have run come from ``BASE_*`` above.
+    Missing, duplicated, unknown, mistyped or stale items are all rejected.
+    """
     if len(records) != 1:
         return [f"base: expected exactly one record, found {len(records)}"]
+    repo = (repo_root or root).resolve()
     record = records[0]
-    payload = record.get("evidence") if isinstance(record.get("evidence"), dict) else record
-    if payload.get("schema") != "rillml-base-acceptance-v1":
-        errors.append("base: unexpected schema")
-    if payload.get("status") != "PASS":
-        errors.append("base: acceptance did not pass")
+    errors: list[str] = []
+    try:
+        if record.get("id") != "base":
+            raise EvidenceError("record id must be 'base'")
+        payload = record.get("evidence")
+        if not isinstance(payload, dict) or not payload:
+            raise EvidenceError("inline evidence missing")
+        archived_path = resolve_inside(root, record.get("path"), "base.path")
+        if digest(archived_path) != assert_hex(record.get("sha256"), "base", "sha256"):
+            raise EvidenceError("archived record digest mismatch")
+        archived = json.loads(archived_path.read_text(encoding="utf-8"))
+        if archived != payload:
+            raise EvidenceError("inline evidence is not the archived record")
+        if record.get("status") != payload.get("status"):
+            raise EvidenceError("manifest status disagrees with the archived record")
+        if payload.get("status") != "PASS":
+            raise EvidenceError("acceptance did not pass")
+        if payload.get("schema") != BASE_SCHEMA:
+            raise EvidenceError(f"schema must be the reviewed {BASE_SCHEMA}")
+        assert_finite(payload)
+        check_base_provenance(payload, repo, expected_source_sha)
+        check_base_checks(payload, repo)
+    except EvidenceError as error:
+        errors.append(f"base: {error}")
+    except (KeyError, TypeError, OSError, ValueError) as error:
+        errors.append(f"base: malformed record: {error}")
+    return errors
+
+
+def check_base_provenance(
+    payload: dict[str, Any], repo: Path, expected_source_sha: str | None
+) -> None:
+    provenance = payload.get("provenance")
+    if not isinstance(provenance, dict) or not provenance:
+        raise EvidenceError("provenance binding missing")
+    source_sha = assert_hex(provenance.get("source_sha"), "base", "source_sha", (40, 64))
+    if expected_source_sha:
+        assert_hex(expected_source_sha, "base", "expected_source_sha", (40, 64))
+        if source_sha != expected_source_sha:
+            raise EvidenceError("stale acceptance record (source SHA differs from HEAD)")
+    for key in ("build_id", "toolchain", "platform"):
+        if not isinstance(provenance.get(key), str) or not provenance[key].strip():
+            raise EvidenceError(f"provenance.{key} missing")
+    if provenance["platform"] not in BASE_PLATFORMS:
+        raise EvidenceError(f"unregistered platform {provenance['platform']!r}")
+    generated = provenance.get("generated_at")
+    if not isinstance(generated, str) or not generated.endswith("Z"):
+        raise EvidenceError("provenance.generated_at must be an ISO-8601 UTC stamp")
+    from datetime import datetime, timedelta, timezone
+
+    try:
+        moment = datetime.strptime(generated, "%Y-%m-%dT%H:%M:%SZ").replace(
+            tzinfo=timezone.utc
+        )
+    except ValueError as error:
+        raise EvidenceError("provenance.generated_at is not parseable") from error
+    if moment > datetime.now(timezone.utc) + timedelta(days=1):
+        raise EvidenceError("provenance.generated_at is in the future")
+    package = resolve_inside(repo, provenance.get("package"), "base.package")
+    if digest(package) != assert_hex(
+        provenance.get("package_sha256"), "base", "package_sha256"
+    ):
+        raise EvidenceError("package digest mismatch")
+    recorded_tree = assert_hex(
+        provenance.get("code_tree_sha256"), "base", "code_tree_sha256"
+    )
+    if code_tree_digest(repo) != recorded_tree:
+        raise EvidenceError("stale acceptance record (shipped code changed since generation)")
+
+
+def check_base_checks(payload: dict[str, Any], repo: Path) -> None:
     checks = payload.get("checks")
     if not isinstance(checks, list) or not checks:
-        return errors + ["base: no checks recorded"]
+        raise EvidenceError("no checks recorded")
+    names: list[str] = []
+    artifacts: dict[str, str] = {}
     for item in checks:
-        if not isinstance(item, dict) or item.get("passed") is not True:
-            errors.append(f"base: check failed: {item.get('name') if isinstance(item, dict) else item}")
-        if isinstance(item, dict) and item.get("sha256"):
-            path = Path(item.get("path", ""))
-            if not path.is_absolute():
-                path = repo_root / path
-            if not path.is_file() or digest(path) != item["sha256"]:
-                errors.append(f"base: artifact digest mismatch for {item.get('name')}")
-    return errors
+        if not isinstance(item, dict):
+            raise EvidenceError("check entry must be an object")
+        name = item.get("name")
+        if not isinstance(name, str) or not name:
+            raise EvidenceError("check without a name")
+        names.append(name)
+    duplicates = sorted({name for name in names if names.count(name) > 1})
+    if duplicates:
+        raise EvidenceError(f"duplicate checks: {','.join(duplicates)}")
+    unknown = sorted(set(names) - BASE_REQUIRED)
+    if unknown:
+        raise EvidenceError(f"unknown checks not in the reviewed spec: {','.join(unknown)}")
+    missing = sorted(BASE_REQUIRED - set(names))
+    if missing:
+        raise EvidenceError(f"missing required checks: {','.join(missing)}")
+    by_name = {item["name"]: item for item in checks}
+    for name, item in by_name.items():
+        if item.get("passed") is not True:
+            raise EvidenceError(f"check failed: {name}")
+        if name == "default_off":
+            check_base_default_off(item)
+        elif name in BASE_CARGO_TESTS:
+            check_base_cargo_test(name, item)
+        elif name == "preflight":
+            artifacts.update(check_base_preflight(item, repo))
+        elif name == "no_experimental_model_shipped":
+            artifacts.update(check_base_package(item, repo))
+        else:
+            check_base_command(name, item)
+    reused = sorted({path for path in artifacts.values() if list(artifacts.values()).count(path) > 1})
+    if reused:
+        raise EvidenceError(f"artifact reused by more than one check: {','.join(reused)}")
+
+
+def check_base_default_off(item: dict[str, Any]) -> None:
+    if item.get("arguments_complete") is not True:
+        raise EvidenceError("default_off must run with every other argument valid")
+    if item.get("state_written") is not False:
+        raise EvidenceError("default_off wrote state without the explicit opt-in")
+    if item.get("exit_code") in (0, None):
+        raise EvidenceError("default_off did not fail closed")
+    message = item.get("message")
+    if not isinstance(message, str) or "requires --enabled" not in message:
+        raise EvidenceError("default_off failed for a reason other than the missing opt-in")
+
+
+def check_base_cargo_test(name: str, item: dict[str, Any]) -> None:
+    tests = BASE_CARGO_TESTS[name]
+    commands = item.get("commands")
+    if not isinstance(commands, list) or len(commands) != len(tests):
+        raise EvidenceError(f"{name} must record exactly {len(tests)} reviewed command(s)")
+    recorded = item.get("test_names")
+    if recorded != list(tests):
+        raise EvidenceError(f"{name} does not name the reviewed test(s)")
+    for command, test in zip(commands, tests):
+        expected = (
+            f"cargo test -p rill-runtime --test {BASE_TEST_TARGET} {test} -- --exact"
+        )
+        if command != expected:
+            raise EvidenceError(f"{name} command does not match the reviewed invocation")
+    metrics = item.get("metrics")
+    if not isinstance(metrics, list) or len(metrics) != len(tests):
+        raise EvidenceError(f"{name} cargo metrics missing")
+    for entry in metrics:
+        if not isinstance(entry, dict):
+            raise EvidenceError(f"{name} cargo metrics malformed")
+        if entry.get("exit_code") != 0:
+            raise EvidenceError(f"{name} cargo test exited non-zero")
+        if entry.get("passed") != 1 or entry.get("failed") != 0:
+            raise EvidenceError(f"{name} did not run exactly one passing test")
+        if entry.get("ignored") != 0 or entry.get("measured") != 0:
+            raise EvidenceError(f"{name} test was ignored or measured away")
+        if not isinstance(entry.get("filtered_out"), int) or entry["filtered_out"] < 0:
+            raise EvidenceError(f"{name} filtered-out count missing")
+
+
+def check_base_preflight(item: dict[str, Any], repo: Path) -> dict[str, str]:
+    if item.get("reproduce") != BASE_PREFLIGHT_COMMAND:
+        raise EvidenceError("preflight reproduce command is not the reviewed one")
+    if item.get("verifiable_without_private_inputs") is not True:
+        raise EvidenceError("preflight still depends on private inputs")
+    inputs = item.get("inputs")
+    if not isinstance(inputs, dict) or not inputs.get("protocol_sha256"):
+        raise EvidenceError("preflight inputs are not declared")
+    protocol = resolve_inside(repo, inputs.get("protocol"), "base.preflight.protocol")
+    if digest(protocol) != assert_hex(
+        inputs.get("protocol_sha256"), "base", "protocol_sha256"
+    ):
+        raise EvidenceError("preflight protocol digest mismatch")
+    artifact = resolve_inside(repo, item.get("path"), "base.preflight")
+    if digest(artifact) != assert_hex(item.get("sha256"), "base", "preflight.sha256"):
+        raise EvidenceError("preflight artifact digest mismatch")
+    payload = json.loads(artifact.read_text(encoding="utf-8"))
+    if payload.get("schema") != "rillml-intelligence-preflight-v1":
+        raise EvidenceError("preflight artifact schema mismatch")
+    sections = item.get("sections")
+    if not isinstance(sections, dict):
+        raise EvidenceError("preflight sections missing")
+    for section in BASE_PREFLIGHT_SECTIONS:
+        if sections.get(section) is not True:
+            raise EvidenceError(f"preflight section {section} did not pass")
+        if not isinstance(payload.get(section), dict) or payload[section].get("passed") is not True:
+            raise EvidenceError(f"preflight artifact does not prove {section}")
+    return {"preflight": str(item.get("path"))}
+
+
+def check_base_package(item: dict[str, Any], repo: Path) -> dict[str, str]:
+    archive = resolve_inside(repo, item.get("package"), "base.package")
+    if digest(archive) != assert_hex(item.get("package_sha256"), "base", "package_sha256"):
+        raise EvidenceError("staged package digest mismatch")
+    scanned = item.get("files_scanned")
+    if not isinstance(scanned, int) or scanned < 1:
+        raise EvidenceError("staged package was not scanned")
+    if item.get("experimental_weights"):
+        raise EvidenceError("the stable package ships experimental weights")
+    if item.get("default_model_present") is not True:
+        raise EvidenceError("the stable package lost its default model")
+    for key in ("renamed_copy_rejected", "extension_swap_rejected"):
+        if item.get(key) is not True:
+            raise EvidenceError(f"the isolation scanner missed a {key} negative case")
+    return {"package": str(item.get("package"))}
+
+
+def check_base_command(name: str, item: dict[str, Any]) -> None:
+    if item.get("command") != BASE_REVIEWED_COMMANDS[name]:
+        raise EvidenceError(f"{name} command is not the reviewed one")
+    if item.get("exit_code") != 0:
+        raise EvidenceError(f"{name} exited non-zero")
+    if not isinstance(item.get("output_digest"), str) or len(item["output_digest"]) != 64:
+        raise EvidenceError(f"{name} output digest missing")
 
 
 def check(
@@ -811,10 +1110,11 @@ def check(
     repo_root: Path | None = None,
     families: set[str] | None = None,
     protocol_sha256: str | None = None,
+    expected_source_sha: str | None = None,
 ) -> list[str]:
     stage = normalize_mode(mode)
     if stage == "base":
-        return check_base(records, (repo_root or root).resolve())
+        return check_base(records, root, repo_root, expected_source_sha)
     required = required_for(stage)
     repo = (repo_root or root).resolve()
     family_set = set(families or [f"D{i:02}" for i in range(1, 12)])
@@ -859,6 +1159,11 @@ def main() -> int:
     parser.add_argument("--repo-root", type=Path, default=None)
     parser.add_argument("--families", default="D02,D03,D04,D06")
     parser.add_argument("--protocol", type=Path, default=None)
+    parser.add_argument(
+        "--expect-source-sha",
+        default=None,
+        help="base mode: reject a record generated from another source revision",
+    )
     args = parser.parse_args()
     manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
     if not isinstance(manifest, list):
@@ -877,6 +1182,7 @@ def main() -> int:
         repo_root=args.repo_root,
         families=set(args.families.split(",")) if args.families else None,
         protocol_sha256=protocol_sha,
+        expected_source_sha=args.expect_source_sha,
     )
     if errors:
         print("\n".join(errors))

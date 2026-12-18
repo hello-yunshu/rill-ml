@@ -736,6 +736,7 @@ def dev2_paths(artifacts: Path) -> dict[str, Path]:
         "screening": root / "formal" / "screening",
         "capacity": root / "formal" / "capacity",
         "finalist": root / "formal" / "finalist",
+        "full": root / "formal" / "full",
         "models": root / "formal" / "models",
         "exports": root / "formal" / "exports",
         "analysis": root / "analysis",
@@ -1063,7 +1064,7 @@ def build_dev2(
             for baseline in ("strong_simple", "discounted_linucb")
             if baseline != selected
         ]:
-            collect("full", name, paths["finalist"], DEV2_SPLIT, full_steps)
+            collect("full", name, paths["full"], DEV2_SPLIT, full_steps)
 
     freeze_list: dict[str, Any] | None = None
     freeze_note = "not written"
@@ -1089,8 +1090,19 @@ def build_dev2(
             problems.append(f"{split_name}: data quality report missing")
             continue
         deviations = []
+        measured = []
         for family in report.get("families") or []:
-            missed = [name for name, ok in (family.get("checks") or {}).items() if not ok]
+            checks = family.get("checks") or {}
+            missed = [name for name, ok in checks.items() if not ok]
+            measured.append(
+                {
+                    "family": family.get("family"),
+                    "passed": not missed,
+                    "random_oracle_gap": family.get("random_oracle_gap"),
+                    "dominant_action_share": family.get("dominant_action_share"),
+                    "effective_feedback_rate": family.get("effective_feedback_rate"),
+                }
+            )
             if missed:
                 deviations.append(
                     {
@@ -1106,6 +1118,7 @@ def build_dev2(
                 "split": split_name,
                 "passed": bool(report.get("passed")),
                 "deviations": deviations,
+                "families": measured,
             }
         )
 
@@ -1298,6 +1311,29 @@ def dev2_report(record: dict[str, Any]) -> str:
         "",
         "> 未改阈值、未重抽 split。偏差只作诊断记录；晋升判定仍按神经域双 5% 门槛执行。",
         "",
+        "### 关键 family 实测",
+        "",
+        "| split | family | 随机/oracle 差距 | 单动作支配 | 通过 |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    metrics_rows = 0
+    for item in record.get("data_quality") or []:
+        for family in item.get("families") or []:
+            if family.get("family") not in {"D01", "D07", "D09"}:
+                continue
+            gap = family.get("random_oracle_gap")
+            dominance = family.get("dominant_action_share")
+            metrics_rows += 1
+            lines.append(
+                f"| `{item['split']}` | {family['family']} | "
+                f"{f'{gap:.4f}' if isinstance(gap, (int, float)) else '—'} | "
+                f"{f'{dominance:.4f}' if isinstance(dominance, (int, float)) else '—'} | "
+                f"{family.get('passed')} |"
+            )
+    if not metrics_rows:
+        lines.append("| — | — | — | — | 本轮记录未保存逐 family 实测 |")
+    lines += [
+        "",
         "## 候选（筛选，5 配对种子）",
         "",
         "| 实验 | 候选 | 种子 | 轮次 | 预算 | 看过结果 | 重试自 | 制品 SHA-256 |",
@@ -1336,31 +1372,40 @@ def dev2_report(record: dict[str, Any]) -> str:
         lines.append(f"- 未入选：`{item['candidate']}` — {item['reason']}{detail}")
     capacity_rows = record.get("capacity") or []
     runtime = record.get("runtime_alignment") or {}
+    tier_limits = sorted({row["limit_bytes"] for row in capacity_rows if row["limit_bytes"]})
     if capacity_rows:
         lines += [
             "",
-            "## 容量四档（dev2，5 种子，导出文件字节）",
+            f"## 容量档（{DEV2_LABEL} 轮，5 配对种子，导出文件字节）",
             "",
             "| 档位 | 候选 | 导出字节 | 上限 | 相对增益 | 胜出 | 95% 下界 | 决策/学习 P95 µs |",
             "| --- | --- | --- | --- | --- | --- | --- | --- |",
         ]
         for row in capacity_rows:
+            tier = (
+                f"{row['limit_bytes'] // 1024} KiB"
+                if row["limit_bytes"]
+                else "基线（无模型）"
+            )
             lines.append(
-                f"| {row['limit_bytes'] // 1024} KiB | `{row['candidate']}` | "
+                f"| {tier} | `{row['candidate']}` | "
                 f"{row['export_bytes'] if row['export_bytes'] is not None else '—'} | {row['limit_bytes']} | "
                 f"{row['relative_delta'] * 100:+.2f}% | {row['seed_wins']}/{row['seed_total']} | "
                 f"{row['relative_ci_low'] * 100:+.2f}% | "
                 f"{(row['decision_p95_us'] or 0):.0f}/{(row['learn_p95_us'] or 0):.0f} |"
             )
-        lines += [
-            "",
-            "> 256 KiB 档没有独立成员：单隐层上限 `MAX_HIDDEN=192` 的最大导出落在 128 KiB 内；"
-            "要形成 >128 KiB 的独立结构只能填充或提升硬上限，均未获批准。",
-        ]
-        if (runtime.get("model_bytes") or 1 << 30) <= 32768:
+        if tier_limits:
+            lines += [
+                "",
+                f"> 本轮注册的容量档上限为 {', '.join(f'{value // 1024} KiB' for value in tier_limits)}；"
+                "未注册的更高档位没有独立成员（单隐层上限 `MAX_HIDDEN=192` 的最大导出落在 128 KiB 内，"
+                "要形成更大的独立结构只能填充或提升硬上限，均未获批准），因此不产生更高档位的结论。",
+            ]
+        if runtime.get("model_bytes"):
             lines.append(
-                f"> 基准残差 h40 的实际导出为 {runtime['model_bytes']} B，也在 32 KiB 上限内；"
-                "但它同样未达 5% 门槛，因此不构成可交付的容量结论。"
+                f"> 诊断导出 `{Path(runtime.get('model') or '').name}` 的实际大小为 "
+                f"{runtime['model_bytes']} B，档位按导出字节数归入上表；它同样未达 5% 门槛，"
+                "因此不构成可交付的容量结论。"
             )
     if runtime:
         lines += [
@@ -1407,8 +1452,18 @@ def dev2_report(record: dict[str, Any]) -> str:
         "",
         "## 边界",
         "",
-        "- 开发轮只用 dev2 / dev2-validation 两个新 split；正式 Holdout 保持封存（`holdout_contacted=false`）。",
-        "- 旧 6.336M 记录不重算；本文件与 `evidence/manifest.json` 分开登记。",
+        "- 开发轮只用 " + f"`{DEV2_SPLIT}` / `{DEV2_VALIDATION_SPLIT}` 两个新 split；"
+        "正式 Holdout 保持封存（`holdout_contacted=false`）。",
+        f"- 旧 6.336M 记录不重算；本文件与 `evidence/manifest.json` 分开登记。",
+        "",
+        "## 统计口径",
+        "",
+        f"- 筛选对照：预注册候选 vs `discounted_linucb`（神经域）与 `strong_simple`（产品主指标）；"
+        f"预算 {record.get('screening_budget')} 交互步/种子，5 个配对模型种子。",
+        "- 相对增益 =（候选均值 − 基线均值）/ 基线均值；均值先按 block、再按 family 等权、最后按种子等权。",
+        "- 95% 下界 = 分层配对 bootstrap（种子→family→block，10,000 次重采样）；胜出按配对种子的候选均值比较。",
+        "- 容量档的对照基线是 `strong_simple`，只在导出字节不超过档位上限时计入结论。",
+        "- 统计范围：神经域 = D02/D03/D04/D06 四个 family；产品主指标 = 9 个 primary family。",
     ]
     if record.get("blocker"):
         lines += ["", "## 阻断", "", f"- {record['blocker']}"]

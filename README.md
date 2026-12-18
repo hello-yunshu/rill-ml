@@ -189,7 +189,7 @@ cargo add rill-ml --features serde
 因此 `cargo install rill-runtime` 行为与官方 GitHub 二进制一致。如需 WASM-free 构建：
 `cargo install rill-runtime --no-default-features`（无法加载 `.rillhandler`）。
 
-版本号跟随 `[workspace.package].version`，可通过 `cargo metadata` 或 [`CHANGELOG.md`](CHANGELOG.md) 查询当前发布版本。当前 Stable 组版本为 `1.9.0`，Preview 组为 `0.15.0`。
+版本号跟随 `[workspace.package].version`，可通过 `cargo metadata` 或 [`CHANGELOG.md`](CHANGELOG.md) 查询当前发布版本。当前 Stable 组版本为 `1.10.0`，Preview 组为 `0.15.0`。
 
 **环境要求：** Rust 1.94+（Edition 2024），无需 nightly。
 
@@ -388,6 +388,15 @@ stable release-index contract
 
 Stable crate 的公共 API 由 `api-baseline/` 记录并由 CI 中的 `cargo-semver-checks` 强制。不要因为定位/文档升级而强行推进 2.0：只有真实 API / ABI / wire / state schema breaking change 才进入 2.0。完整政策见 [`STABILITY.md`](STABILITY.md)。
 
+### 1.10.0 稳定基础版与实验开关
+
+1.10.0 交付的是**稳定基础版**：Rust Core、Runtime、IPC v1/v2、完整 `rill-pack`、Zig 专用打包工具，以及已验证的基础策略与反馈能力。神经增强（TinyMLP residual）是默认关闭的实验能力，稳定安装包不包含任何实验权重。
+
+- 显式启用（实验）：`rill-intelligence-runtime --enabled --model <export.json> --model-sha256 <sha256> --state-dir <dir>`；缺少 `--enabled` 时进程以退出码 2 拒绝启动。模型摘要不符、状态损坏或决策上下文缺失同样拒绝。
+- 未晋升：没有任何候选达到预注册的 5% 门槛（证据与口径见 [`research/1.10-intelligence/README.md`](research/1.10-intelligence/README.md)），因此 1.10.0 不把实验收益写成产品收益。
+- 降级与回滚：关闭实验能力（不传 `--enabled`，或回退到 1.9.0 二进制）即回到稳定行为；状态目录中的快照在损坏时被拒绝并保留上一份可用状态；旧 schema 状态的迁移与回滚都在 `research/1.10-intelligence/evidence/base/BASE.json` 的稳定基础版验收中逐项验证。
+- 已知限制：L2 神经域未通过；dev3-validation 的 D01 质量异常（单动作支配 0.8665 > 0.8）；独立 Holdout 未开启；真实设备未确认；Mira 私有真实数据回放不在本仓库发布；OpenWrt 现场兼容问题未宣称已解决。
+
 ## 13. 路线图
 
 RillML 遵循真实需求驱动的路线图。完整规划参见 [`ROADMAP.md`](ROADMAP.md)，1.x 兼容性承诺参见 [`STABILITY.md`](STABILITY.md)。
@@ -410,6 +419,8 @@ RillML 遵循真实需求驱动的路线图。完整规划参见 [`ROADMAP.md`](
 - **v1.5.2** — 将 OpenWrt Performance Manager adapter 移交消费者仓库，RillML 保留通用运行时与兼容读取边界。
 - **v1.5.3** — 收敛 Linux musl 支持矩阵、平台声明注册表与 Stable 发布索引边界。
 - **v1.5.5** — 增加 OHOS ARM64 release-only 构建与产物身份验证；因缺少真机证据不列入支持。
+- **v1.9.0** — 产品范围收敛：稳定 Rust Core/Runtime/Handler API/协议与完整 `rill-pack`，发布准入与受保护 PREPARE/PUBLISH 两阶段流程。
+- **v1.10.0** — 稳定基础版交付：独立的基础版验收门禁（默认关闭、坏模型拒绝、旧状态迁移、重启恢复、损坏状态回退、升级回滚、preflight、正式包隔离、API/协议兼容、安全 profile），证据检查器改为 research/pre/post 三阶段 fail-closed；神经增强保留为默认关闭的实验能力，未晋升。
 
 当前 1.x 不实现完整深度学习；未来方向是"冻结的神经编码器 + RillML 在线自适应头"（如 DL embedding → LinearRegression / LogisticRegression / LinUCB / Bandit → online adaptation），并在架构上预留 `inference-provider` 抽象。RillML 不应变成 PyTorch/tinygrad 的替代品。
 

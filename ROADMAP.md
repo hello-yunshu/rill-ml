@@ -4,7 +4,7 @@
 > 本规划强调“真实需求驱动、可靠性优先、逐步扩展”，不以完整复制 River 为目标。
 > 品牌与命名规范见 [`docs/NAMING.md`](docs/NAMING.md)。
 
-> 当前基线（2026-12-15）：Stable `1.9.0`，Preview `0.15.0`。当前
+> 当前基线（2026-12-18）：Stable `1.10.0`，Preview `0.15.0`。当前
 > `1.5.x` 历史线已包含 Stateful Runtime qualification、Linux/musl 支持收敛、
 > OpenWrt 集成边界，以及 OHOS ARM64 release-only 产物资格；OHOS 尚未因
 > 缺少真机执行证据而列入 Core 或 Runtime 支持。已完成版本的详细变更见
