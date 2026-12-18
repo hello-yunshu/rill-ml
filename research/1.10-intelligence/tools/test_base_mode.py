@@ -274,6 +274,21 @@ class BaseModeTest(unittest.TestCase):
         )
         self.assertTrue(any("stale" in error for error in errors), errors)
 
+    def test_missing_recorded_commit_names_the_shallow_clone_cause(self) -> None:
+        # `pull_request` checks out a shallow synthetic merge commit; the
+        # recorded SHA is then absent and "stale record" would hide the cause.
+        payload = json.loads(json.dumps(self.payload))
+        payload["provenance"]["source_sha"] = "1" * 40
+        records = self.write(payload)
+        errors = checker.check(
+            self.record_path.parent,
+            records,
+            mode="base",
+            repo_root=self.repo,
+            expected_source_sha=self.git("rev-parse", "HEAD"),
+        )
+        self.assertTrue(any("not in this clone" in error for error in errors), errors)
+
     def test_source_sha_from_an_older_docs_commit_is_accepted(self) -> None:
         # The record cannot name the commit that contains it: an ancestor with an
         # unchanged code tree must still satisfy `--expect-source-sha HEAD`.

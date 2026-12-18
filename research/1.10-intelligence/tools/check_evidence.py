@@ -992,6 +992,19 @@ def _same_code_tree(repo: Path, older: str, newer: str) -> bool:
     """True when *older* is an ancestor of *newer* with no shipped-code change."""
     import subprocess
 
+    present = subprocess.run(
+        ["git", "cat-file", "-e", f"{older}^{{commit}}"],
+        cwd=repo,
+        check=False,
+        capture_output=True,
+    )
+    if present.returncode != 0:
+        # Fail closed, but say why: a shallow clone cannot resolve the recorded
+        # commit, so "stale record" would be a misleading diagnosis.
+        raise EvidenceError(
+            f"stale acceptance record: recorded source commit {older} is not in "
+            "this clone (shallow checkout? fetch the full history before checking)"
+        )
     ancestor = subprocess.run(
         ["git", "merge-base", "--is-ancestor", older, newer],
         cwd=repo,

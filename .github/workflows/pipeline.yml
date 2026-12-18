@@ -168,6 +168,13 @@ jobs:
       - uses: actions/checkout@v7 # v7
         with:
           persist-credentials: false
+          # The base acceptance record is bound to the shipped code tree of an
+          # earlier commit; `--expect-source-sha` verifies that commit is an
+          # ancestor with a byte-identical code tree. That check needs the real
+          # history, and `pull_request` checks out the synthetic merge commit, so
+          # a shallow clone cannot resolve the recorded SHA and would reject a
+          # valid record.
+          fetch-depth: 0
       - name: Checker unit tests (positive and negative fixtures)
         run: python3 -m unittest discover -s research/1.10-intelligence/tools -p "test_*.py"
       # Runs the real OS lock backend on every platform: fcntl.flock on POSIX and
