@@ -14,7 +14,7 @@ use rill_intelligence::bandit::{BanditConfig, DiscountedLinUcb};
 use rill_runtime::{
     IntelligenceConfig, IntelligenceHandler, PartitionScopeV3, StatefulHandlerErrorKindV2,
     StatefulRuntimeConfigV3, StatefulRuntimeEngineV3, StatefulRuntimeSnapshotV3,
-    StatefulStateMigratorV1, StatefulStateSnapshotV2,
+    StatefulStateSnapshotV2,
 };
 use rill_runtime_protocol::v3::{
     EnvelopeV3, IdentityV3, RUNTIME_API_VERSION_V3, ResourceProfileV1, RuntimeErrorCodeV3,
@@ -279,37 +279,80 @@ fn bad_model_digest_fails_closed() {
     assert_eq!(error.kind(), StatefulHandlerErrorKindV2::InvalidModel);
 }
 
-struct LegacyMigrator;
+/// Handler payload written by the version-1 schema: a bare bandit policy.
+fn legacy_v1_state(updates: u64) -> Vec<u8> {
+    serde_json::to_vec(&json!({
+        "schemaVersion": 1,
+        "policy": serde_json::from_slice::<Value>(&model_bytes()).expect("policy"),
+        "updates": updates,
+        "lastNowMs": 10,
+    }))
+    .expect("legacy v1 state")
+}
 
-impl StatefulStateMigratorV1 for LegacyMigrator {
-    fn migrate(
-        &self,
-        from_schema_version: u32,
-        state: &[u8],
-    ) -> Result<(u32, Vec<u8>), rill_runtime::StatefulHandlerErrorV2> {
-        assert_eq!(from_schema_version, 0);
-        let _ = state;
-        let migrated = serde_json::to_vec(&json!({
-            "schemaVersion": rill_runtime::INTELLIGENCE_STATE_SCHEMA_VERSION,
-            "policy": serde_json::from_slice::<Value>(&model_bytes()).unwrap(),
-            "updates": 0,
-            "lastNowMs": 0,
-        }))
-        .unwrap();
-        Ok((rill_runtime::INTELLIGENCE_STATE_SCHEMA_VERSION, migrated))
-    }
+/// Handler payload written by the version-2 schema: the tagged policy plus the
+/// residual pending log that version 1 did not have.
+fn legacy_v2_state(updates: u64) -> Vec<u8> {
+    serde_json::to_vec(&json!({
+        "schemaVersion": 2,
+        "policy": {
+            "kind": "discounted_lin_ucb",
+            "model": serde_json::from_slice::<Value>(&model_bytes()).expect("policy"),
+        },
+        "updates": updates,
+        "lastNowMs": 20,
+        "pending": [],
+    }))
+    .expect("legacy v2 state")
+}
+
+/// Both legacy schemas must migrate through the production decode path
+/// (`IntelligenceHandler::decode`), not through a test-local migrator, and the
+/// migrated state must remain usable for new decisions. The snapshot envelope
+/// keeps the current engine-level schema; only the handler payload is older.
+fn assert_legacy_state_migrates(state: Vec<u8>, schema: u32) -> u64 {
+    let engine = build_engine(handler());
+    let scope = PartitionScopeV3::new("test-client", "p1");
+    let legacy = StatefulStateSnapshotV2::new(3, 0, state);
+    engine
+        .restore_partition_snapshot(&scope, legacy)
+        .expect("legacy snapshot accepted");
+    let (summary, generation) = inspect(&engine, "p1", 0);
+    assert_eq!(
+        summary["handler"]["updates"], 2,
+        "v{schema} state lost its learned updates"
+    );
+    assert_eq!(
+        summary["compatibility"]["stateSchemaVersion"],
+        rill_runtime::INTELLIGENCE_STATE_SCHEMA_VERSION,
+        "v{schema} state was not migrated to the current schema"
+    );
+    let (next, _) = decide(&engine, "p1", "d1", generation);
+    assert_eq!(next.state_generation, generation + 1);
+    generation
 }
 
 #[test]
-fn legacy_state_migrates_to_the_current_schema() {
-    let engine = build_engine(handler());
-    let scope = PartitionScopeV3::new("test-client", "p1");
-    let legacy = StatefulStateSnapshotV2::new(0, 0, b"{\"schemaVersion\":0}".to_vec());
-    engine
-        .restore_snapshot_with_migration_for_scope(&scope, legacy, &LegacyMigrator)
-        .expect("migration");
-    let (response, _) = decide(&engine, "p1", "d1", 0);
-    assert_eq!(response.state_generation, 1);
+fn legacy_v1_handler_state_migrates_on_restore() {
+    assert_legacy_state_migrates(legacy_v1_state(2), 1);
+}
+
+#[test]
+fn legacy_v2_handler_state_migrates_on_restore() {
+    assert_legacy_state_migrates(legacy_v2_state(2), 2);
+}
+
+#[test]
+fn oversized_model_is_rejected() {
+    let mut model = model_bytes();
+    model.resize(rill_runtime::MAX_MODEL_BYTES + 1, b' ');
+    let error = IntelligenceHandler::load(IntelligenceConfig {
+        enabled: true,
+        expected_model_sha256: sha256_hex(&model),
+        model,
+    })
+    .unwrap_err();
+    assert_eq!(error.kind(), StatefulHandlerErrorKindV2::InvalidModel);
 }
 
 struct Process {
@@ -437,14 +480,98 @@ fn real_process_restart_preserves_learning() {
     restarted.stop();
 }
 
+/// Run the binary to completion and report its exit status and stderr.
+fn runtime_exit(binary: &Path, model: &Path, digest: &str, state: &Path) -> (bool, String) {
+    let output = runtime_command(binary)
+        .arg("--enabled")
+        .arg("--model")
+        .arg(model)
+        .arg("--model-sha256")
+        .arg(digest)
+        .arg("--state-dir")
+        .arg(state)
+        .stdin(Stdio::null())
+        .output()
+        .expect("run runtime");
+    (
+        output.status.success(),
+        String::from_utf8_lossy(&output.stderr).into_owned(),
+    )
+}
+
+/// A snapshot that exists but cannot be parsed must not be replaced by a fresh
+/// state: the process refuses to start, the rejected file is left untouched and
+/// the last good copy stays restorable.
 #[test]
+fn corrupt_snapshot_file_is_rejected_without_overwrite() {
+    let binary = PathBuf::from(env!("CARGO_BIN_EXE_rill-intelligence-runtime"));
+    let directory = tempfile::tempdir().expect("tempdir");
+    let model = model_bytes();
+    let model_path = directory.path().join("model.json");
+    std::fs::write(&model_path, &model).unwrap();
+    let digest = sha256_hex(&model);
+    let state = directory.path().join("state");
+    let snapshot = state.join("runtime-snapshot.json");
+    let previous = state.join("runtime-snapshot.previous.json");
+
+    // Two committed requests, so the second persist rotates a previous-good copy.
+    let mut process = Process::start(&binary, &model_path, &digest, &state);
+    process.request(&envelope(
+        "p1",
+        "d1",
+        0,
+        RuntimeRequestV3::Decide {
+            context: json!({"actions": actions()}),
+            deterministic_seed: Some(5),
+        },
+    ));
+    process.request(&envelope("p1", "i1", 1, RuntimeRequestV3::Inspect {}));
+    process.stop();
+    assert!(previous.is_file(), "the last good snapshot must be kept");
+    let previous_bytes = std::fs::read(&previous).unwrap();
+    assert!(serde_json::from_slice::<Value>(&previous_bytes).is_ok());
+
+    let truncated = b"{\"formatVersion\":1,\"partitions\":[".to_vec();
+    std::fs::write(&snapshot, &truncated).unwrap();
+    let (started, stderr) = runtime_exit(&binary, &model_path, &digest, &state);
+    assert!(!started, "a corrupt snapshot must not start the runtime");
+    assert!(
+        stderr.contains("refusing to start"),
+        "unexpected stderr: {stderr}"
+    );
+    assert_eq!(
+        std::fs::read(&snapshot).unwrap(),
+        truncated,
+        "the rejected snapshot must be left untouched"
+    );
+    assert_eq!(
+        std::fs::read(&previous).unwrap(),
+        previous_bytes,
+        "the previous-good copy must be preserved"
+    );
+
+    // The retained previous-good snapshot is still restorable by hand.
+    std::fs::copy(&previous, &snapshot).unwrap();
+    let mut restarted = Process::start(&binary, &model_path, &digest, &state);
+    let response = restarted.request(&envelope("p1", "i2", 1, RuntimeRequestV3::Inspect {}));
+    assert!(
+        matches!(response.response, RuntimeResponseBodyV3::Inspection { .. }),
+        "previous-good snapshot did not restore"
+    );
+    restarted.stop();
+}
+
+#[test]
+#[ignore = "needs an exported residual model: set RILLML_RESIDUAL_MODEL and RILLML_RESIDUAL_CONFORMANCE"]
 fn residual_runtime_matches_training_conformance() {
     let (Ok(model_path), Ok(trace_path)) = (
         std::env::var("RILLML_RESIDUAL_MODEL"),
         std::env::var("RILLML_RESIDUAL_CONFORMANCE"),
     ) else {
-        eprintln!("residual conformance replay skipped: no exported model in this environment");
-        return;
+        panic!(
+            "this test only runs with RILLML_RESIDUAL_MODEL and RILLML_RESIDUAL_CONFORMANCE; \
+             run it with `cargo test ... -- --ignored` and an exported model"
+        );
     };
     let model = std::fs::read(&model_path).expect("model");
     let digest = sha256_hex(&model);

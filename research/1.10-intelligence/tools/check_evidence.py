@@ -98,7 +98,7 @@ MODES = ("research", "pre", "post", "dev2", "dev3", "base")
 # items are fixed here instead of being read from the record under test, so a
 # record cannot decide for itself what "passing" means. Bump BASE_SCHEMA when a
 # reviewed change lands; older records then fail until they are regenerated.
-BASE_SCHEMA = "rillml-base-acceptance-v2"
+BASE_SCHEMA = "rillml-base-acceptance-v3"
 BASE_PLATFORMS = {
     "x86_64-unknown-linux-gnu",
     "aarch64-unknown-linux-gnu",
@@ -112,17 +112,24 @@ BASE_PLATFORMS = {
 BASE_TEST_TARGET = "intelligence_runtime"
 BASE_CARGO_TESTS: dict[str, tuple[str, ...]] = {
     "bad_model_digest_fails_closed": ("bad_model_digest_fails_closed",),
-    "legacy_state_migrates": ("legacy_state_migrates_to_the_current_schema",),
+    # Both legs migrate a handler payload written by an older schema through the
+    # production decode path (`IntelligenceHandler::decode`), not a test-local
+    # migrator: v1 is the bandit-only state and v2 the residual pending-log state.
+    "legacy_state_migrates": (
+        "legacy_v1_handler_state_migrates_on_restore",
+        "legacy_v2_handler_state_migrates_on_restore",
+    ),
     "restart_preserves_learning": ("real_process_restart_preserves_learning",),
     "corrupt_state_keeps_previous_good": (
         "corrupt_state_is_rejected_and_previous_good_is_kept",
     ),
-    # Upgrade (schema migration) and rollback (previous-good restore) must both
-    # be proven by the same production code path that serves requests.
+    # Upgrade (v2 handler state) and rollback (a corrupt snapshot is refused and
+    # the previous-good file is preserved) on the production process path.
     "upgrade_rollback": (
-        "legacy_state_migrates_to_the_current_schema",
-        "corrupt_state_is_rejected_and_previous_good_is_kept",
+        "legacy_v2_handler_state_migrates_on_restore",
+        "corrupt_snapshot_file_is_rejected_without_overwrite",
     ),
+    "model_size_capped": ("oversized_model_is_rejected",),
 }
 BASE_PREFLIGHT_SECTIONS = ("lifecycle", "isolation", "feedback_attacks", "resources")
 BASE_REVIEWED_COMMANDS = {
@@ -189,7 +196,7 @@ def code_tree_digest(repo_root: Path) -> str:
             continue
         hasher.update(entry)
         hasher.update(b"\0")
-        hasher.update(path.read_bytes())
+        hasher.update(digest_text(path.read_bytes()).encode("ascii"))
         hasher.update(b"\0")
     return hasher.hexdigest()
 ALLOWED_STATUS = {"PASS", "FAIL", "BLOCKED", "NOT_RUN"}
@@ -206,8 +213,26 @@ class EvidenceError(Exception):
     pass
 
 
+def digest_text(data: bytes) -> str:
+    """Line-ending-insensitive SHA-256 for text payloads.
+
+    Git checks text files out with CRLF on Windows (``core.autocrlf``), so a raw
+    byte hash made the same commit disagree between platforms: the Windows
+    stable-base job failed on an archived-record digest while Linux passed.
+    Text is decoded as UTF-8 and its line endings are folded to LF before
+    hashing; payloads that are not UTF-8 (model blobs, binaries) are hashed
+    byte-for-byte exactly as stored.
+    """
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return hashlib.sha256(data).hexdigest()
+    canonical = text.replace("\r\n", "\n").replace("\r", "\n").encode("utf-8")
+    return hashlib.sha256(canonical).hexdigest()
+
+
 def digest(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    return digest_text(path.read_bytes())
 
 
 def normalize_mode(mode: Any) -> str:
@@ -931,9 +956,14 @@ def check_base_provenance(
         raise EvidenceError("provenance binding missing")
     source_sha = assert_hex(provenance.get("source_sha"), "base", "source_sha", (40, 64))
     if expected_source_sha:
-        assert_hex(expected_source_sha, "base", "expected_source_sha", (40, 64))
-        if source_sha != expected_source_sha:
-            raise EvidenceError("stale acceptance record (source SHA differs from HEAD)")
+        recorded = assert_hex(expected_source_sha, "base", "expected_source_sha", (40, 64))
+        # The record cannot name the commit that contains it, so an older source
+        # SHA is accepted only while it is an ancestor of the expected revision
+        # with a byte-identical code tree; any shipped-code change still fails.
+        if source_sha != recorded and not _same_code_tree(repo, source_sha, recorded):
+            raise EvidenceError(
+                "stale acceptance record (source SHA predates HEAD with a changed code tree)"
+            )
     for key in ("build_id", "toolchain", "platform"):
         if not isinstance(provenance.get(key), str) or not provenance[key].strip():
             raise EvidenceError(f"provenance.{key} missing")
@@ -962,6 +992,27 @@ def check_base_provenance(
     )
     if code_tree_digest(repo) != recorded_tree:
         raise EvidenceError("stale acceptance record (shipped code changed since generation)")
+
+
+def _same_code_tree(repo: Path, older: str, newer: str) -> bool:
+    """True when *older* is an ancestor of *newer* with no shipped-code change."""
+    import subprocess
+
+    ancestor = subprocess.run(
+        ["git", "merge-base", "--is-ancestor", older, newer],
+        cwd=repo,
+        check=False,
+        capture_output=True,
+    )
+    if ancestor.returncode != 0:
+        return False
+    difference = subprocess.run(
+        ["git", "diff", "--quiet", older, newer, "--", *BASE_CODE_PATHS],
+        cwd=repo,
+        check=False,
+        capture_output=True,
+    )
+    return difference.returncode == 0
 
 
 def check_base_checks(payload: dict[str, Any], repo: Path) -> None:

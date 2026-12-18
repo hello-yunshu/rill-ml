@@ -31,7 +31,6 @@ Usage::
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import re
@@ -46,20 +45,24 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import check_evidence  # noqa: E402  (shared code-tree binding)
 
-SCHEMA = "rillml-base-acceptance-v2"
+SCHEMA = "rillml-base-acceptance-v3"
 RUNTIME = Path("target/debug/rill-intelligence-runtime")
 TEST_TARGET = "intelligence_runtime"
 CARGO_TESTS = {
     "bad_model_digest_fails_closed": ("bad_model_digest_fails_closed",),
-    "legacy_state_migrates": ("legacy_state_migrates_to_the_current_schema",),
+    "legacy_state_migrates": (
+        "legacy_v1_handler_state_migrates_on_restore",
+        "legacy_v2_handler_state_migrates_on_restore",
+    ),
     "restart_preserves_learning": ("real_process_restart_preserves_learning",),
     "corrupt_state_keeps_previous_good": (
         "corrupt_state_is_rejected_and_previous_good_is_kept",
     ),
     "upgrade_rollback": (
-        "legacy_state_migrates_to_the_current_schema",
-        "corrupt_state_is_rejected_and_previous_good_is_kept",
+        "legacy_v2_handler_state_migrates_on_restore",
+        "corrupt_snapshot_file_is_rejected_without_overwrite",
     ),
+    "model_size_capped": ("oversized_model_is_rejected",),
 }
 REVIEWED_COMMANDS = {
     "api_protocol_compat": "python3 scripts/check_wit_abi.py",
@@ -100,11 +103,11 @@ class AcceptanceError(Exception):
 
 
 def sha_bytes(payload: bytes) -> str:
-    return hashlib.sha256(payload).hexdigest()
+    return check_evidence.digest_text(payload)
 
 
 def sha(path: Path) -> str:
-    return sha_bytes(path.read_bytes())
+    return check_evidence.digest(path)
 
 
 def run(command: list[str], cwd: Path, timeout: int = 1800) -> dict:

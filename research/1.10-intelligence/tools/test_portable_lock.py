@@ -120,6 +120,15 @@ class PortableLockTest(unittest.TestCase):
     def tearDown(self) -> None:
         self._temporary.cleanup()
 
+    def test_backend_matches_the_platform(self) -> None:
+        """The Windows job must exercise msvcrt, not a POSIX fallback."""
+        if os.name == "nt":
+            self.assertEqual(portable_lock.BACKEND, "msvcrt")
+            self.assertIn("msvcrt", sys.modules)
+        else:
+            self.assertEqual(portable_lock.BACKEND, "fcntl")
+            self.assertIn("fcntl", sys.modules)
+
     def test_exclusive_lock_serialises_two_processes(self) -> None:
         target = self.root / "writers.log"
         processes = [run_worker(WRITER, str(target), "0.4", wait=False) for _ in range(2)]

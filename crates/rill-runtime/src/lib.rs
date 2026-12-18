@@ -28,7 +28,7 @@ pub use handler::builtin::{LINEAR_REGRESSION_CAPABILITY, LinearRegressionInvokeH
 pub use handler::intelligence::{
     INTELLIGENCE_CAPABILITIES, INTELLIGENCE_CONTEXT_FEATURES, INTELLIGENCE_EXPLORATION_BONUS,
     INTELLIGENCE_FEATURE_SCHEMA, INTELLIGENCE_HANDLER_ID, INTELLIGENCE_STATE_SCHEMA_VERSION,
-    IntelligenceConfig, IntelligenceHandler,
+    IntelligenceConfig, IntelligenceHandler, MAX_MODEL_BYTES,
 };
 #[cfg(feature = "wasm")]
 pub use handler::wasm::WasmInvokeHandler;

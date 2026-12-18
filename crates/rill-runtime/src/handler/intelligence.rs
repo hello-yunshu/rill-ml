@@ -54,6 +54,10 @@ pub const INTELLIGENCE_CONTEXT_FEATURES: usize = 24;
 /// cannot be silent.
 pub const INTELLIGENCE_FEATURE_SCHEMA: &str = "rillml.intelligence.features.v1|dims=24|context=0..18|action-one-hot=18..24|normalization=none";
 const MAX_STATE_BYTES: usize = 262_144;
+/// Stable model-size cap, matching the shipped protocol's `max_model_bytes`.
+/// Enforced here so a pinned but oversized model is refused by the runtime
+/// itself instead of only by the research tooling.
+pub const MAX_MODEL_BYTES: usize = 65_536;
 const MAX_ACTIONS: usize = 32;
 const MAX_ACTION_FEATURES: usize = 32;
 const MAX_PENDING: usize = 64;
@@ -299,6 +303,12 @@ impl IntelligenceHandler {
             return Err(error(
                 StatefulHandlerErrorKindV2::InvalidModel,
                 "model digest does not match the pinned digest",
+            ));
+        }
+        if config.model.len() > MAX_MODEL_BYTES {
+            return Err(error(
+                StatefulHandlerErrorKindV2::InvalidModel,
+                format!("model exceeds the {MAX_MODEL_BYTES}-byte limit"),
             ));
         }
         let (policy, handler_id) = parse_model(&config.model)?;

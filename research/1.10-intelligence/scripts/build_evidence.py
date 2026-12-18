@@ -686,6 +686,14 @@ DEV2_LABEL = "dev2"
 DEV2_RUNTIME_CANDIDATE = L2_CANDIDATE
 DEV2_COLLECT_FULL_BUDGET = False
 
+# Baseline rows in the capacity table. The protocol registers `strong_simple` as
+# the 1.9 incumbent, so the report must not label it "no model": that conflicted
+# with protocol-dev-v17.json.
+BASELINE_ROLE = {
+    "strong_simple": "基线（协议登记：1.9 incumbent 强简单策略）",
+    "discounted_linucb": "基线（神经域无模型对照）",
+}
+
 
 def _selection_spec(protocol: dict[str, Any]) -> dict[str, Any]:
     return protocol.get(DEV2_SELECTION_KEY) or {}
@@ -1385,7 +1393,7 @@ def dev2_report(record: dict[str, Any]) -> str:
             tier = (
                 f"{row['limit_bytes'] // 1024} KiB"
                 if row["limit_bytes"]
-                else "基线（无模型）"
+                else BASELINE_ROLE.get(row["candidate"], "基线（无模型对照）")
             )
             lines.append(
                 f"| {tier} | `{row['candidate']}` | "
@@ -1407,6 +1415,18 @@ def dev2_report(record: dict[str, Any]) -> str:
                 f"{runtime['model_bytes']} B，档位按导出字节数归入上表；它同样未达 5% 门槛，"
                 "因此不构成可交付的容量结论。"
             )
+        seeds = [
+            item["model_bytes"]
+            for item in (runtime.get("conformance_seeds") or [])
+            if isinstance(item.get("model_bytes"), int)
+        ]
+        if seeds:
+            lines.append(
+                f"> 导出字节口径：五个种子的实际导出为 {min(seeds)}–{max(seeds)} B；表内登记值取该档"
+                "一次运行的导出字节。协议 v17 `capacity_tiers` 的预登记值（24,123 B / 45,511 B）是"
+                "登记时点的一次测量，与 dev3 实测相差 81 B / 6 B，来源为序列化与种子差异；"
+                "两档实测均未超过各自上限，档位归属不变。"
+            )
     if runtime:
         lines += [
             "",
@@ -1416,7 +1436,8 @@ def dev2_report(record: dict[str, Any]) -> str:
             f"- 导出：`{runtime.get('model')}`（{runtime.get('model_bytes')} B，"
             f"SHA-256 `{(runtime.get('model_sha256') or '')[:12]}…`）",
             f"- 一致性轨迹：`{runtime.get('conformance')}`；"
-            "`cargo test -p rill-runtime --test intelligence_runtime residual_runtime_matches_training_conformance` 通过",
+            "`cargo test -p rill-runtime --test intelligence_runtime "
+            "residual_runtime_matches_training_conformance -- --ignored --exact` 显式运行并通过",
             f"- 五种子真实导出对照：{len(runtime.get('conformance_seeds') or [])}/5 个导出各有固定序列轨迹，"
             f"逐种子测试 5/5 通过；日志 `{runtime.get('conformance_log')}`",
             f"- 导出模型可加载：{runtime.get('exported_model_loaded')}；"

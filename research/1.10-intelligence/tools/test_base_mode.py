@@ -22,7 +22,6 @@ import check_evidence as checker  # noqa: E402
 
 EVIDENCE = Path("research/1.10-intelligence/evidence/base")
 PROTOCOL = Path("research/1.10-intelligence/protocol/protocol.json")
-SOURCE = "b3f46b84455b416a7e155282a4f240e11cb40089"
 
 
 def cargo_check(name: str, tests: tuple[str, ...]) -> dict:
@@ -70,13 +69,15 @@ class BaseModeTest(unittest.TestCase):
         (self.repo / "Cargo.toml").write_text("[workspace]\n", encoding="utf-8")
         subprocess.run(["git", "init", "-q"], cwd=self.repo, check=True)
         subprocess.run(["git", "add", "-A"], cwd=self.repo, check=True)
+        self.commit("base fixture")
+        self.source = self.git("rev-parse", "HEAD")
         self.payload = {
             "schema": checker.BASE_SCHEMA,
             "gate": "base",
             "status": "PASS",
             "generated_at": "2026-12-18T08:00:00Z",
             "provenance": {
-                "source_sha": SOURCE,
+                "source_sha": self.source,
                 "build_id": "base-fixture",
                 "toolchain": "rustc 1.96.0",
                 "platform": "x86_64-unknown-linux-gnu",
@@ -140,6 +141,29 @@ class BaseModeTest(unittest.TestCase):
                 },
             ],
         }
+
+    def git(self, *arguments: str) -> str:
+        result = subprocess.run(
+            ["git", *arguments], cwd=self.repo, capture_output=True, text=True, check=True
+        )
+        return result.stdout.strip()
+
+    def commit(self, message: str) -> None:
+        subprocess.run(
+            [
+                "git",
+                "-c",
+                "user.email=ci@example.com",
+                "-c",
+                "user.name=ci",
+                "commit",
+                "-q",
+                "-m",
+                message,
+            ],
+            cwd=self.repo,
+            check=True,
+        )
 
     def write(self, payload, status: str = "PASS"):
         self.record_path.write_text(json.dumps(payload), encoding="utf-8")
@@ -229,6 +253,43 @@ class BaseModeTest(unittest.TestCase):
         )
         self.assertTrue(any("stale" in error for error in errors), errors)
 
+    def test_source_sha_from_an_older_docs_commit_is_accepted(self) -> None:
+        # The record cannot name the commit that contains it: an ancestor with an
+        # unchanged code tree must still satisfy `--expect-source-sha HEAD`.
+        records = self.write(self.payload)
+        (self.repo / "NOTES.md").write_text("notes\n", encoding="utf-8")
+        self.git("add", "-A")
+        self.commit("docs")
+        head = self.git("rev-parse", "HEAD")
+        self.assertNotEqual(head, self.source)
+        errors = checker.check(
+            self.record_path.parent,
+            records,
+            mode="base",
+            repo_root=self.repo,
+            expected_source_sha=head,
+        )
+        self.assertEqual(errors, [])
+
+    def test_source_sha_before_a_code_change_is_rejected(self) -> None:
+        (self.repo / "Cargo.toml").write_text("[workspace]\nmembers = []\n", encoding="utf-8")
+        self.git("add", "-A")
+        self.commit("code")
+        payload = json.loads(json.dumps(self.payload))
+        # Keep the code-tree digest current so only the source-SHA rule can fail.
+        payload["provenance"]["code_tree_sha256"] = checker.code_tree_digest(self.repo)
+        records = self.write(payload)
+        errors = checker.check(
+            self.record_path.parent,
+            records,
+            mode="base",
+            repo_root=self.repo,
+            expected_source_sha=self.git("rev-parse", "HEAD"),
+        )
+        self.assertTrue(
+            any("predates HEAD" in error for error in errors), errors
+        )
+
     def test_stale_code_tree_is_rejected(self) -> None:
         records = self.write(self.payload)
         (self.repo / "Cargo.toml").write_text("[workspace]\nmembers = []\n", encoding="utf-8")
@@ -270,7 +331,7 @@ class BaseModeTest(unittest.TestCase):
         entry = self.check_named(payload, "legacy_state_migrates")
         entry["commands"] = [
             "cargo test -p rill-runtime --test intelligence_runtime made_up -- --exact"
-        ]
+        ] * len(entry["test_names"])
         self.assertTrue(any("reviewed invocation" in error for error in self.errors(payload)))
 
     def test_zero_match_cargo_summary_is_rejected(self) -> None:
@@ -278,7 +339,7 @@ class BaseModeTest(unittest.TestCase):
         entry = self.check_named(payload, "legacy_state_migrates")
         entry["metrics"] = [
             {"exit_code": 0, "passed": 0, "failed": 0, "ignored": 0, "measured": 0, "filtered_out": 10}
-        ]
+        ] * len(entry["test_names"])
         self.assertTrue(any("exactly one passing test" in error for error in self.errors(payload)))
 
     def test_ignored_cargo_test_is_rejected(self) -> None:

@@ -75,9 +75,14 @@ rill-intelligence-runtime \
 ```
 
 - 缺少 `--enabled` 时进程以退出码 2 拒绝启动，且不写入任何状态；这是默认安装的行为。
-- 模型摘要不符、状态损坏、决策上下文缺失都会拒绝；快照在损坏时保留上一份可用状态。
-- 关闭实验（不传 `--enabled` 或回退 1.9.0 二进制）即回到稳定行为；旧 schema 状态的迁移
-  与回滚由 `research/1.10-intelligence/evidence/base/BASE.json` 逐项验证。
+- 模型摘要不符、状态损坏、决策上下文缺失都会拒绝；快照在损坏时保留上一份可用状态：
+  进程拒绝启动、文件原样保留、`runtime-snapshot.previous.json` 作为上一份可用快照留作显式回滚，
+  不会在首个请求里被静默覆盖成空状态。
+- 关闭实验（不传 `--enabled` 或回退 1.9.0 二进制）即回到稳定行为。迁移的覆盖边界：
+  handler payload 的 v1/v2 由生产 `IntelligenceHandler::decode` 迁移到 v3；引擎层快照 schema
+  只接受当前值，旧值被拒绝；没有由旧二进制产出的快照夹具。以上由
+  `research/1.10-intelligence/evidence/base/BASE.json` 的 `legacy_state_migrates` 与
+  `upgrade_rollback` 两项（各自跑 2 个 cargo 测试）验证。
 - 1.10.0 没有晋升任何神经候选（未达预注册 5% 门槛），因此不要把实验数值当作产品收益。
 
 ## IPC 协议版本

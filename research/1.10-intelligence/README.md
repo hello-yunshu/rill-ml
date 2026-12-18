@@ -26,6 +26,9 @@ v1.7.1 收官轮（`protocol-dev-v17.json` / 1.4.0-dev / `FROZEN_DEV`）已实�
   95% 下界 -0.12%）。全预算诊断的分析产物没有归档进证据树（生成器此前把它写到了
   仓库外的临时目录），因此本目录**不引用任何全预算数字**；需要时用
   `scripts/run_formal.sh dev3` 重新产生并归档后才能引用。
+- 导出字节口径：协议 v17 预登记 24,123 B（32 KiB 档）/ 45,511 B（64 KiB 档），dev3 五个种子实测
+  24,144–24,205 B，登记行取一次运行的 24,204 B / 45,517 B，差 81 B / 6 B；差异来自序列化与种子，
+  两档实测均未超过 32,768 / 65,536 B 上限，档位归属不变（见 `report/REPORT-dev3.md`）。
 - 由此 **1.10 不晋升神经能力**：稳定基础版作为 1.10.0 候选，实验能力默认关闭，稳定安装包
   不含实验权重（见 [evidence/base/BASE.json](evidence/base/BASE.json) 的
   `no_experimental_model_shipped`）。
@@ -35,9 +38,13 @@ v1.7.1 收官轮（`protocol-dev-v17.json` / 1.4.0-dev / `FROZEN_DEV`）已实�
   合法零奖励 946,378），缺失奖励 0 次更新；特征/动作/奖励语义与原生 24 特征 6 动作任务不
   兼容，未做强制映射或迁移权重。
 - 稳定基础版有独立的验收路径 `tools/base_acceptance.py`（证据 `evidence/base/`，schema
-  `rillml-base-acceptance-v2`）：默认关闭、坏模型拒绝、旧状态迁移、重启恢复、损坏状态回退、
-  升级回滚、preflight、正式包隔离、API/协议兼容与安全 profile 共 10 项。preflight 由仓库内
-  提交的协议重新生成并归档，不依赖仓库外的私有产物。
+  `rillml-base-acceptance-v3`）：默认关闭、坏模型拒绝、旧状态迁移（handler payload v1/v2 经生产
+  decode 路径）、重启恢复、损坏状态回退、升级回滚、模型字节上限、preflight、正式包隔离、
+  API/协议兼容与安全 profile 共 11 项。preflight 由仓库内提交的协议重新生成并归档，不依赖
+  仓库外的私有产物；记录绑定源码 SHA 与代码树摘要，`--expect-source-sha HEAD` 接受
+  「HEAD 本身或代码树相同的祖先提交」，因此包含证据的提交不会让记录失效，而任何发行代码改动都会。
+  覆盖边界以 `report/COMPATIBILITY.md` 为准：没有旧二进制产出的快照夹具，也没有跨引擎层
+  `state_schema_version` 的迁移。
 - Runtime 反馈闭环、SemVer 与公开 API 基线、Windows 跨进程锁、资源与真实子进程调用链均已
   复验；正式 Holdout 仍封存，未提前使用。
 
@@ -52,9 +59,9 @@ v1.7.1 收官轮（`protocol-dev-v17.json` / 1.4.0-dev / `FROZEN_DEV`）已实�
 | `protocol/protocol.json` | 冻结协议（SHA-256 `70537a6a…87607c`）：数据规模、种子、候选、预算、阈值 |
 | `recovery/RECOVERY_AUDIT.json` | 研究代码恢复审计与不可恢复项 |
 | `scripts/run_formal.sh` | 正式实验编排（5 路并行，只读 train split） |
-| `tools/check_evidence.py` | 证据检查器（结构 + 语义字段，fail-closed）；`--mode base` 使用受审查的 `rillml-base-acceptance-v2` 必需项规范 |
+| `tools/check_evidence.py` | 证据检查器（结构 + 语义字段，fail-closed）；`--mode base` 使用受审查的 `rillml-base-acceptance-v3` 必需项规范 |
 | `tools/test_check_evidence.py` | 检查器正负例测试（34 个） |
-| `tools/base_acceptance.py` | 稳定基础版独立验收：10 项必需项、严格 cargo 测试解析、可复现 preflight、正式包隔离 |
+| `tools/base_acceptance.py` | 稳定基础版独立验收：11 项必需项、严格 cargo 测试解析、可复现 preflight、正式包隔离 |
 | `tools/test_base_mode.py` | 基础版门禁正负例（含「自造 checks 清单」复现、测试名拼错、制品复用、路径越界、旧代码树） |
 | `tools/test_stage_acceptance.py` | 阶段验收回归（pre 允许未来发布项显式延后，post 仍要求全通过） |
 | `tools/test_promotion.py` | 晋升资格负例（仅神经域过线、产品未过线、区间跨零、缺种子、错误模型、报告缺失） |
@@ -70,59 +77,65 @@ v1.7.1 收官轮（`protocol-dev-v17.json` / 1.4.0-dev / `FROZEN_DEV`）已实�
 ## 复现
 
 ```bash
+# 以下命令都在仓库根执行。
 # 1. 构建研究工具（独立 workspace，不进入主 workspace 依赖树）
-cd tools/rillml-intelligence-suite && cargo build --release
+cargo build --manifest-path tools/rillml-intelligence-suite/Cargo.toml --release
+SUITE=tools/rillml-intelligence-suite/target/release/rillml-intelligence-suite
 
 # 2. 数据（train 6,336,000 步；validation 1,267,200 步；holdout 由独立执行者生成）
-./target/release/rillml-intelligence-suite generate \
-  --protocol ../../research/1.10-intelligence/protocol/protocol.json \
+$SUITE generate \
+  --protocol research/1.10-intelligence/protocol/protocol.json \
   --split train --out <corpus> --trajectories 1500 --steps 384 --blocks 5
 
 # 3. 质量门禁与流校验
-./target/release/rillml-intelligence-suite quality \
-  --protocol ../../research/1.10-intelligence/protocol/protocol.json \
+$SUITE quality \
+  --protocol research/1.10-intelligence/protocol/protocol.json \
   --dataset <corpus> --split train --strict --out <quality.json>
-./target/release/rillml-intelligence-suite verify-stream \
-  --protocol ../../research/1.10-intelligence/protocol/protocol.json \
+$SUITE verify-stream \
+  --protocol research/1.10-intelligence/protocol/protocol.json \
   --dataset <corpus> --split train --sample 3 --out <stream.json>
 
 # 4. 正式实验（统一入口，断点续跑）
-scripts/run_formal.sh smoke        # 小规模冒烟，不作正式证据
-scripts/run_formal.sh generate     # 生成 train/validation 语料
-scripts/run_formal.sh verify       # 质量门禁、流校验、C1-C9 预验收
-scripts/run_formal.sh train        # L1/L2/L3/capacity/reliability 正式运行
-scripts/run_formal.sh validate     # 唯一一轮 Validation
-scripts/run_formal.sh aggregate    # 块→family→种子的分层统计
-scripts/run_formal.sh product      # 真实进程 IPC/重启/回滚集成测试
-scripts/run_formal.sh evidence     # 生成证据与报告
-scripts/run_formal.sh dev2         # v1.6 单轮开发选型（dev2/dev2-validation + 追加式账本）
-scripts/run_formal.sh resume       # 只补跑缺失或失效的运行
-scripts/run_formal.sh clean-dir <name>
-scripts/run_formal.sh holdout      # 独立入口，需 RILLML_HOLDOUT_EXECUTOR=independent
-scripts/run_formal.sh all
+research/1.10-intelligence/scripts/run_formal.sh smoke        # 小规模冒烟，不作正式证据
+research/1.10-intelligence/scripts/run_formal.sh generate     # 生成 train/validation 语料
+research/1.10-intelligence/scripts/run_formal.sh verify       # 质量门禁、流校验、C1-C9 预验收
+research/1.10-intelligence/scripts/run_formal.sh train        # L1/L2/L3/capacity/reliability 正式运行
+research/1.10-intelligence/scripts/run_formal.sh validate     # 唯一一轮 Validation
+research/1.10-intelligence/scripts/run_formal.sh aggregate    # 块→family→种子的分层统计
+research/1.10-intelligence/scripts/run_formal.sh product      # 真实进程 IPC/重启/回滚集成测试
+research/1.10-intelligence/scripts/run_formal.sh evidence     # 生成证据与报告
+research/1.10-intelligence/scripts/run_formal.sh dev2         # v1.6 单轮开发选型（dev2/dev2-validation + 追加式账本）
+research/1.10-intelligence/scripts/run_formal.sh resume       # 只补跑缺失或失效的运行
+research/1.10-intelligence/scripts/run_formal.sh clean-dir <name>
+research/1.10-intelligence/scripts/run_formal.sh holdout      # 独立入口，需 RILLML_HOLDOUT_EXECUTOR=independent
+research/1.10-intelligence/scripts/run_formal.sh all
 
 # 5. 统计比较（单独调用）
-./target/release/rillml-intelligence-suite analyze --protocol <protocol> \
+$SUITE analyze --protocol <protocol> \
   --runs <dir> --baseline-runs <dir> --baseline discounted_linucb \
   --scope primary|neural|all --out <analysis.json>
 
 # 6. 证据检查（research / pre / post 三阶段）
-python3 tools/check_evidence.py evidence/manifest.json \
-  --root evidence --repo-root ../.. --mode research --protocol protocol/protocol.json
-python3 -m unittest discover -s tools -p "test_*.py"
+python3 research/1.10-intelligence/tools/check_evidence.py \
+  research/1.10-intelligence/evidence/manifest.json \
+  --root research/1.10-intelligence/evidence --repo-root . \
+  --mode research --protocol research/1.10-intelligence/protocol/protocol.json
+python3 -m unittest discover -s research/1.10-intelligence/tools -p "test_*.py"
 
-# 7. 稳定基础版验收（10 项必需项；preflight 由提交的协议重新生成并归档）
-python3 tools/base_acceptance.py --repo ../.. \
-  --out evidence/base/BASE.json
-python3 tools/check_evidence.py evidence/base/manifest.json \
-  --root evidence/base --repo-root ../.. --mode base \
-  --expect-source-sha "$(git -C ../.. rev-parse HEAD)"
+# 7. 稳定基础版验收（11 项必需项；preflight 由提交的协议重新生成并归档）
+python3 research/1.10-intelligence/tools/base_acceptance.py --repo . \
+  --out research/1.10-intelligence/evidence/base/BASE.json
+python3 research/1.10-intelligence/tools/check_evidence.py \
+  research/1.10-intelligence/evidence/base/manifest.json \
+  --root research/1.10-intelligence/evidence/base --repo-root . --mode base \
+  --expect-source-sha "$(git rev-parse HEAD)"
 ```
 
 基础版记录绑定两件事：生成时的源码 SHA（`--expect-source-sha`，发布前用最终 SHA 复验）和
 **代码树摘要**（`code_tree_sha256`，覆盖 `crates/`、`src/`、`scripts/`、`models/`、`tools/` 等
-发行代码路径）。因此只有文档或证据提交不会让记录失效，而任何影响发行代码的改动都会让旧记录
-被拒绝——不需要靠人记住重新生成。
+发行代码路径）。记录无法写出包含它自己的提交，所以 `--expect-source-sha HEAD` 接受两种情形：
+source SHA 就是 HEAD，或它是 HEAD 的祖先且两者之间发行代码树逐字节相同。因此只有文档或证据
+提交不会让记录失效，而任何影响发行代码的改动都会让旧记录被拒绝——不需要靠人记住重新生成。
 
 语料与研究输出落在 `research-artifacts/1.10-intelligence/`（已 gitignore，可再生），不进入
 发行资产，也不作为训练产物的唯一副本。
@@ -138,9 +151,11 @@ python3 tools/check_evidence.py evidence/base/manifest.json \
 `research-artifacts/1.10-intelligence/realdata/`（gitignore）。
 
 ```bash
-python3 realdata/mira_predict.py --data-dir <private> --out <mira_report.json>
-python3 realdata/openwrt_replay.py --data-dir <private> --out <openwrt_report.json>
-python3 -m unittest realdata/test_mira.py realdata/test_openwrt.py
+# 以下命令都在仓库根执行。
+python3 research/1.10-intelligence/realdata/mira_predict.py --data-dir <private> --out <mira_report.json>
+python3 research/1.10-intelligence/realdata/openwrt_replay.py --data-dir <private> --out <openwrt_report.json>
+python3 -m unittest research/1.10-intelligence/realdata/test_mira.py \
+  research/1.10-intelligence/realdata/test_openwrt.py
 ```
 
 Mira 只处理 mouse 组件，60/20/20 时间切分、H=30/60 分钟标签窗口、A/B/C/D 四类模型与
@@ -186,8 +201,11 @@ target/release/rill-intelligence-runtime --enabled \
 
 ```bash
 RILLML_RESIDUAL_MODEL=<export.json> RILLML_RESIDUAL_CONFORMANCE=<conformance.json> \
-  cargo test -p rill-runtime --test intelligence_runtime residual_runtime_matches_training_conformance
+  cargo test -p rill-runtime --test intelligence_runtime \
+  residual_runtime_matches_training_conformance -- --ignored --exact
 ```
+
+该测试默认 `#[ignore]`（没有导出模型时不会「静默通过」），只有显式 `--ignored` 且给出模型与轨迹才运行。
 
 由授权方用真实任务驱动该进程并记录配对结果，写回 `evidence/REAL_CONFIRM.json`
 （要求 `real_environment=true`、`tasks>0`）。

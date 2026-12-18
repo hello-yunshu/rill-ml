@@ -85,19 +85,20 @@
 
 | 档位 | 候选 | 导出字节 | 上限 | 相对增益 | 胜出 | 95% 下界 | 决策/学习 P95 µs |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 基线（无模型） | `discounted_linucb` | — | 0 | -3.22% | 0/5 | -6.15% | 1/0 |
-| 基线（无模型） | `strong_simple` | — | 0 | -6.69% | 0/5 | -9.07% | 0/0 |
+| 基线（神经域无模型对照） | `discounted_linucb` | — | 0 | -3.22% | 0/5 | -6.15% | 1/0 |
+| 基线（协议登记：1.9 incumbent 强简单策略） | `strong_simple` | — | 0 | -6.69% | 0/5 | -9.07% | 0/0 |
 | 32 KiB | `mlp_capacity_small` | 24204 | 32768 | +0.04% | 3/5 | -0.09% | 18/12 |
 | 64 KiB | `mlp_capacity_large` | 45517 | 65536 | -0.04% | 2/5 | -0.12% | 44/27 |
 
 > 本轮注册的容量档上限为 32 KiB, 64 KiB；未注册的更高档位没有独立成员（单隐层上限 `MAX_HIDDEN=192` 的最大导出落在 128 KiB 内，要形成更大的独立结构只能填充或提升硬上限，均未获批准），因此不产生更高档位的结论。
 > 诊断导出 `mlp_capacity_small-1101.export.json` 的实际大小为 24204 B，档位按导出字节数归入上表；它同样未达 5% 门槛，因此不构成可交付的容量结论。
+> 导出字节口径：五个种子的实际导出为 24144–24205 B；表内登记值取该档一次运行的导出字节。协议 v17 `capacity_tiers` 的预登记值（24,123 B / 45,511 B）是登记时点的一次测量，与 dev3 实测相差 81 B / 6 B，来源为序列化与种子差异；两档实测均未超过各自上限，档位归属不变。
 
 ## Runtime 对齐（真实导出）
 
 - 角色：诊断用最佳残差导出（未通过预注册门槛，不构成冻结或交付）
 - 导出：`research-artifacts/1.10-intelligence/dev-v17/formal/exports/mlp_capacity_small-1101.export.json`（24204 B，SHA-256 `71882dcbf71f…`）
-- 一致性轨迹：`research-artifacts/1.10-intelligence/dev-v17/formal/exports/mlp_capacity_small-1101.conformance.json`；`cargo test -p rill-runtime --test intelligence_runtime residual_runtime_matches_training_conformance` 通过
+- 一致性轨迹：`research-artifacts/1.10-intelligence/dev-v17/formal/exports/mlp_capacity_small-1101.conformance.json`；`cargo test -p rill-runtime --test intelligence_runtime residual_runtime_matches_training_conformance -- --ignored --exact` 显式运行并通过
 - 五种子真实导出对照：5/5 个导出各有固定序列轨迹，逐种子测试 5/5 通过；日志 `research-artifacts/1.10-intelligence/dev-v17/formal/exports/conformance-5seeds.log`
 - 导出模型可加载：True；生命周期检查：True；资源检查：True
 - 产品集成：本轮未生成独立的产品集成制品；真实调用链由五种子真实子进程一致性回放覆盖（见上，5/5 通过）

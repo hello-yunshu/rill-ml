@@ -24,8 +24,12 @@ from collections.abc import Iterator
 
 if os.name == "nt":  # pragma: no cover - exercised by the Windows CI matrix
     import msvcrt
+
+    BACKEND = "msvcrt"
 else:
     import fcntl
+
+    BACKEND = "fcntl"
 
 DEFAULT_TIMEOUT_S = 30.0
 POLL_INTERVAL_S = 0.005

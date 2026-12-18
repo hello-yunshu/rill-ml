@@ -55,6 +55,14 @@ fn persist(engine: &StatefulRuntimeEngineV3, dir: &Path) -> Result<(), Box<dyn s
     let target = snapshot_path(dir);
     let temporary = dir.join("runtime-snapshot.json.tmp");
     std::fs::write(&temporary, bytes)?;
+    if target.is_file() {
+        // Keep the last successfully persisted state so a corrupt write can be
+        // rolled back by hand instead of silently resetting the learned state.
+        let previous = dir.join("runtime-snapshot.previous.json");
+        let previous_temporary = dir.join("runtime-snapshot.previous.json.tmp");
+        std::fs::copy(&target, &previous_temporary)?;
+        std::fs::rename(previous_temporary, previous)?;
+    }
     std::fs::rename(temporary, target)?;
     Ok(())
 }
@@ -87,12 +95,35 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     )
     .with_resource_profile(ResourceProfileV1::default());
     let engine = StatefulRuntimeEngineV3::new(config, handler)?;
-    let restored = std::fs::read(snapshot_path(&args.state_dir))
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<StatefulRuntimeSnapshotV3>(&bytes).ok());
-    if let Some(snapshot) = restored {
-        engine.restore_runtime(snapshot)?;
-        eprintln!("restored runtime snapshot");
+    // A snapshot that exists but cannot be read or validated is refused instead
+    // of being silently replaced by a fresh state on the first request: the
+    // previous-good copy stays on disk for an explicit rollback.
+    let path = snapshot_path(&args.state_dir);
+    match std::fs::read(&path) {
+        Ok(bytes) => {
+            let snapshot =
+                serde_json::from_slice::<StatefulRuntimeSnapshotV3>(&bytes).map_err(|error| {
+                    format!(
+                        "refusing to start: {} is not a readable snapshot ({error}); \
+                         the previous-good copy is {}.previous.json",
+                        path.display(),
+                        path.display()
+                    )
+                })?;
+            engine.restore_runtime(snapshot).map_err(|error| {
+                format!(
+                    "refusing to start: {} was rejected ({error:?}); the file was left untouched",
+                    path.display()
+                )
+            })?;
+            eprintln!("restored runtime snapshot");
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => {
+            return Err(
+                format!("refusing to start: cannot read {}: {error}", path.display()).into(),
+            );
+        }
     }
     let stdin = std::io::stdin();
     let stdout = std::io::stdout();

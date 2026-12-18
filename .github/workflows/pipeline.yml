@@ -157,6 +157,12 @@ jobs:
           persist-credentials: false
       - name: Checker unit tests (positive and negative fixtures)
         run: python3 -m unittest discover -s research/1.10-intelligence/tools -p "test_*.py"
+      # Runs the real OS lock backend on every platform: fcntl.flock on POSIX and
+      # msvcrt.locking on Windows, so the Windows-only branch is exercised in CI
+      # instead of only on a developer's machine.
+      - name: Cross-process lock backend (${{ matrix.os }})
+        working-directory: research/1.10-intelligence/tools
+        run: python3 -m unittest -v test_portable_lock
       - name: Three-stage acceptance probe
         run: python3 research/1.10-intelligence/tools/probe.py
       - name: Stable-base acceptance record (reviewed spec)
