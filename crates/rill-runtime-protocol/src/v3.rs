@@ -578,11 +578,12 @@ pub enum ProtocolV3Error {
     InvalidCapabilities,
     InvalidErrorMessage,
     InvalidRetryability,
-    // Additive V3 variants. Appending keeps every released discriminant
-    // unchanged, which `cargo-semver-checks` enforces.
+    // `InvalidPartitionKey` shipped in 1.9.0 at discriminant 16; it stays in
+    // that position so the released numeric value does not move. New variants
+    // are appended after it.
+    InvalidPartitionKey,
     InvalidFeedbackMetadata,
     InvalidObservationWindow,
-    InvalidPartitionKey,
 }
 
 impl std::fmt::Display for ProtocolV3Error {
