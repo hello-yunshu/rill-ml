@@ -2,7 +2,7 @@
   "checks": [
     {
       "arguments_complete": true,
-      "command": "/workspace/rill-ml-nsdjxtmt/target/debug/rill-intelligence-runtime --model /workspace/rill-ml-nsdjxtmt/models/example-default/model.json --model-sha256 755bf4f7f248ba38d9397a0223b338471c13afca08aaa77caee80c9c7bdbd472 --state-dir /tmp/tmp149nlpos/state",
+      "command": "/workspace/rill-ml-nsdjxtmt/target/debug/rill-intelligence-runtime --model /workspace/rill-ml-nsdjxtmt/models/example-default/model.json --model-sha256 755bf4f7f248ba38d9397a0223b338471c13afca08aaa77caee80c9c7bdbd472 --state-dir /tmp/tmplsxnxt2d/state",
       "exit_code": 2,
       "message": "error: intelligence runtime requires --enabled (explicit opt-in)",
       "name": "default_off",
@@ -17,7 +17,7 @@
         {
           "exit_code": 0,
           "failed": 0,
-          "filtered_out": 9,
+          "filtered_out": 12,
           "ignored": 0,
           "measured": 0,
           "passed": 1
@@ -31,13 +31,22 @@
     },
     {
       "commands": [
-        "cargo test -p rill-runtime --test intelligence_runtime legacy_state_migrates_to_the_current_schema -- --exact"
+        "cargo test -p rill-runtime --test intelligence_runtime legacy_v1_handler_state_migrates_on_restore -- --exact",
+        "cargo test -p rill-runtime --test intelligence_runtime legacy_v2_handler_state_migrates_on_restore -- --exact"
       ],
       "metrics": [
         {
           "exit_code": 0,
           "failed": 0,
-          "filtered_out": 9,
+          "filtered_out": 12,
+          "ignored": 0,
+          "measured": 0,
+          "passed": 1
+        },
+        {
+          "exit_code": 0,
+          "failed": 0,
+          "filtered_out": 12,
           "ignored": 0,
           "measured": 0,
           "passed": 1
@@ -46,7 +55,8 @@
       "name": "legacy_state_migrates",
       "passed": true,
       "test_names": [
-        "legacy_state_migrates_to_the_current_schema"
+        "legacy_v1_handler_state_migrates_on_restore",
+        "legacy_v2_handler_state_migrates_on_restore"
       ]
     },
     {
@@ -57,7 +67,7 @@
         {
           "exit_code": 0,
           "failed": 0,
-          "filtered_out": 9,
+          "filtered_out": 12,
           "ignored": 0,
           "measured": 0,
           "passed": 1
@@ -77,7 +87,7 @@
         {
           "exit_code": 0,
           "failed": 0,
-          "filtered_out": 9,
+          "filtered_out": 12,
           "ignored": 0,
           "measured": 0,
           "passed": 1
@@ -91,14 +101,14 @@
     },
     {
       "commands": [
-        "cargo test -p rill-runtime --test intelligence_runtime legacy_state_migrates_to_the_current_schema -- --exact",
-        "cargo test -p rill-runtime --test intelligence_runtime corrupt_state_is_rejected_and_previous_good_is_kept -- --exact"
+        "cargo test -p rill-runtime --test intelligence_runtime legacy_v2_handler_state_migrates_on_restore -- --exact",
+        "cargo test -p rill-runtime --test intelligence_runtime corrupt_snapshot_file_is_rejected_without_overwrite -- --exact"
       ],
       "metrics": [
         {
           "exit_code": 0,
           "failed": 0,
-          "filtered_out": 9,
+          "filtered_out": 12,
           "ignored": 0,
           "measured": 0,
           "passed": 1
@@ -106,7 +116,7 @@
         {
           "exit_code": 0,
           "failed": 0,
-          "filtered_out": 9,
+          "filtered_out": 12,
           "ignored": 0,
           "measured": 0,
           "passed": 1
@@ -115,8 +125,28 @@
       "name": "upgrade_rollback",
       "passed": true,
       "test_names": [
-        "legacy_state_migrates_to_the_current_schema",
-        "corrupt_state_is_rejected_and_previous_good_is_kept"
+        "legacy_v2_handler_state_migrates_on_restore",
+        "corrupt_snapshot_file_is_rejected_without_overwrite"
+      ]
+    },
+    {
+      "commands": [
+        "cargo test -p rill-runtime --test intelligence_runtime oversized_model_is_rejected -- --exact"
+      ],
+      "metrics": [
+        {
+          "exit_code": 0,
+          "failed": 0,
+          "filtered_out": 12,
+          "ignored": 0,
+          "measured": 0,
+          "passed": 1
+        }
+      ],
+      "name": "model_size_capped",
+      "passed": true,
+      "test_names": [
+        "oversized_model_is_rejected"
       ]
     },
     {
@@ -134,7 +164,7 @@
         "lifecycle": true,
         "resources": true
       },
-      "sha256": "41fd4572668af3a8a6963f6a66294d0815a886f1ec9da3c137084ed1d083cf7c",
+      "sha256": "4e4c72569f52e57b67c8d66d3dee057ecd5b7ed99a31ab1528df547b9e9591e1",
       "verifiable_without_private_inputs": true
     },
     {
@@ -144,7 +174,7 @@
       "files_scanned": 4,
       "name": "no_experimental_model_shipped",
       "package": "research/1.10-intelligence/evidence/base/stable-package.json",
-      "package_sha256": "08e94c06ee15b7d2a73a782c35cfef67d43650207cda926ebbfd521b8c5ee4c6",
+      "package_sha256": "ccae4d5473c7dcd1d5ed600754f5b4dd5eba8d10671e1b918d38708a43800752",
       "passed": true,
       "renamed_copy_rejected": true
     },
@@ -164,17 +194,17 @@
     }
   ],
   "gate": "base",
-  "generated_at": "2026-12-18T09:13:23Z",
+  "generated_at": "2026-12-18T10:06:32Z",
   "provenance": {
-    "build_id": "base-13ee06136ce0-20261218T091323Z",
-    "code_tree_sha256": "484c332a97f1d42ae896b37f7992a9bf6be25ce8c9cd9074dca37a15eb675d4a",
-    "generated_at": "2026-12-18T09:13:23Z",
+    "build_id": "base-9b969baf7c3d-20261218T100632Z",
+    "code_tree_sha256": "24ce00292eb3709a3bd634dffbae597121d45e712dc9973cf02d9b1dac5d2af1",
+    "generated_at": "2026-12-18T10:06:32Z",
     "package": "research/1.10-intelligence/evidence/base/stable-package.json",
-    "package_sha256": "08e94c06ee15b7d2a73a782c35cfef67d43650207cda926ebbfd521b8c5ee4c6",
+    "package_sha256": "ccae4d5473c7dcd1d5ed600754f5b4dd5eba8d10671e1b918d38708a43800752",
     "platform": "x86_64-unknown-linux-gnu",
-    "source_sha": "13ee06136ce0b573c1b14b0312bc33c2fe365fc9",
+    "source_sha": "9b969baf7c3df73cdc3b6367592f95307fead2f4",
     "toolchain": "rustc 1.96.0 (ac68faa20 2026-05-25)"
   },
-  "schema": "rillml-base-acceptance-v2",
+  "schema": "rillml-base-acceptance-v3",
   "status": "PASS"
 }

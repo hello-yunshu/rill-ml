@@ -35,8 +35,8 @@
     "note": "identity only: the runtime binary embeds policy identifiers, so only data files are scanned for shipped weights",
     "path": "target/debug/rill-intelligence-runtime",
     "present": true,
-    "sha256": "c1413cbd49b2c21d7e378b398781fbb39579eff30ca4b78e90156b9ebe7d17bd"
+    "sha256": "a2f4fc639ea229f126b68d4b9c36bbd7ff8d95ddf10e7047d77a860723e1eb09"
   },
   "schema": "rillml-stable-package-v1",
-  "source_sha": "13ee06136ce0b573c1b14b0312bc33c2fe365fc9"
+  "source_sha": "9b969baf7c3df73cdc3b6367592f95307fead2f4"
 }
