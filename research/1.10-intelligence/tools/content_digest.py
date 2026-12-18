@@ -4,11 +4,13 @@ Git checks text files out with CRLF on Windows (``core.autocrlf``), so a raw
 byte hash made the same commit disagree between Linux, macOS and Windows: the
 Windows evidence checker failed on archived records and run fixtures while
 Linux passed. Text payloads are therefore decoded as UTF-8 and their line
-endings folded to LF before hashing; bytes that are not UTF-8 (model blobs,
-binaries, compressed archives) are hashed exactly as stored.
+endings folded to LF before hashing. Model exports are UTF-8 JSON text, so
+they take the normalized path too; only genuinely non-UTF-8 payloads
+(compressed archives, native binaries) are hashed exactly as stored.
 
-Use :func:`raw` only where the byte sequence is itself the contract, such as
-the ``--model-sha256`` pin the runtime compares against the on-disk file.
+Use :func:`raw` only where the byte sequence is itself the contract: the
+``--model-sha256`` pin the runtime compares against the on-disk file, and
+native build artifacts.
 """
 
 from __future__ import annotations

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Independent acceptance for the stable base edition (v2).
+"""Independent acceptance for the stable base edition (v3).
 
 The neural edition has its own promotion path (evidence/dev3). The stable base
 edition must stay installable and safe with no experimental model at all, so
