@@ -1,0 +1,12 @@
+{
+  "artifact": "research-artifacts/1.10-intelligence/corrections/corrections.json",
+  "gate": "C1",
+  "measurements": {
+    "pooling_parameter_count": 209,
+    "transformer_parameter_count": 2833,
+    "transformer_prediction_gap": 0.07159111177558863
+  },
+  "passed": true,
+  "schema": "rillml-correction-c1-v1",
+  "status": "PASS"
+}

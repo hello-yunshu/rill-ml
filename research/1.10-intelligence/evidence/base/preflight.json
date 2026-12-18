@@ -1,0 +1,143 @@
+{
+  "feedback_attacks": {
+    "candidate": "tiny_mlp_residual",
+    "finite_feedback_updates_state": true,
+    "nan_feedback_panicked": false,
+    "passed": true,
+    "schema": "rillml-intelligence-feedback-attacks-v1",
+    "state_finite_after_extreme_value": true,
+    "state_finite_after_nan": true
+  },
+  "isolation": {
+    "candidate": "tiny_mlp_residual",
+    "instance_a_digest": "88e2dd5d510561f8dd12c6843fdb3252c679c184c6940bd478483d28b37b05bd",
+    "instance_b_digest": "11d9c7c85ea5b2ed49259819f6decf70f5b9cb7a99c327c76045a4f89e726fbe",
+    "isolated": true,
+    "passed": true,
+    "schema": "rillml-intelligence-isolation-v1"
+  },
+  "lifecycle": {
+    "candidate": "tiny_mlp_residual",
+    "candidate_config_sha256": "7eabe7f84670287a3b6e61392f232fab5c7c515348876430fc6e3cc495ada7ea",
+    "candidate_hidden": 40,
+    "candidate_mode": "residual",
+    "corrupt_nan_rejected": true,
+    "corrupt_state_unchanged": true,
+    "exported_model_loaded": false,
+    "model_artifact": "",
+    "model_sha256": null,
+    "passed": true,
+    "reset_supported": true,
+    "restore_reproduces_decision": true,
+    "schema": "rillml-intelligence-lifecycle-v1",
+    "short_parameter_vector_rejected": true,
+    "snapshot_digest": "b10c836f49d656ff14044d4ff0b23bf0ee867072acc6a1f1893e174706a8e26d",
+    "wrong_mode_rejected": true,
+    "wrong_width_rejected": true
+  },
+  "model_artifact": "",
+  "model_sha256": "",
+  "resources": {
+    "candidate": "tiny_mlp_residual",
+    "caps": {
+      "max_decision_p95_us": 1000.0,
+      "max_learn_p95_us": 5000.0,
+      "max_model_bytes": 65536,
+      "max_state_bytes": 262144
+    },
+    "checks": [
+      [
+        "decision_p95_us@1",
+        true
+      ],
+      [
+        "learn_p95_us@1",
+        true
+      ],
+      [
+        "state_bytes@1",
+        true
+      ],
+      [
+        "model_bytes@1",
+        true
+      ],
+      [
+        "decision_p95_us@10",
+        true
+      ],
+      [
+        "learn_p95_us@10",
+        true
+      ],
+      [
+        "state_bytes@10",
+        true
+      ],
+      [
+        "model_bytes@10",
+        true
+      ],
+      [
+        "decision_p95_us@100",
+        true
+      ],
+      [
+        "learn_p95_us@100",
+        true
+      ],
+      [
+        "state_bytes@100",
+        true
+      ],
+      [
+        "model_bytes@100",
+        true
+      ]
+    ],
+    "instances_measured": 100,
+    "over_limit_rejected": true,
+    "passed": true,
+    "results": [
+      {
+        "cpu_ms": 20.0,
+        "decision_p95_us": 26.685,
+        "decision_samples": 512,
+        "decisions_per_second": 35466.36994984349,
+        "instances": 1,
+        "learn_p95_us": 15.871,
+        "learn_samples": 64,
+        "model_bytes": 9192,
+        "rss_kib": 5352,
+        "state_bytes": 30187
+      },
+      {
+        "cpu_ms": 140.0,
+        "decision_p95_us": 27.872,
+        "decision_samples": 4096,
+        "decisions_per_second": 35930.43701776503,
+        "instances": 10,
+        "learn_p95_us": 16.006,
+        "learn_samples": 640,
+        "model_bytes": 9192,
+        "rss_kib": 5352,
+        "state_bytes": 30187
+      },
+      {
+        "cpu_ms": 1460.0,
+        "decision_p95_us": 23.723,
+        "decision_samples": 4096,
+        "decisions_per_second": 34897.91898276754,
+        "instances": 100,
+        "learn_p95_us": 19.786,
+        "learn_samples": 6400,
+        "model_bytes": 9192,
+        "rss_kib": 8040,
+        "state_bytes": 30187
+      }
+    ],
+    "schema": "rillml-intelligence-resources-v2",
+    "within_budget": true
+  },
+  "schema": "rillml-intelligence-preflight-v1"
+}

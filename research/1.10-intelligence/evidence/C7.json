@@ -1,0 +1,13 @@
+{
+  "artifact": "research-artifacts/1.10-intelligence/corrections/corrections.json",
+  "gate": "C7",
+  "measurements": {
+    "cost": 0.5250251759698965,
+    "latency": 0.5990733976064315,
+    "quality": 0.892893347954446,
+    "timeout": 0.019380219930522156
+  },
+  "passed": true,
+  "schema": "rillml-correction-c7-v1",
+  "status": "PASS"
+}

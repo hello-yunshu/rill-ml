@@ -1,0 +1,21 @@
+{
+  "completed": true,
+  "corrections_passed": [
+    "C1",
+    "C2",
+    "C3",
+    "C4",
+    "C5",
+    "C6",
+    "C7",
+    "C8"
+  ],
+  "fusion_ids": [
+    "exp4",
+    "gating",
+    "residual_fusion"
+  ],
+  "gate": "D4",
+  "status": "PASS",
+  "three_fusions": true
+}

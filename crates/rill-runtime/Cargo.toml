@@ -23,6 +23,10 @@ path = "src/bin/rill-runtime.rs"
 name = "rill-pack"
 path = "src/bin/rill-pack.rs"
 
+[[bin]]
+name = "rill-intelligence-runtime"
+path = "src/bin/rill-intelligence-runtime.rs"
+
 [features]
 # WASM handler support is on by default so that `cargo install rill-runtime`
 # matches the official GitHub release binary behaviour. The core runtime
@@ -39,6 +43,7 @@ ed25519-dalek.workspace = true
 fs2.workspace = true
 hex.workspace = true
 rill-handler-api = { workspace = true }
+rill-intelligence = { workspace = true }
 rill-ml = { workspace = true, features = ["serde"] }
 rill-runtime-protocol = { workspace = true }
 semver.workspace = true

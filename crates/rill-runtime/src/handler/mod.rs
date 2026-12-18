@@ -8,6 +8,7 @@
 //! Public types and constants are re-exported from [`crate`].
 
 pub(crate) mod builtin;
+pub(crate) mod intelligence;
 #[cfg(feature = "wasm")]
 pub(crate) mod wasm;
 

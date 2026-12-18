@@ -12,10 +12,11 @@ use rill_handler_api::v2::{
     HANDLER_API_VERSION, MAX_EVENT_BYTES, MAX_OUTPUT_BYTES, MAX_STATE_BYTES,
 };
 use rill_runtime_protocol::v3::{
-    EnvelopeV3, IdentityV3, MAX_IDENTITY_NAME_LEN_V3, MAX_PARTITION_KEY_LEN_V3, PREVIEW_CHANNEL_V3,
-    PreviewErrorCodeV3, RUNTIME_API_VERSION_V3, ResourceProfileV1, RuntimeErrorCodeV3,
-    RuntimeErrorV3, RuntimeErrorV3Preview, RuntimeRequestV3, RuntimeResponseBodyV3,
-    RuntimeResponseBodyV3Preview, RuntimeResponseV3, RuntimeResponseV3Preview,
+    EnvelopeV3, FeedbackValidityV3, IdentityV3, MAX_IDENTITY_NAME_LEN_V3,
+    MAX_OBSERVATION_WINDOW_MS_V3, MAX_PARTITION_KEY_LEN_V3, PREVIEW_CHANNEL_V3, PreviewErrorCodeV3,
+    RUNTIME_API_VERSION_V3, ResourceProfileV1, RuntimeErrorCodeV3, RuntimeErrorV3,
+    RuntimeErrorV3Preview, RuntimeRequestV3, RuntimeResponseBodyV3, RuntimeResponseBodyV3Preview,
+    RuntimeResponseV3, RuntimeResponseV3Preview,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -187,6 +188,35 @@ pub struct DecisionLedgerEntryV3 {
     pub reward: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outcome_time_unix_ms: Option<u64>,
+    /// Idempotency key from the collector; a repeated id never updates twice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feedback_id: Option<String>,
+    /// Downstream transaction that applied the action.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transaction_id: Option<String>,
+    /// Collector-declared validity of the observation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub validity: Option<FeedbackValidityV3>,
+    /// Terminal lifecycle state: `learned`, `missing`, `invalid`, `expired` or
+    /// `incomplete`. Only `learned` implies a policy update.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub observed_at_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window_ms: Option<u64>,
+    /// Selection probability when the policy exposes a normalized one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub selection_probability: Option<String>,
+    /// Policy family that produced the decision (`handler id`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub policy_source: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub policy_model_sha256: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub topology_generation: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reward_definition: Option<String>,
 }
 
 // Feature vectors are validated as finite JSON numbers before entering the
@@ -1052,7 +1082,7 @@ impl StatefulRuntimeEngineV3 {
         {
             return self.error_response(
                 request_id,
-                RuntimeErrorCodeV3::IncompatibleGeneration,
+                RuntimeErrorCodeV3::StaleFeedback,
                 "feedback generation does not match",
                 self.current_generation(),
             );
@@ -1142,10 +1172,29 @@ impl StatefulRuntimeEngineV3 {
         }
         if let RuntimeRequestV3::Feedback {
             decision_id,
+            selected_action_id,
             generation,
+            feedback_id,
+            observed_at_ms,
+            window_ms,
+            validity,
+            outcome_time_ms,
             ..
         } = &request
         {
+            if let Some(feedback_id) = feedback_id
+                && partition
+                    .completed_decisions
+                    .values()
+                    .any(|entry| entry.feedback_id.as_deref() == Some(feedback_id.as_str()))
+            {
+                return self.error_response(
+                    request_id,
+                    RuntimeErrorCodeV3::DuplicateFeedback,
+                    "feedback id was already applied",
+                    partition.snapshot.state_generation,
+                );
+            }
             if partition.completed_decisions.contains_key(decision_id) {
                 return self.error_response(
                     request_id,
@@ -1157,24 +1206,21 @@ impl StatefulRuntimeEngineV3 {
             let Some(entry) = partition.pending_decisions.get(decision_id) else {
                 return self.error_response(
                     request_id,
-                    RuntimeErrorCodeV3::Internal,
+                    RuntimeErrorCodeV3::UnknownDecision,
                     "decision id is not pending",
                     partition.snapshot.state_generation,
                 );
             };
-            if entry.model_generation != *generation {
+            if entry.model_generation != *generation || *generation != self.config.model_generation
+            {
                 return self.error_response(
                     request_id,
-                    RuntimeErrorCodeV3::IncompatibleGeneration,
+                    RuntimeErrorCodeV3::StaleFeedback,
                     "feedback generation is stale",
                     partition.snapshot.state_generation,
                 );
             }
-            if let RuntimeRequestV3::Feedback {
-                selected_action_id, ..
-            } = &request
-                && entry.selected_action_id.as_deref() != Some(selected_action_id.as_str())
-            {
+            if entry.selected_action_id.as_deref() != Some(selected_action_id.as_str()) {
                 return self.error_response(
                     request_id,
                     RuntimeErrorCodeV3::StateMismatch,
@@ -1190,6 +1236,56 @@ impl StatefulRuntimeEngineV3 {
                     RuntimeErrorCodeV3::Internal,
                     "completed decision capacity is exhausted",
                     partition.snapshot.state_generation,
+                );
+            }
+            let declared = validity.unwrap_or(FeedbackValidityV3::Valid);
+            let observed = observed_at_ms.unwrap_or(*outcome_time_ms);
+            if declared == FeedbackValidityV3::Incomplete
+                || (declared == FeedbackValidityV3::Valid
+                    && window_ms.is_some_and(|window| {
+                        observed < entry.created_at_unix_ms.saturating_add(window)
+                    }))
+            {
+                // Retryable: keep the decision pending and never update.
+                let output = serde_json::json!({
+                    "learned": false,
+                    "reason": "window_not_matured",
+                    "retryable": true,
+                    "feedbackId": feedback_id,
+                    "decisionId": decision_id,
+                });
+                return self.response(
+                    request_id,
+                    partition.snapshot.state_generation,
+                    RuntimeResponseBodyV3::Result { output },
+                );
+            }
+            if observed
+                > entry
+                    .created_at_unix_ms
+                    .saturating_add(MAX_OBSERVATION_WINDOW_MS_V3)
+            {
+                let mut expired = partition
+                    .pending_decisions
+                    .remove(decision_id)
+                    .expect("feedback decision is pending");
+                expired.outcome = Some("expired".into());
+                expired.validity = Some(FeedbackValidityV3::Invalid);
+                expired.observed_at_ms = Some(observed);
+                expired.window_ms = *window_ms;
+                partition
+                    .completed_decisions
+                    .insert(expired.decision_id.clone(), expired);
+                let output = serde_json::json!({
+                    "learned": false,
+                    "reason": "observation_expired",
+                    "retryable": false,
+                    "decisionId": decision_id,
+                });
+                return self.response(
+                    request_id,
+                    partition.snapshot.state_generation,
+                    RuntimeResponseBodyV3::Result { output },
                 );
             }
         }
@@ -1264,6 +1360,10 @@ impl StatefulRuntimeEngineV3 {
                 .and_then(|entry| entry.selected_action_features.clone()),
             _ => None,
         };
+        let decided_decision_id = match &request {
+            RuntimeRequestV3::Feedback { decision_id, .. } => Some(decision_id.clone()),
+            _ => None,
+        };
         let event_json = match serde_json::to_value(&request).and_then(|mut event| {
             if let Some(features) = delayed_features {
                 event
@@ -1272,6 +1372,15 @@ impl StatefulRuntimeEngineV3 {
                     .insert(
                         "decisionContext".into(),
                         serde_json::json!({"selectedActionFeatures": features}),
+                    );
+            }
+            if let Some(decision_id) = &decided_decision_id {
+                event
+                    .as_object_mut()
+                    .expect("runtime request serializes as an object")
+                    .insert(
+                        "decisionId".into(),
+                        serde_json::Value::String(decision_id.clone()),
                     );
             }
             serde_json::to_vec(&event)
@@ -1303,7 +1412,7 @@ impl StatefulRuntimeEngineV3 {
             }
         };
 
-        let result =
+        let mut result =
             match self
                 .handler
                 .handle(&event_json, &partition.snapshot.state, deterministic_seed)
@@ -1319,6 +1428,16 @@ impl StatefulRuntimeEngineV3 {
                     return self.error_response(request_id, code, message, state_generation);
                 }
             };
+        // The runtime owns the decision identity. Handlers propose actions; the
+        // engine stamps the id that delayed feedback must reference.
+        if matches!(request, RuntimeRequestV3::Decide { .. })
+            && let Some(object) = result.output.as_object_mut()
+        {
+            object.insert(
+                "decisionId".into(),
+                serde_json::Value::String(request_id.clone()),
+            );
+        }
         let output_bytes = match serde_json::to_vec(&result.output) {
             Ok(bytes) => bytes,
             Err(_) => {
@@ -1402,6 +1521,12 @@ impl StatefulRuntimeEngineV3 {
                 .and_then(serde_json::Value::as_str)
                 .filter(|value| !value.is_empty() && value.len() <= 96)
                 .map(str::to_owned);
+            let policy_model_sha256 = result
+                .output
+                .get("explanation")
+                .and_then(|value| value.get("modelSha256"))
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_owned);
             let entry = DecisionLedgerEntryV3 {
                 decision_id: request_id.clone(),
                 model_generation: self.config.model_generation,
@@ -1413,6 +1538,17 @@ impl StatefulRuntimeEngineV3 {
                 selected_action_id,
                 reward: None,
                 outcome_time_unix_ms: None,
+                feedback_id: None,
+                transaction_id: None,
+                validity: None,
+                outcome: Some("created".into()),
+                observed_at_ms: None,
+                window_ms: None,
+                selection_probability: None,
+                policy_source: Some(self.metadata.id.clone()),
+                policy_model_sha256,
+                topology_generation: None,
+                reward_definition: None,
             };
             next_pending.insert(request_id.clone(), entry);
         } else {
@@ -1421,6 +1557,13 @@ impl StatefulRuntimeEngineV3 {
                 selected_action_id,
                 reward,
                 outcome_time_ms,
+                feedback_id,
+                transaction_id,
+                observed_at_ms,
+                window_ms,
+                validity,
+                topology_generation,
+                reward_definition,
                 ..
             } = &request
             {
@@ -1431,8 +1574,30 @@ impl StatefulRuntimeEngineV3 {
                     })
                     .unwrap();
                 entry.selected_action_id = Some(selected_action_id.clone());
-                entry.reward = Some(reward.to_string());
+                entry.reward = reward.map(|value| value.to_string());
                 entry.outcome_time_unix_ms = Some(*outcome_time_ms);
+                entry.feedback_id = feedback_id.clone();
+                entry.transaction_id = transaction_id.clone();
+                entry.validity = Some(validity.unwrap_or(FeedbackValidityV3::Valid));
+                entry.observed_at_ms = observed_at_ms.or(Some(*outcome_time_ms));
+                entry.window_ms = *window_ms;
+                entry.topology_generation = *topology_generation;
+                entry.reward_definition = reward_definition.clone();
+                let learned = result
+                    .output
+                    .get("learned")
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(false);
+                entry.outcome = Some(if learned {
+                    "learned".into()
+                } else {
+                    match (reward.is_none(), entry.validity) {
+                        (true, _) => "missing".into(),
+                        (_, Some(FeedbackValidityV3::Invalid)) => "invalid".into(),
+                        (_, Some(FeedbackValidityV3::Missing)) => "missing".into(),
+                        _ => "rejected".into(),
+                    }
+                });
                 next_completed.insert(entry.decision_id.clone(), entry);
             }
         }
@@ -1521,6 +1686,20 @@ impl StatefulRuntimeEngineV3 {
         last_error: Option<String>,
         handler_summary: serde_json::Value,
     ) -> serde_json::Value {
+        let mut outcomes: BTreeMap<String, u64> = BTreeMap::new();
+        for entry in partition.completed_decisions.values() {
+            let key = entry.outcome.as_deref().unwrap_or("unknown");
+            *outcomes.entry(key.to_owned()).or_insert(0) += 1;
+        }
+        let compatibility = serde_json::json!({
+            "featureDimensions": handler_summary.get("featureDimensions"),
+            "featureSchema": handler_summary.get("featureSchema"),
+            "actionEncoding": handler_summary.get("actionEncoding"),
+            "policySource": handler_summary.get("policySource"),
+            "modelSchema": handler_summary.get("modelSchema"),
+            "stateSchemaVersion": partition.snapshot.state_schema_version,
+            "protocolVersion": RUNTIME_API_VERSION_V3,
+        });
         serde_json::json!({
             "runtimeVersion": self.config.runtime_identity.version,
             "protocolVersion": RUNTIME_API_VERSION_V3,
@@ -1532,6 +1711,8 @@ impl StatefulRuntimeEngineV3 {
             "stateChecksum": partition.snapshot.checksum_sha256,
             "pendingDecisions": partition.pending_decisions.len(),
             "completedDecisions": partition.completed_decisions.len(),
+            "outcomeCounts": outcomes,
+            "compatibility": compatibility,
             "resourceProfile": self.config.resource_profile,
             "resourceUtilization": {
                 "stateBytes": partition.snapshot.state.len(),
@@ -1913,6 +2094,8 @@ fn preview_error_code(code: RuntimeErrorCodeV3, message: &str) -> PreviewErrorCo
                 PreviewErrorCodeV3::IncompatibleGeneration
             }
             RuntimeErrorCodeV3::DuplicateFeedback => PreviewErrorCodeV3::DuplicateFeedback,
+            RuntimeErrorCodeV3::UnknownDecision => PreviewErrorCodeV3::UnknownDecision,
+            RuntimeErrorCodeV3::StaleFeedback => PreviewErrorCodeV3::StaleFeedback,
             RuntimeErrorCodeV3::HandlerTimeout => PreviewErrorCodeV3::HandlerTimeout,
             RuntimeErrorCodeV3::HandlerTrap => PreviewErrorCodeV3::HandlerTrap,
             RuntimeErrorCodeV3::HandlerOutputTooLarge => PreviewErrorCodeV3::HandlerOutputTooLarge,
@@ -2029,9 +2212,16 @@ mod tests {
             request: RuntimeRequestV3::Feedback {
                 decision_id: decision_id.into(),
                 selected_action_id: "safe-a".into(),
-                reward: 0.5,
+                reward: Some(0.5),
                 outcome_time_ms: 101,
                 generation: 7,
+                feedback_id: None,
+                transaction_id: None,
+                observed_at_ms: None,
+                window_ms: None,
+                validity: None,
+                topology_generation: None,
+                reward_definition: None,
             },
         }
     }
@@ -2226,22 +2416,36 @@ mod tests {
         stale.request = RuntimeRequestV3::Feedback {
             decision_id: "d1".into(),
             selected_action_id: "safe-a".into(),
-            reward: 0.5,
+            reward: Some(0.5),
             outcome_time_ms: 101,
             generation: 6,
+            feedback_id: None,
+            transaction_id: None,
+            observed_at_ms: None,
+            window_ms: None,
+            validity: None,
+            topology_generation: None,
+            reward_definition: None,
         };
         let stale = engine.handle_at(stale, 101);
         assert!(
-            matches!(stale.response, RuntimeResponseBodyV3::Error { error } if error.code == RuntimeErrorCodeV3::IncompatibleGeneration)
+            matches!(stale.response, RuntimeResponseBodyV3::Error { error } if error.code == RuntimeErrorCodeV3::StaleFeedback)
         );
 
         let mut mismatched_action = feedback("default", "d1");
         mismatched_action.request = RuntimeRequestV3::Feedback {
             decision_id: "d1".into(),
             selected_action_id: "wrong".into(),
-            reward: 0.5,
+            reward: Some(0.5),
             outcome_time_ms: 101,
             generation: 7,
+            feedback_id: None,
+            transaction_id: None,
+            observed_at_ms: None,
+            window_ms: None,
+            validity: None,
+            topology_generation: None,
+            reward_definition: None,
         };
         let mismatched_action = engine.handle_at(mismatched_action, 101);
         assert!(

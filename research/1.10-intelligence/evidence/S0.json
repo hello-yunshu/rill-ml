@@ -1,0 +1,8 @@
+{
+  "completed": true,
+  "frozen_before_formal_runs": true,
+  "gate": "S0",
+  "protocol_sha256": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
+  "recovery_verdict": "UNKNOWN",
+  "status": "PASS"
+}

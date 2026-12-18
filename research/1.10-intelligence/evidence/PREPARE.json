@@ -1,0 +1,8 @@
+{
+  "blocker": "no protected PREPARE/PUBLISH approval or signing key in this sandbox",
+  "gate": "PREPARE",
+  "source_sha": "44e2071eaaa463f8c5aae244fda81cbd48d8ec82",
+  "status": "BLOCKED",
+  "version": "1.10.0",
+  "workflow_sha": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c"
+}

@@ -8,7 +8,8 @@ with the Rust-specific convention that 0.x releases may break the public API.
 
 > **Status: 1.x Stable.**
 > The Stable crates (`rill-ml`, `rill-runtime`, `rill-runtime-protocol`,
-> `rill-handler-api`) are released under the 1.x compatibility freeze. Preview
+> `rill-handler-api`, plus the Stable-group dependency crate
+> `rill-intelligence`) are released under the 1.x compatibility freeze. Preview
 > crates (`rill-ml-python`, `rill-ml-wasm`, `rill-ml-tokio`, `rill-ml-arrow`,
 > `rill-ml-polars`, `rillml-inspect`, `rill-ml-ffi`) remain at `0.x`. Final releases update
 > `local-ai-stable` only after their immutable public assets pass the
@@ -20,8 +21,122 @@ with the Rust-specific convention that 0.x releases may break the public API.
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [1.10.0] - 2026-12-18
+
+Stable base edition. The neural capability stays an explicitly enabled
+experiment: no candidate met the pre-registered promotion gate, so no
+experimental weight ships in the stable package and the runtime refuses to
+start without `--enabled`.
+
+### Intelligence (1.10.0 candidate, not promoted)
+
+- Generator `rillml-intelligence-generator-v1.3` changes sampling only; no
+  threshold, seed or selection rule moved. D09 now amplifies the context-sign
+  term so the random/oracle gap clears its registered 0.1 floor, and D07 rejects
+  parameter draws whose single-action dominance exceeds 0.70 on the pilot
+  stream (the registered 0.8 gate is unchanged). The frozen dev3 split then
+  passes every quality gate on all eleven families, and the dev3-validation
+  split records one D01 draw at 0.8665 dominance, above the frozen 0.8 gate.
+- Final controlled round: five registered candidates x five paired seeds at
+  1,584,000 interactions on the dev3 split, plus fifteen 6,336,000-interaction
+  diagnostic runs (best candidate and both L1 references). The registered
+  screening results are +3.33% neural-domain for `tiny_mlp_residual` (5/5 seeds,
+  95% lower bound +0.53%), +3.37% for `mlp_capacity_small` (+0.55%) and +3.29%
+  for `mlp_capacity_large` (+0.51%); the capacity table reports +0.04% for the
+  32 KiB tier (3/5, -0.09%) and -0.04% for the 64 KiB tier (2/5, -0.12%). Every
+  one of them is below the frozen 5% promotion gate, so **no neural candidate is
+  promoted for 1.10**. The full-budget diagnostic analysis was written outside
+  the repository and is not registered evidence, so this release cites no
+  full-budget gain; re-running `scripts/run_formal.sh dev3` regenerates and
+  archives it before any such number may be used.
+- The dev3-validation split contains an independent D01 draw with a 0.8665
+  single-action dominance, above the frozen 0.8 gate, so the round cannot be
+  used for promotion and no validation run was spent. A future round must apply
+  the parameter-balance guard to every family before any candidate may be
+  frozen.
+- Auxiliary synthetic pretraining consumed the first 2,000,000 steps through
+  the selection adapter (1,892,131 effective, 107,869 missing, 946,378 valid
+  zero rewards). Missing rewards performed zero updates; the generic corpus is
+  shape- and semantics-incompatible with the native 24-feature/six-action task,
+  so no migrated weights are produced.
+
+### Acceptance and evidence
+
+- The stable-base gate now has a reviewed, versioned specification
+  (`rillml-base-acceptance-v3`) that fixes the eleven required items instead of
+  letting the checked manifest declare its own list: default-off, bad-model
+  rejection, handler-state v1/v2 migration through the production decode path,
+  restart recovery, corrupt-state rollback, upgrade/rollback (including a
+  rejected corrupt snapshot), the model-size cap, preflight, stable-package
+  isolation, API/protocol compatibility and the reviewed security profile.
+  Missing, duplicated, unknown, mistyped, stale or artifact-reusing records fail
+  closed; `--expect-source-sha` accepts HEAD or an ancestor whose shipped code
+  tree is byte-identical, so the evidence commit cannot invalidate itself.
+- `base_acceptance.py` now proves that each cargo test actually ran: the
+  summary line must report exactly one passing, zero failed, zero ignored and
+  zero measured test, so a mistyped test name or a zero-match filter fails
+  instead of passing on exit code 0. The default-off check runs the runtime with
+  every other argument valid and asserts no state was written.
+- The base preflight is regenerated from the committed protocol and archived at
+  `research/1.10-intelligence/evidence/base/preflight.json`, so a clean
+  workspace can re-verify it without any private artifact. The staged stable
+  package is scanned by content, with renamed-copy (`.dat`) and
+  extension-swap (`.bin`) negative cases.
+- The dev3 report generator no longer emits dev2 labels, a "0 KiB baseline"
+  tier, a 256 KiB residue or an `h40` annotation; capacity rows name the
+  registered byte tiers, the diagnostic export is named from the record, and a
+  statistics-scope section states the comparison, denominator, budget and the
+  family sets behind each number.
+- Evidence tooling keeps one portable cross-process lock (`fcntl` on POSIX,
+  `msvcrt` on Windows) for the run ledger and the Holdout access log, with
+  concurrency, timeout and killed-writer regressions. The public API baseline
+  is regenerated and `cargo semver-checks` passes for every Stable crate that
+  has a previously published baseline against every historical baseline.
+  `rill-intelligence` is new in 1.10.0: its admission is the reviewed
+  `api-baseline/rill-intelligence.txt`, and 1.10.0 becomes its authoritative
+  baseline once published.
+- `rill-intelligence` is published as a Stable-group dependency crate at the
+  shared `1.10.0` version, listed before `rill-runtime` in
+  `release-plan.toml` (the list is the publish order). `rill-runtime`'s frozen
+  public API names `rill_intelligence::bandit::BanditConfig` and its manifest
+  requires the crate from crates.io, so an unpublished `publish = false` crate
+  made `cargo package -p rill-runtime`, PREPARE's package check and PUBLISH all
+  fail with `no matching package named rill-intelligence`. `1.10.0` is its
+  first release, so admission is the reviewed
+  `api-baseline/rill-intelligence.txt` rather than a historical comparison.
+  The experimental `rill-intelligence-runtime` binary remains out of the
+  release asset list (`release-scope.json` ships the `rill-runtime` binaries
+  only); it is built from source and `stable-package.json` says so explicitly.
+- CI evidence is read from the run for the exact SHA under review, in two
+  views: the commit-level status aggregates the six merged workflows' check runs
+  (44 success / 21 skipped for `b82e861`), while the single `CI / Release` run
+  for that SHA has 41 jobs: 21 success / 20 skipped. Skipped jobs (including the
+  scheduled extended fuzz and the protected release jobs) are not passes and are
+  never counted as release evidence; the run id is therefore never quoted
+  without its SHA.
+- Pull-request CI is not release evidence: `cargo package dry-run`, the licence
+  collection, PREPARE, PUBLISH and the post-release/public verification jobs are
+  all skipped on `pull_request`, so the 21 successes only show that the CI
+  checks pass. Release evidence additionally requires a `push` run on
+  `headBranch=main` for the merged SHA; release admission does not accept a
+  pull-request run.
+- Private real-data replay is not part of this repository. The Mira and OpenWrt
+  diagnostics ran in a private workspace and no measured error value, model or
+  record from that data is published here; only the generic method is
+  documented. The OpenWrt replay keeps historical learning-parameter state
+  `UNKNOWN` and proves the reward contract with an instrumented replay instead:
+  missing reward 0 calls, explicit zero reward exactly 1 update.
+
 ### Security
 
+- Update the WASM Handler sandbox dependency `wasmtime` from 48.0.11 to 48.0.12
+  (and its matching `wasmtime-*` internals) for RUSTSEC-2026-0691,
+  RUSTSEC-2026-0692 and RUSTSEC-2026-0693, which were published after the
+  1.10.0 candidate build and are patched in 48.0.12. No crate source, feature or
+  ABI changed; `cargo check --locked -p rill-runtime --all-features` passes and
+  the advisory database is clean again.
 - Rotate the release publisher signing key used by PREPARE/PUBLISH. New
   signatures use publisher key id `rillml-examples-2026-002` with the new
   Ed25519 public key
@@ -1815,6 +1930,7 @@ by River but implemented independently.
   `HashMap<String, f64>`.
 
 [Unreleased]: https://github.com/hello-yunshu/rill-ml/compare/v1.9.0...HEAD
+[1.10.0]: https://github.com/hello-yunshu/rill-ml/releases/tag/v1.10.0
 [1.9.0]: https://github.com/hello-yunshu/rill-ml/releases/tag/v1.9.0
 [1.5.6]: https://github.com/hello-yunshu/rill-ml/releases/tag/v1.5.6
 [1.5.5]: https://github.com/hello-yunshu/rill-ml/releases/tag/v1.5.5

@@ -1,0 +1,28 @@
+{
+  "checks": {
+    "train_action_coverage": true,
+    "train_context_gain": true,
+    "train_difficulty_range": true,
+    "train_effective_feedback_rate": true,
+    "train_near_duplicate_rate": true,
+    "train_random_oracle_gap": true,
+    "train_single_action_dominance": true,
+    "validation_action_coverage": true,
+    "validation_context_gain": true,
+    "validation_difficulty_range": true,
+    "validation_effective_feedback_rate": true,
+    "validation_near_duplicate_rate": true,
+    "validation_random_oracle_gap": true,
+    "validation_single_action_dominance": true
+  },
+  "context_gain_train": 0.1752635177069879,
+  "dominant_action_share_train": 0.3671875,
+  "gate": "D04",
+  "history_gain_train": 0.0,
+  "oracle_visible_to_training": false,
+  "random_oracle_gap_train": 0.15493962537755868,
+  "random_oracle_gap_validation": 0.14916902581998537,
+  "status": "PASS",
+  "steps": 576000,
+  "trajectories": 1500
+}

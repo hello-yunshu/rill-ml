@@ -96,7 +96,12 @@ class RuntimeLicenseTest(unittest.TestCase):
     def test_published_stable_crates_include_license_files(self) -> None:
         # Structural companion to `cargo package --list`, checked in CI before
         # publication. The files must exist at the crate roots.
-        for crate in ("rill-runtime", "rill-runtime-protocol", "rill-handler-api"):
+        for crate in (
+            "rill-runtime",
+            "rill-runtime-protocol",
+            "rill-handler-api",
+            "rill-intelligence",
+        ):
             directory = ROOT / "crates" / crate
             self.assertTrue((directory / "LICENSE-MIT").is_file(), crate)
         self.assertTrue((ROOT / "LICENSE-MIT").is_file())

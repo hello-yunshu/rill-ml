@@ -1,0 +1,1778 @@
+[
+  {
+    "id": "D0",
+    "status": "PASS",
+    "path": "D0.json",
+    "sha256": "c80b5005ace33194db1b99e080841c368b6da6b238adc82fee5b3fbb57e8187e",
+    "evidence": {
+      "gate": "D0",
+      "status": "PASS",
+      "completed": true,
+      "recovered_refs": [
+        "origin/research/rillml-1.9-intelligence",
+        "origin/research/rillml-1.9-v84-correction"
+      ],
+      "recovery_verdict": "RECOVERED",
+      "note": "main after the 1.9.0 release includes release-tooling revisions; the immutable 1.9.0 release and existing Rust/Zig, security and performance work are preserved."
+    },
+    "artifacts": [
+      {
+        "path": "research/1.10-intelligence/recovery/RECOVERY_AUDIT.json",
+        "sha256": "5afe9e5281aa93ae1583663e7a0ff93b9efd77105743e50d186780dcbce73800"
+      },
+      {
+        "path": "research/1.10-intelligence/protocol/protocol.json",
+        "sha256": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c"
+      }
+    ]
+  },
+  {
+    "id": "D1",
+    "status": "PASS",
+    "path": "D1.json",
+    "sha256": "4eba8cc89b924c269d6ee24be4ddc37c8a59aee83169acce6c88b1f08bb52ffa",
+    "evidence": {
+      "gate": "D1",
+      "status": "PASS",
+      "completed": true,
+      "generator": "2cc44e0baa64d757748fd878e7483a2e801fff7294106f63af45b32fdf90661a",
+      "schema": "rillml-intelligence-dataset-v1",
+      "behavior": "uniform-legal",
+      "stream_verified": true,
+      "compared_steps": 12672,
+      "mismatches": 0
+    },
+    "artifacts": [
+      {
+        "path": "research-artifacts/1.10-intelligence/corpus/stream-train.json",
+        "sha256": "2896ad54db99394fd84b89c3144c6073f63172263b2824e05af6b6e36038541f"
+      }
+    ]
+  },
+  {
+    "id": "D2",
+    "status": "PASS",
+    "path": "D2.json",
+    "sha256": "53e3018d464a8f5381030324a38c0f4d447d1c394e1f8c1314a38631c650bbd1",
+    "evidence": {
+      "gate": "D2",
+      "status": "PASS",
+      "completed": true,
+      "families": 11,
+      "validation_families": 11,
+      "train_steps": 6336000,
+      "validation_steps": 1267200,
+      "quality_train": true,
+      "quality_validation": true
+    },
+    "artifacts": [
+      {
+        "path": "research-artifacts/1.10-intelligence/corpus/quality-train.json",
+        "sha256": "d44e1bd524dab6bd992ab49b491b091a6a8a13b534e3d5030540fe6be8dd4731"
+      },
+      {
+        "path": "research-artifacts/1.10-intelligence/corpus/quality-validation.json",
+        "sha256": "891d63af6c8f047c1c0d201f904d080f72491e5da81bf7a1c1c949f957b19c54"
+      }
+    ]
+  },
+  {
+    "id": "D3",
+    "status": "PASS",
+    "path": "D3.json",
+    "sha256": "61d8abcffd1ec019e018811aa29b054ded8110be7b6b5b08b963a3146d942b18",
+    "evidence": {
+      "gate": "D3",
+      "status": "PASS",
+      "completed": true,
+      "protocol_sha256": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
+      "train_interactions": 6336000,
+      "validation_interactions": 1267200,
+      "holdout_sealed": true,
+      "oracle_visible_to_training": false
+    },
+    "artifacts": [
+      {
+        "path": "research/1.10-intelligence/protocol/protocol.json",
+        "sha256": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c"
+      },
+      {
+        "path": "research-artifacts/1.10-intelligence/corpus/train/manifest-train.json",
+        "sha256": "6142b27b5cab1104817fd1acdfd87e899a572c4db604a45282709e4e104da546"
+      }
+    ]
+  },
+  {
+    "id": "D4",
+    "status": "PASS",
+    "path": "D4.json",
+    "sha256": "be6e15acfa0cd544d81f1be1a5e827b94ebeaf63f1d8cac92bfc68747e450ce3",
+    "evidence": {
+      "gate": "D4",
+      "status": "PASS",
+      "completed": true,
+      "three_fusions": true,
+      "fusion_ids": [
+        "exp4",
+        "gating",
+        "residual_fusion"
+      ],
+      "corrections_passed": [
+        "C1",
+        "C2",
+        "C3",
+        "C4",
+        "C5",
+        "C6",
+        "C7",
+        "C8"
+      ]
+    },
+    "artifacts": [
+      {
+        "path": "research-artifacts/1.10-intelligence/corrections/corrections.json",
+        "sha256": "1883c850d69cfa33e76c9e679dd42dfa1ba361a82c0e48f0e6a20bc1ce9da617"
+      }
+    ]
+  },
+  {
+    "id": "D5",
+    "status": "PASS",
+    "path": "D5.json",
+    "sha256": "6544c7d8a571c1d3333bec1f202f5b3c90ce754350a862e3ac769120ddcf560d",
+    "evidence": {
+      "gate": "D5",
+      "status": "PASS",
+      "completed": true,
+      "five_paired_seeds": [
+        1101,
+        2202,
+        3303,
+        4404,
+        5505
+      ],
+      "cluster_unit": "family_block_model_seed",
+      "bootstrap_resamples": 10000,
+      "validation_rounds_used": 1,
+      "thresholds_frozen_before_training": true
+    },
+    "artifacts": [
+      {
+        "path": "research/1.10-intelligence/protocol/protocol.json",
+        "sha256": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c"
+      }
+    ]
+  },
+  {
+    "id": "D6",
+    "status": "PASS",
+    "path": "D6.json",
+    "sha256": "b66130e42b48d40003bca96dab726bbe2936c52080904e5edf072a02929a178e",
+    "evidence": {
+      "gate": "D6",
+      "status": "PASS",
+      "completed": true,
+      "l1_candidates": 9,
+      "l1_runs": 45,
+      "l2_candidates": 10,
+      "l3_t_tiers": 4,
+      "capacity_points": 3,
+      "reliability_guards": 2,
+      "validation_runs": 15
+    },
+    "artifacts": [
+      {
+        "path": "research/1.10-intelligence/README.md",
+        "sha256": "059d0261be8faa5b9ff122410ae3111bbbd3ae0aebd60a156fd0de6ce3be7b73"
+      }
+    ]
+  },
+  {
+    "id": "D01",
+    "status": "PASS",
+    "path": "D01.json",
+    "sha256": "da9b629410a8ea5454f9d21c92fce1253abc92fd689581919435eba92c0dcdac",
+    "evidence": {
+      "gate": "D01",
+      "status": "PASS",
+      "trajectories": 1500,
+      "steps": 576000,
+      "checks": {
+        "train_action_coverage": true,
+        "train_difficulty_range": true,
+        "train_effective_feedback_rate": true,
+        "train_near_duplicate_rate": true,
+        "train_random_oracle_gap": true,
+        "train_single_action_dominance": true,
+        "validation_action_coverage": true,
+        "validation_difficulty_range": true,
+        "validation_effective_feedback_rate": true,
+        "validation_near_duplicate_rate": true,
+        "validation_random_oracle_gap": true,
+        "validation_single_action_dominance": true
+      },
+      "oracle_visible_to_training": false,
+      "random_oracle_gap_train": 0.23585246745763344,
+      "random_oracle_gap_validation": 0.21355121843699432,
+      "context_gain_train": 0.5363970916444023,
+      "history_gain_train": 0.0,
+      "dominant_action_share_train": 0.7459852430555556
+    },
+    "artifacts": [
+      {
+        "path": "research-artifacts/1.10-intelligence/corpus/quality-train.json",
+        "sha256": "d44e1bd524dab6bd992ab49b491b091a6a8a13b534e3d5030540fe6be8dd4731"
+      },
+      {
+        "path": "research-artifacts/1.10-intelligence/corpus/quality-validation.json",
+        "sha256": "891d63af6c8f047c1c0d201f904d080f72491e5da81bf7a1c1c949f957b19c54"
+      }
+    ]
+  },
+  {
+    "id": "D02",
+    "status": "PASS",
+    "path": "D02.json",
+    "sha256": "ba31a10c8f19b07e1f5f498b66fe254bb44bff969bc2acad90dfaba9a68e6568",
+    "evidence": {
+      "gate": "D02",
+      "status": "PASS",
+      "trajectories": 1500,
+      "steps": 576000,
+      "checks": {
+        "train_action_coverage": true,
+        "train_context_gain": true,
+        "train_difficulty_range": true,
+        "train_effective_feedback_rate": true,
+        "train_near_duplicate_rate": true,
+        "train_random_oracle_gap": true,
+        "train_single_action_dominance": true,
+        "validation_action_coverage": true,
+        "validation_context_gain": true,
+        "validation_difficulty_range": true,
+        "validation_effective_feedback_rate": true,
+        "validation_near_duplicate_rate": true,
+        "validation_random_oracle_gap": true,
+        "validation_single_action_dominance": true
+      },
+      "oracle_visible_to_training": false,
+      "random_oracle_gap_train": 0.2520786532392397,
+      "random_oracle_gap_validation": 0.2416810020983795,
+      "context_gain_train": 0.31401188636180055,
+      "history_gain_train": 0.0,
+      "dominant_action_share_train": 0.3296440972222222
+    },
+    "artifacts": [
+      {
+        "path": "research-artifacts/1.10-intelligence/corpus/quality-train.json",
+        "sha256": "d44e1bd524dab6bd992ab49b491b091a6a8a13b534e3d5030540fe6be8dd4731"
+      },
+      {
+        "path": "research-artifacts/1.10-intelligence/corpus/quality-validation.json",
+        "sha256": "891d63af6c8f047c1c0d201f904d080f72491e5da81bf7a1c1c949f957b19c54"
+      }
+    ]
+  },
+  {
+    "id": "D03",
+    "status": "PASS",
+    "path": "D03.json",
+    "sha256": "e3c7d1e2c3ccef6beef1fb1e5ddc853fb8e1c881bd401972aaf81f86d8e9f5ed",
+    "evidence": {
+      "gate": "D03",
+      "status": "PASS",
+      "trajectories": 1500,
+      "steps": 576000,
+      "checks": {
+        "train_action_coverage": true,
+        "train_context_gain": true,
+        "train_difficulty_range": true,
+        "train_effective_feedback_rate": true,
+        "train_history_gain": true,
+        "train_near_duplicate_rate": true,
+        "train_random_oracle_gap": true,
+        "train_single_action_dominance": true,
+        "validation_action_coverage": true,
+        "validation_context_gain": true,
+        "validation_difficulty_range": true,
+        "validation_effective_feedback_rate": true,
+        "validation_history_gain": true,
+        "validation_near_duplicate_rate": true,
+        "validation_random_oracle_gap": true,
+        "validation_single_action_dominance": true
+      },
+      "oracle_visible_to_training": false,
+      "random_oracle_gap_train": 0.19147586892128776,
+      "random_oracle_gap_validation": 0.21548229473044545,
+      "context_gain_train": 0.21898085207420348,
+      "history_gain_train": 0.15658745329400425,
+      "dominant_action_share_train": 0.5157335069444444
+    },
+    "artifacts": [
+      {
+        "path": "research-artifacts/1.10-intelligence/corpus/quality-train.json",
+        "sha256": "d44e1bd524dab6bd992ab49b491b091a6a8a13b534e3d5030540fe6be8dd4731"
+      },
+      {
+        "path": "research-artifacts/1.10-intelligence/corpus/quality-validation.json",
+        "sha256": "891d63af6c8f047c1c0d201f904d080f72491e5da81bf7a1c1c949f957b19c54"
+      }
+    ]
+  },
+  {
+    "id": "D04",
+    "status": "PASS",
+    "path": "D04.json",
+    "sha256": "12596b6022f111b1d678749f95d2497f1e9e931fe2f523c0ea4120215fcf90c9",
+    "evidence": {
+      "gate": "D04",
+      "status": "PASS",
+      "trajectories": 1500,
+      "steps": 576000,
+      "checks": {
+        "train_action_coverage": true,
+        "train_context_gain": true,
+        "train_difficulty_range": true,
+        "train_effective_feedback_rate": true,
+        "train_near_duplicate_rate": true,
+        "train_random_oracle_gap": true,
+        "train_single_action_dominance": true,
+        "validation_action_coverage": true,
+        "validation_context_gain": true,
+        "validation_difficulty_range": true,
+        "validation_effective_feedback_rate": true,
+        "validation_near_duplicate_rate": true,
+        "validation_random_oracle_gap": true,
+        "validation_single_action_dominance": true
+      },
+      "oracle_visible_to_training": false,
+      "random_oracle_gap_train": 0.15493962537755868,
+      "random_oracle_gap_validation": 0.14916902581998537,
+      "context_gain_train": 0.1752635177069879,
+      "history_gain_train": 0.0,
+      "dominant_action_share_train": 0.3671875
+    },
+    "artifacts": [
+      {
+        "path": "research-artifacts/1.10-intelligence/corpus/quality-train.json",
+        "sha256": "d44e1bd524dab6bd992ab49b491b091a6a8a13b534e3d5030540fe6be8dd4731"
+      },
+      {
+        "path": "research-artifacts/1.10-intelligence/corpus/quality-validation.json",
+        "sha256": "891d63af6c8f047c1c0d201f904d080f72491e5da81bf7a1c1c949f957b19c54"
+      }
+    ]
+  },
+  {
+    "id": "D05",
+    "status": "PASS",
+    "path": "D05.json",
+    "sha256": "c81e6acb8843a3a2d636499c0ea349640d4dbdef5681a2dbaa5ef0f800fb92a9",
+    "evidence": {
+      "gate": "D05",
+      "status": "PASS",
+      "trajectories": 1500,
+      "steps": 576000,
+      "checks": {
+        "train_action_coverage": true,
+        "train_difficulty_range": true,
+        "train_effective_feedback_rate": true,
+        "train_near_duplicate_rate": true,
+        "train_random_oracle_gap": true,
+        "train_single_action_dominance": true,
+        "validation_action_coverage": true,
+        "validation_difficulty_range": true,
+        "validation_effective_feedback_rate": true,
+        "validation_near_duplicate_rate": true,
+        "validation_random_oracle_gap": true,
+        "validation_single_action_dominance": true
+      },
+      "oracle_visible_to_training": false,
+      "random_oracle_gap_train": 0.23886041525618973,
+      "random_oracle_gap_validation": 0.15952362623088123,
+      "context_gain_train": 0.3914766640594338,
+      "history_gain_train": 0.0,
+      "dominant_action_share_train": 0.6048177083333334
+    },
+    "artifacts": [
+      {
+        "path": "research-artifacts/1.10-intelligence/corpus/quality-train.json",
+        "sha256": "d44e1bd524dab6bd992ab49b491b091a6a8a13b534e3d5030540fe6be8dd4731"
+      },
+      {
+        "path": "research-artifacts/1.10-intelligence/corpus/quality-validation.json",
+        "sha256": "891d63af6c8f047c1c0d201f904d080f72491e5da81bf7a1c1c949f957b19c54"
+      }
+    ]
+  },
+  {
+    "id": "D06",
+    "status": "PASS",
+    "path": "D06.json",
+    "sha256": "7286b4de8d0e9e6c028468df0f024ab4d39a321691864dcf2f46c3af64d72ebe",
+    "evidence": {
+      "gate": "D06",
+      "status": "PASS",
+      "trajectories": 1500,
+      "steps": 576000,
+      "checks": {
+        "train_action_coverage": true,
+        "train_context_gain": true,
+        "train_difficulty_range": true,
+        "train_effective_feedback_rate": true,
+        "train_near_duplicate_rate": true,
+        "train_random_oracle_gap": true,
+        "train_single_action_dominance": true,
+        "validation_action_coverage": true,
+        "validation_context_gain": true,
+        "validation_difficulty_range": true,
+        "validation_effective_feedback_rate": true,
+        "validation_near_duplicate_rate": true,
+        "validation_random_oracle_gap": true,
+        "validation_single_action_dominance": true
+      },
+      "oracle_visible_to_training": false,
+      "random_oracle_gap_train": 0.19300540842580904,
+      "random_oracle_gap_validation": 0.1903663922440325,
+      "context_gain_train": 0.32460933502397804,
+      "history_gain_train": -0.029649228116404358,
+      "dominant_action_share_train": 0.4989149305555556
+    },
+    "artifacts": [
+      {
+        "path": "research-artifacts/1.10-intelligence/corpus/quality-train.json",
+        "sha256": "d44e1bd524dab6bd992ab49b491b091a6a8a13b534e3d5030540fe6be8dd4731"
+      },
+      {
+        "path": "research-artifacts/1.10-intelligence/corpus/quality-validation.json",
+        "sha256": "891d63af6c8f047c1c0d201f904d080f72491e5da81bf7a1c1c949f957b19c54"
+      }
+    ]
+  },
+  {
+    "id": "D07",
+    "status": "PASS",
+    "path": "D07.json",
+    "sha256": "000a3264f2edf362b089b1ed442917b9da2e2fc16946ca11a8e4983124561a08",
+    "evidence": {
+      "gate": "D07",
+      "status": "PASS",
+      "trajectories": 1500,
+      "steps": 576000,
+      "checks": {
+        "train_action_coverage": true,
+        "train_difficulty_range": true,
+        "train_effective_feedback_rate": true,
+        "train_near_duplicate_rate": true,
+        "train_random_oracle_gap": true,
+        "train_single_action_dominance": true,
+        "validation_action_coverage": true,
+        "validation_difficulty_range": true,
+        "validation_effective_feedback_rate": true,
+        "validation_near_duplicate_rate": true,
+        "validation_random_oracle_gap": true,
+        "validation_single_action_dominance": true
+      },
+      "oracle_visible_to_training": false,
+      "random_oracle_gap_train": 0.21726922173706698,
+      "random_oracle_gap_validation": 0.2093562445451732,
+      "context_gain_train": 0.4220884926534733,
+      "history_gain_train": 0.0,
+      "dominant_action_share_train": 0.6013454861111112
+    },
+    "artifacts": [
+      {
+        "path": "research-artifacts/1.10-intelligence/corpus/quality-train.json",
+        "sha256": "d44e1bd524dab6bd992ab49b491b091a6a8a13b534e3d5030540fe6be8dd4731"
+      },
+      {
+        "path": "research-artifacts/1.10-intelligence/corpus/quality-validation.json",
+        "sha256": "891d63af6c8f047c1c0d201f904d080f72491e5da81bf7a1c1c949f957b19c54"
+      }
+    ]
+  },
+  {
+    "id": "D08",
+    "status": "PASS",
+    "path": "D08.json",
+    "sha256": "5f319287100a3b162bf7c301a8bcf19374c58b33e26df30d579751e6b9332c57",
+    "evidence": {
+      "gate": "D08",
+      "status": "PASS",
+      "trajectories": 1500,
+      "steps": 576000,
+      "checks": {
+        "train_action_coverage": true,
+        "train_context_gain": true,
+        "train_difficulty_range": true,
+        "train_effective_feedback_rate": true,
+        "train_near_duplicate_rate": true,
+        "train_random_oracle_gap": true,
+        "train_single_action_dominance": true,
+        "validation_action_coverage": true,
+        "validation_context_gain": true,
+        "validation_difficulty_range": true,
+        "validation_effective_feedback_rate": true,
+        "validation_near_duplicate_rate": true,
+        "validation_random_oracle_gap": true,
+        "validation_single_action_dominance": true
+      },
+      "oracle_visible_to_training": false,
+      "random_oracle_gap_train": 0.17777780298245616,
+      "random_oracle_gap_validation": 0.1297229434537598,
+      "context_gain_train": 0.3287348521432425,
+      "history_gain_train": -0.0187771425107649,
+      "dominant_action_share_train": 0.7021484375
+    },
+    "artifacts": [
+      {
+        "path": "research-artifacts/1.10-intelligence/corpus/quality-train.json",
+        "sha256": "d44e1bd524dab6bd992ab49b491b091a6a8a13b534e3d5030540fe6be8dd4731"
+      },
+      {
+        "path": "research-artifacts/1.10-intelligence/corpus/quality-validation.json",
+        "sha256": "891d63af6c8f047c1c0d201f904d080f72491e5da81bf7a1c1c949f957b19c54"
+      }
+    ]
+  },
+  {
+    "id": "D09",
+    "status": "PASS",
+    "path": "D09.json",
+    "sha256": "6f8e406a064678bcd61af51ca5989d10ea63cf04f0ba72ebc41bfd84e2a9c4f1",
+    "evidence": {
+      "gate": "D09",
+      "status": "PASS",
+      "trajectories": 1500,
+      "steps": 576000,
+      "checks": {
+        "train_action_coverage": true,
+        "train_context_gain": true,
+        "train_difficulty_range": true,
+        "train_effective_feedback_rate": true,
+        "train_near_duplicate_rate": true,
+        "train_random_oracle_gap": true,
+        "train_single_action_dominance": true,
+        "validation_action_coverage": true,
+        "validation_context_gain": true,
+        "validation_difficulty_range": true,
+        "validation_effective_feedback_rate": true,
+        "validation_near_duplicate_rate": true,
+        "validation_random_oracle_gap": true,
+        "validation_single_action_dominance": true
+      },
+      "oracle_visible_to_training": false,
+      "random_oracle_gap_train": 0.11249341976376692,
+      "random_oracle_gap_validation": 0.10104332199335686,
+      "context_gain_train": 0.14356158790351103,
+      "history_gain_train": 0.0,
+      "dominant_action_share_train": 0.5342881944444444
+    },
+    "artifacts": [
+      {
+        "path": "research-artifacts/1.10-intelligence/corpus/quality-train.json",
+        "sha256": "d44e1bd524dab6bd992ab49b491b091a6a8a13b534e3d5030540fe6be8dd4731"
+      },
+      {
+        "path": "research-artifacts/1.10-intelligence/corpus/quality-validation.json",
+        "sha256": "891d63af6c8f047c1c0d201f904d080f72491e5da81bf7a1c1c949f957b19c54"
+      }
+    ]
+  },
+  {
+    "id": "D10",
+    "status": "PASS",
+    "path": "D10.json",
+    "sha256": "897e6e16c88e3dfd743a24f1fe5f014ebfaaee7a59be5c0c14a1ebc525f77517",
+    "evidence": {
+      "gate": "D10",
+      "status": "PASS",
+      "trajectories": 1500,
+      "steps": 576000,
+      "checks": {
+        "train_action_coverage": true,
+        "train_difficulty_range": true,
+        "train_effective_feedback_rate": true,
+        "train_near_duplicate_rate": true,
+        "train_random_oracle_gap": true,
+        "train_single_action_dominance": true,
+        "validation_action_coverage": true,
+        "validation_difficulty_range": true,
+        "validation_effective_feedback_rate": true,
+        "validation_near_duplicate_rate": true,
+        "validation_random_oracle_gap": true,
+        "validation_single_action_dominance": true
+      },
+      "oracle_visible_to_training": false,
+      "random_oracle_gap_train": 0.24840650768063854,
+      "random_oracle_gap_validation": 0.2205768686082894,
+      "context_gain_train": 0.35712620758260866,
+      "history_gain_train": 0.0,
+      "dominant_action_share_train": 0.2820095486111111
+    },
+    "artifacts": [
+      {
+        "path": "research-artifacts/1.10-intelligence/corpus/quality-train.json",
+        "sha256": "d44e1bd524dab6bd992ab49b491b091a6a8a13b534e3d5030540fe6be8dd4731"
+      },
+      {
+        "path": "research-artifacts/1.10-intelligence/corpus/quality-validation.json",
+        "sha256": "891d63af6c8f047c1c0d201f904d080f72491e5da81bf7a1c1c949f957b19c54"
+      }
+    ]
+  },
+  {
+    "id": "D11",
+    "status": "PASS",
+    "path": "D11.json",
+    "sha256": "d45d608d0cf0bb88614eb132d5be0238a4ed465b876a2a03cbabc39a4da42a9d",
+    "evidence": {
+      "gate": "D11",
+      "status": "PASS",
+      "trajectories": 1500,
+      "steps": 576000,
+      "checks": {
+        "train_action_coverage": true,
+        "train_context_gain": true,
+        "train_difficulty_range": true,
+        "train_effective_feedback_rate": true,
+        "train_history_gain": true,
+        "train_near_duplicate_rate": true,
+        "train_random_oracle_gap": true,
+        "train_single_action_dominance": true,
+        "validation_action_coverage": true,
+        "validation_context_gain": true,
+        "validation_difficulty_range": true,
+        "validation_effective_feedback_rate": true,
+        "validation_history_gain": true,
+        "validation_near_duplicate_rate": true,
+        "validation_random_oracle_gap": true,
+        "validation_single_action_dominance": true
+      },
+      "oracle_visible_to_training": false,
+      "random_oracle_gap_train": 0.25277380805243443,
+      "random_oracle_gap_validation": 0.2638523595460285,
+      "context_gain_train": 0.3042139706304843,
+      "history_gain_train": 0.0979671708399864,
+      "dominant_action_share_train": 0.4517144097222222
+    },
+    "artifacts": [
+      {
+        "path": "research-artifacts/1.10-intelligence/corpus/quality-train.json",
+        "sha256": "d44e1bd524dab6bd992ab49b491b091a6a8a13b534e3d5030540fe6be8dd4731"
+      },
+      {
+        "path": "research-artifacts/1.10-intelligence/corpus/quality-validation.json",
+        "sha256": "891d63af6c8f047c1c0d201f904d080f72491e5da81bf7a1c1c949f957b19c54"
+      }
+    ]
+  },
+  {
+    "id": "C1",
+    "status": "PASS",
+    "path": "C1.json",
+    "sha256": "35d8e11f6031fdc99e0d580464d5750e2f432d2f83b3620d8300dd8033aa84ac",
+    "evidence": {
+      "gate": "C1",
+      "status": "PASS",
+      "passed": true,
+      "schema": "rillml-correction-c1-v1",
+      "measurements": {
+        "pooling_parameter_count": 209,
+        "transformer_parameter_count": 2833,
+        "transformer_prediction_gap": 0.07159111177558863
+      },
+      "artifact": "research-artifacts/1.10-intelligence/corrections/corrections.json"
+    },
+    "artifacts": [
+      {
+        "path": "research-artifacts/1.10-intelligence/corrections/corrections.json",
+        "sha256": "1883c850d69cfa33e76c9e679dd42dfa1ba361a82c0e48f0e6a20bc1ce9da617"
+      }
+    ]
+  },
+  {
+    "id": "C2",
+    "status": "PASS",
+    "path": "C2.json",
+    "sha256": "77c11082e9638639338fa99b628e90eb71c80f9fa9853f0e0d915ca17c8f307f",
+    "evidence": {
+      "gate": "C2",
+      "status": "PASS",
+      "passed": true,
+      "schema": "rillml-correction-c2-v1",
+      "measurements": {
+        "direct_abs_error_after": 2.0043489703525097e-06,
+        "direct_abs_error_before": 0.6461878731653062,
+        "monotone_steps": 24,
+        "residual_identity_error": 0.0
+      },
+      "artifact": "research-artifacts/1.10-intelligence/corrections/corrections.json"
+    },
+    "artifacts": [
+      {
+        "path": "research-artifacts/1.10-intelligence/corrections/corrections.json",
+        "sha256": "1883c850d69cfa33e76c9e679dd42dfa1ba361a82c0e48f0e6a20bc1ce9da617"
+      }
+    ]
+  },
+  {
+    "id": "C3",
+    "status": "PASS",
+    "path": "C3.json",
+    "sha256": "1ad2580d86cbcb7c091dcb817f43aacdb42d43c337e42bd92074e6f64e421c21",
+    "evidence": {
+      "gate": "C3",
+      "status": "PASS",
+      "passed": true,
+      "schema": "rillml-correction-c3-v1",
+      "measurements": {
+        "variants_transformer_t0_head_updates": 0,
+        "variants_transformer_t0_updates": 48,
+        "variants_transformer_t1_head_updates": 0,
+        "variants_transformer_t1_updates": 0,
+        "variants_transformer_t2_head_updates": 48,
+        "variants_transformer_t2_updates": 0,
+        "variants_transformer_t3_head_updates": 0,
+        "variants_transformer_t3_updates": 48
+      },
+      "artifact": "research-artifacts/1.10-intelligence/corrections/corrections.json"
+    },
+    "artifacts": [
+      {
+        "path": "research-artifacts/1.10-intelligence/corrections/corrections.json",
+        "sha256": "1883c850d69cfa33e76c9e679dd42dfa1ba361a82c0e48f0e6a20bc1ce9da617"
+      }
+    ]
+  },
+  {
+    "id": "C4",
+    "status": "PASS",
+    "path": "C4.json",
+    "sha256": "f9783300730dc6e37d37ca6406e6d651571996f80627af7d330ba53b1249f4e2",
+    "evidence": {
+      "gate": "C4",
+      "status": "PASS",
+      "passed": true,
+      "schema": "rillml-correction-c4-v1",
+      "measurements": {
+        "propensity_floor": 0.008333333333333333,
+        "weights_before_0": 0.25,
+        "weights_before_1": 0.25,
+        "weights_before_2": 0.25,
+        "weights_before_3": 0.25,
+        "weights_with_feedback_0": 0.28877956255284326,
+        "weights_with_feedback_1": 0.28756397873985584,
+        "weights_with_feedback_2": 0.09240016511825062,
+        "weights_with_feedback_3": 0.3312562935890503,
+        "weights_without_feedback_0": 0.25,
+        "weights_without_feedback_1": 0.25,
+        "weights_without_feedback_2": 0.25,
+        "weights_without_feedback_3": 0.25
+      },
+      "artifact": "research-artifacts/1.10-intelligence/corrections/corrections.json"
+    },
+    "artifacts": [
+      {
+        "path": "research-artifacts/1.10-intelligence/corrections/corrections.json",
+        "sha256": "1883c850d69cfa33e76c9e679dd42dfa1ba361a82c0e48f0e6a20bc1ce9da617"
+      }
+    ]
+  },
+  {
+    "id": "C5",
+    "status": "PASS",
+    "path": "C5.json",
+    "sha256": "e2cec54dc1cd2908c170162df7f54b60e8cb46427306ad9219727a54e186ac3b",
+    "evidence": {
+      "gate": "C5",
+      "status": "PASS",
+      "passed": true,
+      "schema": "rillml-correction-c5-v1",
+      "measurements": {
+        "brier": 0.07551180101365855,
+        "ece": 0.05733940119909589,
+        "no_probe_ratio": 0.8163423043465605,
+        "no_probe_violations": 695,
+        "probe_epsilon": 0.1,
+        "probe_ratio": 0.810691784791138,
+        "probe_violations": 686
+      },
+      "artifact": "research-artifacts/1.10-intelligence/corrections/corrections.json"
+    },
+    "artifacts": [
+      {
+        "path": "research-artifacts/1.10-intelligence/corrections/corrections.json",
+        "sha256": "1883c850d69cfa33e76c9e679dd42dfa1ba361a82c0e48f0e6a20bc1ce9da617"
+      }
+    ]
+  },
+  {
+    "id": "C6",
+    "status": "PASS",
+    "path": "C6.json",
+    "sha256": "425082995785f0498fbc8f467c9d5bc611de2a220cd1770f1d9f9eb5e441988b",
+    "evidence": {
+      "gate": "C6",
+      "status": "PASS",
+      "passed": true,
+      "schema": "rillml-correction-c6-v1",
+      "measurements": {
+        "gradient_steps": 512000,
+        "heldout_samples": 64,
+        "linear_heldout_accuracy": 1.0,
+        "shuffled_label_heldout_accuracy": 0.5,
+        "training_samples": 256,
+        "xor_heldout_accuracy": 1.0
+      },
+      "artifact": "research-artifacts/1.10-intelligence/corrections/corrections.json"
+    },
+    "artifacts": [
+      {
+        "path": "research-artifacts/1.10-intelligence/corrections/corrections.json",
+        "sha256": "1883c850d69cfa33e76c9e679dd42dfa1ba361a82c0e48f0e6a20bc1ce9da617"
+      }
+    ]
+  },
+  {
+    "id": "C7",
+    "status": "PASS",
+    "path": "C7.json",
+    "sha256": "c7b17b00036672d7e8e2b93c57ae3b1abd3e1697284fdf0561e3a9b551a3cf1b",
+    "evidence": {
+      "gate": "C7",
+      "status": "PASS",
+      "passed": true,
+      "schema": "rillml-correction-c7-v1",
+      "measurements": {
+        "cost": 0.5250251759698965,
+        "latency": 0.5990733976064315,
+        "quality": 0.892893347954446,
+        "timeout": 0.019380219930522156
+      },
+      "artifact": "research-artifacts/1.10-intelligence/corrections/corrections.json"
+    },
+    "artifacts": [
+      {
+        "path": "research-artifacts/1.10-intelligence/corrections/corrections.json",
+        "sha256": "1883c850d69cfa33e76c9e679dd42dfa1ba361a82c0e48f0e6a20bc1ce9da617"
+      }
+    ]
+  },
+  {
+    "id": "C8",
+    "status": "PASS",
+    "path": "C8.json",
+    "sha256": "206614c7c5ddd56d4ca7f179954b55fb16f05cbc759ede673c40f1109aefe642",
+    "evidence": {
+      "gate": "C8",
+      "status": "PASS",
+      "passed": true,
+      "schema": "rillml-correction-c8-v1",
+      "measurements": {
+        "pooling_gap": 1.1102230246251565e-16,
+        "temporal_prediction_gap": 0.005687492283808826
+      },
+      "artifact": "research-artifacts/1.10-intelligence/corrections/corrections.json"
+    },
+    "artifacts": [
+      {
+        "path": "research-artifacts/1.10-intelligence/corrections/corrections.json",
+        "sha256": "1883c850d69cfa33e76c9e679dd42dfa1ba361a82c0e48f0e6a20bc1ce9da617"
+      }
+    ]
+  },
+  {
+    "id": "C9",
+    "status": "PASS",
+    "path": "C9.json",
+    "sha256": "b6a91d5e386893e95e0dd4e39931dd273fbf1b5bd2b8ef05ebb4ee422e0df92a",
+    "evidence": {
+      "gate": "C9",
+      "status": "PASS",
+      "passed": true,
+      "measurements": {
+        "max_model_bytes": 9192,
+        "max_state_bytes": 32608,
+        "decision_p95_us": 24.476,
+        "learn_p95_us": 16.084
+      },
+      "artifact": "research-artifacts/1.10-intelligence/preflight.json"
+    },
+    "artifacts": [
+      {
+        "path": "research-artifacts/1.10-intelligence/preflight.json",
+        "sha256": "9565dd3321b909b7096ee521cf37bb85baa1da89d7737f2c3d4c0c913797ccf3"
+      }
+    ]
+  },
+  {
+    "id": "S0",
+    "status": "PASS",
+    "path": "S0.json",
+    "sha256": "3a5ca97b484ed248cd2232f94fcfd4beabb577ccfd27e7bd293a91826a62a8e4",
+    "evidence": {
+      "gate": "S0",
+      "status": "PASS",
+      "completed": true,
+      "protocol_sha256": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
+      "frozen_before_formal_runs": true,
+      "recovery_verdict": "UNKNOWN"
+    },
+    "artifacts": [
+      {
+        "path": "research/1.10-intelligence/protocol/protocol.json",
+        "sha256": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c"
+      }
+    ]
+  },
+  {
+    "id": "S1",
+    "status": "PASS",
+    "path": "S1.json",
+    "sha256": "4f0257958763275ed9b0ee4fa3cb9e31386a8400369dde3c7fd48f3eb0495676",
+    "evidence": {
+      "gate": "S1",
+      "status": "PASS",
+      "completed": true,
+      "quality_train": true,
+      "quality_validation": true,
+      "stream_mismatches": 0
+    },
+    "artifacts": [
+      {
+        "path": "research-artifacts/1.10-intelligence/corpus/quality-train.json",
+        "sha256": "d44e1bd524dab6bd992ab49b491b091a6a8a13b534e3d5030540fe6be8dd4731"
+      }
+    ]
+  },
+  {
+    "id": "S2",
+    "status": "PASS",
+    "path": "S2.json",
+    "sha256": "4144655a3132d6e27cf9a7f93dce530f112fd0fc2caf4187b37a1b8f6b6e057d",
+    "evidence": {
+      "gate": "S2",
+      "status": "PASS",
+      "completed": true,
+      "corrections_passed": [
+        "C1",
+        "C2",
+        "C3",
+        "C4",
+        "C5",
+        "C6",
+        "C7",
+        "C8"
+      ],
+      "corrections_failed": []
+    },
+    "artifacts": [
+      {
+        "path": "research-artifacts/1.10-intelligence/corrections/corrections.json",
+        "sha256": "1883c850d69cfa33e76c9e679dd42dfa1ba361a82c0e48f0e6a20bc1ce9da617"
+      }
+    ]
+  },
+  {
+    "id": "S3",
+    "status": "PASS",
+    "path": "S3.json",
+    "sha256": "e1f029d0a2297faec8aef5e5d63df3dc19d5375f777de7c3db847d35bc20c276",
+    "evidence": {
+      "gate": "S3",
+      "status": "PASS",
+      "completed": true,
+      "l1_runs": 45,
+      "matched_runs": 45,
+      "neural_runs": 50,
+      "finalist_runs": 5,
+      "capacity_runs": 15,
+      "reliability_runs": 10,
+      "total_steps": 475200000,
+      "blocker": null
+    }
+  },
+  {
+    "id": "S4",
+    "status": "PASS",
+    "path": "S4.json",
+    "sha256": "6fe473b64caefe4c9147655ff12fa1fae997e5acb94db453a37341d0c96f0d55",
+    "evidence": {
+      "gate": "S4",
+      "status": "PASS",
+      "completed": true,
+      "behavior_related_tests_passed": true,
+      "instances": 100,
+      "state_lifecycle_passed": true,
+      "feedback_attack_passed": true,
+      "resource_passed": true
+    },
+    "artifacts": [
+      {
+        "path": "research-artifacts/1.10-intelligence/preflight.json",
+        "sha256": "9565dd3321b909b7096ee521cf37bb85baa1da89d7737f2c3d4c0c913797ccf3"
+      }
+    ]
+  },
+  {
+    "id": "L1",
+    "status": "PASS",
+    "path": "L1.json",
+    "sha256": "1fad197a55b18d6311c2b3ec772fa09d2e2e5d755ecbefa217a3a29831b76539",
+    "evidence": {
+      "gate": "L1",
+      "status": "PASS",
+      "candidate": "discounted_linucb",
+      "baseline": "strong_simple",
+      "runs": [
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/action_ewma-1101.json",
+          "sha256": "9ab2e4fa73421087e2c353898d3fb31c93898830f61146bf427245935c2b4d1c"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/action_ewma-2202.json",
+          "sha256": "8c4c4dfee7050283b2c9921e979c8ba3ba5daf4110e0482b51488987dc96987c"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/action_ewma-3303.json",
+          "sha256": "0afa823079fbd453f8692e06a29065dadd22207ccc250a6dcba1b37122c73251"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/action_ewma-4404.json",
+          "sha256": "fefb65274bd025d1fa959b70b70d8f5bdc48a6cef41e8bf289a3c04b9ac16f82"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/action_ewma-5505.json",
+          "sha256": "b9e916af2abea2fbfebce3c5ac471bb7c2adb19d3bd1e47231a8a14616ef446c"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/context_ewma-1101.json",
+          "sha256": "e319be9d5dd524d9e50337cae2685776bc0bf3bce8a985d892934569af98bfac"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/context_ewma-2202.json",
+          "sha256": "1ce4858679ea4bc4372c4ca621f0f0a075716a51b5d895a0162df5bc7f64a1a6"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/context_ewma-3303.json",
+          "sha256": "0fef360b255ce834bcab2aef595f2ca777026d0410043d7c3eb7b74eeb521c7e"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/context_ewma-4404.json",
+          "sha256": "c2a9edff8b5852da28336da147840adc5874e880f7e5420af718e2f8db168f9f"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/context_ewma-5505.json",
+          "sha256": "c7e41cd22aa470610773a687c9292ab284fedef58595bc5f0aae8a009d3f76a9"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/discounted_linucb-1101.json",
+          "sha256": "359661f946147872281bfe9ccafad8664502e672c678bc444b202ce0b7f9e3c7"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/discounted_linucb-2202.json",
+          "sha256": "6925bd452eb0c0b36f0df4fa2ffb919460efefb565609313870ec686186d2be4"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/discounted_linucb-3303.json",
+          "sha256": "ba07c4044784bb3b77de8b5f2e8e48db477e738281e8df2e8492b0814a88c335"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/discounted_linucb-4404.json",
+          "sha256": "d2059509dfe295ec5a42eee22cdd2a27e334758f5735392801a46d42bc40453c"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/discounted_linucb-5505.json",
+          "sha256": "b6e64064a32681661b62ae672db234c125e4cd09c62d20bbb3bb84bd56b8b0d2"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/exp4-1101.json",
+          "sha256": "f6c562e82f47360b134a6aa700f44b0c44f4559d69a3b8a6632a608e9f576273"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/exp4-2202.json",
+          "sha256": "dde9a9683c61885fb3b32ef740625b8989465be9063452a83b6490fadac01ba3"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/exp4-3303.json",
+          "sha256": "07cbe0d85b6fd65975cdc50e705bb3c33d227933fe28aaf27324f520e68f3c13"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/exp4-4404.json",
+          "sha256": "91153f7be8e29af92012d5848a7b7421ab8831a30ace2a82bf3a7bae52e6ea9d"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/exp4-5505.json",
+          "sha256": "1b16325cdbfe8438620f5875b0b6d6f1d0fb67f271cbe0c36404930fb11bfe95"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/gating-1101.json",
+          "sha256": "9d9f0d7bbbcc63f6750e91b5d84ed3da263dd65817055b5ed28e3518f4342abd"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/gating-2202.json",
+          "sha256": "d60b18501d1ec1d1caf510901d745a3e545edc7157ad4fa6479decadb72cbd98"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/gating-3303.json",
+          "sha256": "81ee902ebbc6d36e54fbdd187ba0543ef9ba68c0078c83befba01541e9aa2c62"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/gating-4404.json",
+          "sha256": "d89d43ceefd734f76919378c900a4b12c40f6a3aa8bd9984a1c61e4065c9528e"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/gating-5505.json",
+          "sha256": "3b0e76f2d8acb5009c961fda9a03f9c9ab09970ecc49e43cf46b7e7bc9e4eeca"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/linear_residual-1101.json",
+          "sha256": "a8bc14f34c3fe1059b058b68241988b877dd70d39b8dd0390a1766d0f7d9b336"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/linear_residual-2202.json",
+          "sha256": "bda64f565e4899f6f9c61661520128771d8458d44723742170e64bcc4260baf7"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/linear_residual-3303.json",
+          "sha256": "fcae15b35354bc234beace6f26c7a97783c401a3f1a918f45672179748bebd94"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/linear_residual-4404.json",
+          "sha256": "ebdc2d37cfcba175b814eec5f85876cb13844f1af7a2ed643ddb8c9100842c21"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/linear_residual-5505.json",
+          "sha256": "8562db688d2c9fa80a9cbeddc8dccabc97ab6edf54aa88b149d01e4edc89a54d"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/residual_fusion-1101.json",
+          "sha256": "21709b559b15980597afd063f66d53f377853f4159eed0ed34d08c7217ae0c63"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/residual_fusion-2202.json",
+          "sha256": "017ede1e7631b0ad619f4fd92c692580e5e50bd738d30a2f4cda741744a7f98c"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/residual_fusion-3303.json",
+          "sha256": "10096009dbb505ec19b53d3c5f163657e1e68ff8b3a8e19f82871397e199a9fb"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/residual_fusion-4404.json",
+          "sha256": "becfeb94fe3b32f56b25c9030c2be4bff2fb5199edb0f476a172a05ac3b99f17"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/residual_fusion-5505.json",
+          "sha256": "d70d01706169d592033f0d74827f74e4aff40566b47d5fd69d44fc0238c7f68b"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/shared-1101.json",
+          "sha256": "7f871e87da6a1bde019c6661911e1dee707ea138b632a32e42ef2fe43743d6e1"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/shared-2202.json",
+          "sha256": "70975ab5fcd094129b4bb6dad00be42da1bc15fedc31e999788f0c5f084e1a65"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/shared-3303.json",
+          "sha256": "8b613e24ec764477b90a079626cc81e372c52f9a5f20aeccca311356fc8c15ad"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/shared-4404.json",
+          "sha256": "3d39b7ee4ccf7afb3e15095b3f83348a378633986062e88d588a0254e2fb5d81"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/shared-5505.json",
+          "sha256": "6ad7e1b23bb7357eb41e5daff885d8ff9d1089eb24d3c5821a29c64ad7d394e5"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/strong_simple-1101.json",
+          "sha256": "4027cffd389c9ead08c00147d0b963b7a450e199ed045b9aacfad6a81897006f"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/strong_simple-2202.json",
+          "sha256": "5bab1d806f110f9267b5f4787d0a72bf416e8b859c4320d2941e89767f33cf41"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/strong_simple-3303.json",
+          "sha256": "4481beb94508e3dd440c291a991a165343598be458d6767443714991b5378611"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/strong_simple-4404.json",
+          "sha256": "cd8c25008060dcc3136b87862267259369711a57d96b0d30566e62c490dcaad6"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/strong_simple-5505.json",
+          "sha256": "3cc3df6f77b8fa731ce959771b7702905409f14d54b782deac51fee44830aabc"
+        }
+      ],
+      "model_seeds": [
+        1101,
+        2202,
+        3303,
+        4404,
+        5505
+      ],
+      "candidates": [
+        "action_ewma",
+        "context_ewma",
+        "discounted_linucb",
+        "exp4",
+        "gating",
+        "linear_residual",
+        "residual_fusion",
+        "shared",
+        "strong_simple"
+      ],
+      "steps": 6336000,
+      "validation_rounds_used": 1,
+      "three_fusions_delivered": true,
+      "fusion_ids": [
+        "exp4",
+        "gating",
+        "residual_fusion"
+      ],
+      "best_candidate": "discounted_linucb",
+      "best_candidate_score": 0.8254840919540536,
+      "provenance": {
+        "source_sha": "44e2071eaaa463f8c5aae244fda81cbd48d8ec82",
+        "protocol_sha256": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
+        "dataset_manifest": "research-artifacts/1.10-intelligence/corpus/train/manifest-train.json",
+        "dataset_manifest_sha256": "6142b27b5cab1104817fd1acdfd87e899a572c4db604a45282709e4e104da546",
+        "command": "run_formal.sh train (L1, 6.336M interactions)",
+        "toolchain": "unrecorded: rustc/cargo not on PATH",
+        "exit_code": 0,
+        "log_sha256": "cf94c4df0dd4b82da99114c15f14c07ec367fbf04bb380dbfb01651b9666c306",
+        "artifact_sha256": "6142b27b5cab1104817fd1acdfd87e899a572c4db604a45282709e4e104da546"
+      }
+    },
+    "artifacts": [
+      {
+        "path": "research-artifacts/1.10-intelligence/corpus/train/manifest-train.json",
+        "sha256": "6142b27b5cab1104817fd1acdfd87e899a572c4db604a45282709e4e104da546"
+      }
+    ]
+  },
+  {
+    "id": "L2",
+    "status": "FAIL",
+    "path": "L2.json",
+    "sha256": "df817a69758553ae8e6051155303ff0a8209bac0bf99075c75717aa3bfa1431d",
+    "evidence": {
+      "gate": "L2",
+      "status": "FAIL",
+      "candidate": "tiny_mlp_residual",
+      "baseline": "discounted_linucb",
+      "runs": [
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/finalist/tiny_mlp_residual-1101.json",
+          "sha256": "986f4030b16ec2e9a3347656cea8f68660704c042bf6b76d70d9a31cfe50b590"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/finalist/tiny_mlp_residual-2202.json",
+          "sha256": "dcd60dbd6293b942a5cfae3abf61181a4a01def0c813f5ca9ce9a7ae108f24cf"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/finalist/tiny_mlp_residual-3303.json",
+          "sha256": "9db4fae4459093331792926e6ca427d2fead03942eacb0736282ea0517020311"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/finalist/tiny_mlp_residual-4404.json",
+          "sha256": "b2b7b73be53332b2be802b690b1ba80f2e21d6731afab151bbdf4c9e95317722"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/finalist/tiny_mlp_residual-5505.json",
+          "sha256": "11eb802c04bcec63b24bfe230294ed30de837d0fd17004f9ed717226006889db"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/discounted_linucb-1101.json",
+          "sha256": "359661f946147872281bfe9ccafad8664502e672c678bc444b202ce0b7f9e3c7"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/discounted_linucb-2202.json",
+          "sha256": "6925bd452eb0c0b36f0df4fa2ffb919460efefb565609313870ec686186d2be4"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/discounted_linucb-3303.json",
+          "sha256": "ba07c4044784bb3b77de8b5f2e8e48db477e738281e8df2e8492b0814a88c335"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/discounted_linucb-4404.json",
+          "sha256": "d2059509dfe295ec5a42eee22cdd2a27e334758f5735392801a46d42bc40453c"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/l1/discounted_linucb-5505.json",
+          "sha256": "b6e64064a32681661b62ae672db234c125e4cd09c62d20bbb3bb84bd56b8b0d2"
+        }
+      ],
+      "provenance": {
+        "source_sha": "44e2071eaaa463f8c5aae244fda81cbd48d8ec82",
+        "protocol_sha256": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
+        "dataset_manifest": "research-artifacts/1.10-intelligence/corpus/train/manifest-train.json",
+        "dataset_manifest_sha256": "6142b27b5cab1104817fd1acdfd87e899a572c4db604a45282709e4e104da546",
+        "command": "run_formal.sh train (full-budget finalist vs full-budget L1)",
+        "toolchain": "unrecorded: rustc/cargo not on PATH",
+        "exit_code": 0,
+        "log_sha256": "cf94c4df0dd4b82da99114c15f14c07ec367fbf04bb380dbfb01651b9666c306",
+        "artifact_sha256": "6142b27b5cab1104817fd1acdfd87e899a572c4db604a45282709e4e104da546"
+      },
+      "validation_rounds_used": 1,
+      "product_api": {
+        "available": true,
+        "report": "research-artifacts/1.10-intelligence/product/integration.json",
+        "report_sha256": "a8f8415c10c9f0133346038f203cf4061e0f52766507508b99f70e21ae21c3b8",
+        "model_sha256": "66f70811617f9eb7e0d751bdea62288151a1c231c87e6bcacaa09e4559f0c67a",
+        "checks": {
+          "passed": true,
+          "exit code": true,
+          "command": true,
+          "candidate": true,
+          "residual mode": true,
+          "hidden width 40": true,
+          "config digest": true,
+          "model digest": true,
+          "IPC": true,
+          "state lifecycle": true,
+          "feedback attacks": true,
+          "isolation": true,
+          "resources": true,
+          "instances": true,
+          "real process": true
+        },
+        "problems": []
+      },
+      "product_api_available": true,
+      "product_relative_gain": 0.038308545660683084,
+      "product_seed_wins": 5,
+      "product_seed_total": 5,
+      "product_ci_low": 0.025685547329619283,
+      "model_artifact": "research-artifacts/1.10-intelligence/formal/models/tiny_mlp_residual-final-1101.export.json",
+      "model_sha256": "66f70811617f9eb7e0d751bdea62288151a1c231c87e6bcacaa09e4559f0c67a",
+      "relative_gain": 0.044600672025163386,
+      "seed_wins": 5,
+      "seed_total": 5,
+      "ci_low": 0.01793248088009451,
+      "ci_high": 0.07445349556870433,
+      "ci_relative_low": 0.021744608622461102,
+      "ci_relative_high": 0.09028098970470423,
+      "worst_seed_delta": 0.03599731233260794,
+      "resamples": 10000,
+      "resample_seed": 1374605313,
+      "model_seeds": [
+        1101,
+        2202,
+        3303,
+        4404,
+        5505
+      ],
+      "candidates": [
+        "discounted_linucb",
+        "tiny_mlp_residual"
+      ],
+      "steps": 6336000,
+      "candidate_mean": 0.8614678656058035,
+      "baseline_mean": 0.8246863023127096,
+      "validation_modes": {
+        "random_online": {
+          "regime": "online",
+          "neural_relative_gain": 0.02543191960391005,
+          "neural_seed_wins": 5,
+          "primary_relative_gain": 0.011056268689840073,
+          "primary_seed_wins": 5
+        },
+        "pretrained_online": {
+          "regime": "online",
+          "neural_relative_gain": 0.039160555659051285,
+          "neural_seed_wins": 5,
+          "primary_relative_gain": 0.017777129380049907,
+          "primary_seed_wins": 5
+        },
+        "pretrained_frozen": {
+          "regime": "frozen",
+          "neural_relative_gain": 0.0034355793731664598,
+          "neural_seed_wins": 5,
+          "primary_relative_gain": 0.0027058823672691914,
+          "primary_seed_wins": 5
+        },
+        "random_frozen": {
+          "regime": "frozen",
+          "neural_relative_gain": 0.00674598283505776,
+          "neural_seed_wins": 4,
+          "primary_relative_gain": -0.0019413116679244142,
+          "primary_seed_wins": 3
+        }
+      },
+      "pretraining_cells": {
+        "frozen_vs_frozen": {
+          "relative_gain": -0.0032882211782648517,
+          "seed_wins": 3,
+          "relative_ci_low": -0.020272589945973165,
+          "baseline": "tiny_mlp_residual"
+        },
+        "online_vs_online": {
+          "relative_gain": 0.013388149708119235,
+          "seed_wins": 5,
+          "relative_ci_low": 0.009241780751142055,
+          "baseline": "tiny_mlp_residual"
+        }
+      },
+      "neural_domain": [
+        "D02",
+        "D03",
+        "D04",
+        "D06"
+      ],
+      "diagnostics": {
+        "per_family_delta_matched": {
+          "D02": 0.10568777533199189,
+          "D03": -0.036598820805575014,
+          "D04": -5.605659973772158e-05,
+          "D06": 0.023451334386784102
+        },
+        "per_family_delta_full": {
+          "D02": 0.12613930482509256,
+          "D03": -0.011727997224763862,
+          "D04": 0.0037458063741122372,
+          "D06": 0.028969139197934736
+        },
+        "worst_family": "D03",
+        "worst_family_delta": -0.011727997224763862,
+        "d03_delta_matched": -0.036598820805575014,
+        "d04_delta_matched": -5.605659973772158e-05,
+        "validation_gap": -0.019168752421253335
+      },
+      "qualification": {
+        "development_candidate_frozen": true,
+        "promotion_eligible": false,
+        "independent_evaluation": false,
+        "checks": {
+          "neural relative gain >= 5%": false,
+          "neural at least 4/5 seeds": true,
+          "neural interval lower bound > 0": true,
+          "product relative gain >= 5%": false,
+          "product at least 4/5 seeds": true,
+          "product interval lower bound > 0": true,
+          "product API report passed": true,
+          "model matches the API report": true,
+          "validation rounds within budget": true
+        },
+        "failed": [
+          "neural relative gain >= 5%",
+          "product relative gain >= 5%"
+        ]
+      },
+      "api_problems": [],
+      "promotion_gate_passed": false,
+      "gate_notes": [],
+      "validation_relative_gain": 0.02543191960391005,
+      "validation_seed_wins": 5,
+      "validation_split": "validation",
+      "reason": "measured result did not meet the pre-registered gate"
+    },
+    "artifacts": [
+      {
+        "path": "research-artifacts/1.10-intelligence/corpus/train/manifest-train.json",
+        "sha256": "6142b27b5cab1104817fd1acdfd87e899a572c4db604a45282709e4e104da546"
+      },
+      {
+        "path": "research-artifacts/1.10-intelligence/formal/models/tiny_mlp_residual-final-1101.export.json",
+        "sha256": "66f70811617f9eb7e0d751bdea62288151a1c231c87e6bcacaa09e4559f0c67a"
+      }
+    ]
+  },
+  {
+    "id": "L3",
+    "status": "PASS",
+    "path": "L3.json",
+    "sha256": "3f814cb2a90568b0e58e96054a3766b3a49750771da3b16f9d8162235f950bc1",
+    "evidence": {
+      "gate": "L3",
+      "status": "PASS",
+      "executed": true,
+      "promoted": false,
+      "promotion_reason": "L2 gate did not reach the 5% threshold; L3 remains researched, not promoted",
+      "experiments": {
+        "t0": {
+          "runs": 5,
+          "result": "positive"
+        },
+        "t1": {
+          "runs": 5,
+          "result": "negative"
+        },
+        "t2": {
+          "runs": 5,
+          "result": "negative"
+        },
+        "t3": {
+          "runs": 5,
+          "result": "positive"
+        },
+        "multi_objective": {
+          "runs": 5,
+          "result": "negative"
+        },
+        "self_supervised": {
+          "runs": 10,
+          "result": "negative"
+        },
+        "capacity": {
+          "runs": 15,
+          "result": "negative"
+        },
+        "continual_learning": {
+          "runs": 10,
+          "result": "negative"
+        }
+      },
+      "steps": 1584000,
+      "validation_rounds_used": 1,
+      "candidate": "transformer_t3",
+      "baseline": "discounted_linucb",
+      "runs": [
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/neural/transformer_t3-1101.json",
+          "sha256": "d26b972ddcf58380cdd3826de15b3a3fc8ab21c19a28402a298b44de97ca8c59"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/neural/transformer_t3-2202.json",
+          "sha256": "79776b1fe633f28dc27bf0e4c192a07cf9b754062c99c251ab4ed088edeeac2c"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/neural/transformer_t3-3303.json",
+          "sha256": "97aaf671a819f3923bd79b69ebd60481310a63d3982ca939f1ff3f3315709a34"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/neural/transformer_t3-4404.json",
+          "sha256": "35549a54973c1a8bd8d3e927541a1da994f03053c11bbe0251dba75f122885c6"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/neural/transformer_t3-5505.json",
+          "sha256": "af5c876cbcc8d1734efc22aeb16784aa84df7bf6a4e2f30873cdfc63fecb7f5e"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/matched/discounted_linucb-1101.json",
+          "sha256": "e6f3d5c47634a6f72c767b80800672ce2bfd05cf700d9e63f0f37db5d66187f4"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/matched/discounted_linucb-2202.json",
+          "sha256": "e1251666f78ae8889a6c31e66f545d9d089253728768420d10e22eb6f66cd1a2"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/matched/discounted_linucb-3303.json",
+          "sha256": "d71f1e601fcb172205553feb4a88e4ec3ea5d79b7270165b2c723aecf2b1db45"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/matched/discounted_linucb-4404.json",
+          "sha256": "2ec6b0f26d7156a2b0e625ab7d7dc7b06d94f32c0fbb83456d7de7bd9bc7d0ac"
+        },
+        {
+          "path": "research-artifacts/1.10-intelligence/formal/matched/discounted_linucb-5505.json",
+          "sha256": "a3ad97513ba4592a7c0ac1ebd69706e2a88f8bdab68f61ec27cde3d7dafeffae"
+        }
+      ],
+      "provenance": {
+        "source_sha": "44e2071eaaa463f8c5aae244fda81cbd48d8ec82",
+        "protocol_sha256": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
+        "dataset_manifest": "research-artifacts/1.10-intelligence/corpus/train/manifest-train.json",
+        "dataset_manifest_sha256": "6142b27b5cab1104817fd1acdfd87e899a572c4db604a45282709e4e104da546",
+        "command": "run_formal.sh train (T3 vs matched-budget L1)",
+        "toolchain": "unrecorded: rustc/cargo not on PATH",
+        "exit_code": 0,
+        "log_sha256": "cf94c4df0dd4b82da99114c15f14c07ec367fbf04bb380dbfb01651b9666c306",
+        "artifact_sha256": "6142b27b5cab1104817fd1acdfd87e899a572c4db604a45282709e4e104da546"
+      },
+      "model_seeds": [
+        1101,
+        2202,
+        3303,
+        4404,
+        5505
+      ],
+      "candidates": [
+        "discounted_linucb",
+        "transformer_t3"
+      ],
+      "relative_gain": 0.010135332044461008
+    },
+    "artifacts": [
+      {
+        "path": "research-artifacts/1.10-intelligence/corpus/train/manifest-train.json",
+        "sha256": "6142b27b5cab1104817fd1acdfd87e899a572c4db604a45282709e4e104da546"
+      }
+    ]
+  },
+  {
+    "id": "S5",
+    "status": "BLOCKED",
+    "path": "S5.json",
+    "sha256": "591d6f0bfd311ff88b3113570d83e3272968e0cd9b9467414d2a74a5aad5a746",
+    "evidence": {
+      "gate": "S5",
+      "status": "BLOCKED",
+      "frozen": true,
+      "development_candidate_frozen": true,
+      "holdout_eligible": false,
+      "freeze_sha256": "d6f292216e4e65c4b489b4567b4886bb187bbdeda873b4ec8e54ea47bf15bb19",
+      "freeze_artifact": "research/1.10-intelligence/evidence/S5-freeze.json",
+      "model_artifact": "research-artifacts/1.10-intelligence/formal/models/tiny_mlp_residual-final-1101.export.json",
+      "model_sha256": "66f70811617f9eb7e0d751bdea62288151a1c231c87e6bcacaa09e4559f0c67a",
+      "holdout_started": false,
+      "l2_gate_passed": false,
+      "promotion_eligible": false,
+      "qualification": {
+        "development_candidate_frozen": true,
+        "promotion_eligible": false,
+        "independent_evaluation": false,
+        "checks": {
+          "neural relative gain >= 5%": false,
+          "neural at least 4/5 seeds": true,
+          "neural interval lower bound > 0": true,
+          "product relative gain >= 5%": false,
+          "product at least 4/5 seeds": true,
+          "product interval lower bound > 0": true,
+          "product API report passed": true,
+          "model matches the API report": true,
+          "validation rounds within budget": true
+        },
+        "failed": [
+          "neural relative gain >= 5%",
+          "product relative gain >= 5%"
+        ]
+      },
+      "blocker": "promotion qualification failed (neural relative gain >= 5%; product relative gain >= 5%); the recorded freeze is for reproducibility only and is not eligible for the Holdout"
+    },
+    "artifacts": [
+      {
+        "path": "research/1.10-intelligence/evidence/S5-freeze.json",
+        "sha256": "d6f292216e4e65c4b489b4567b4886bb187bbdeda873b4ec8e54ea47bf15bb19"
+      },
+      {
+        "path": "research-artifacts/1.10-intelligence/formal/models/tiny_mlp_residual-final-1101.export.json",
+        "sha256": "66f70811617f9eb7e0d751bdea62288151a1c231c87e6bcacaa09e4559f0c67a"
+      }
+    ]
+  },
+  {
+    "id": "INDEPENDENT",
+    "status": "BLOCKED",
+    "path": "INDEPENDENT.json",
+    "sha256": "67fef7794b38e78c5db34265290eff03a57774a416e3105b1dd2c4ce562c1ad8",
+    "evidence": {
+      "gate": "INDEPENDENT",
+      "status": "BLOCKED",
+      "blocker": "no independent-permission executor: this sandbox owns the seeds and can edit the evaluator, so a self-run holdout cannot count",
+      "access_count": 0,
+      "executor_independent": false
+    }
+  },
+  {
+    "id": "REAL_CONFIRM",
+    "status": "BLOCKED",
+    "path": "REAL_CONFIRM.json",
+    "sha256": "f51aacd10d41af5cb7ffaae4f4b23a72a6c61653879996b98c9328c2ad8c672f",
+    "evidence": {
+      "gate": "REAL_CONFIRM",
+      "status": "BLOCKED",
+      "blocker": "no authorized real routing/device downstream environment in this sandbox",
+      "real_environment": false,
+      "synthetic_data": true,
+      "tasks": 0
+    }
+  },
+  {
+    "id": "PRODUCT_PREFLIGHT",
+    "status": "PASS",
+    "path": "PRODUCT_PREFLIGHT.json",
+    "sha256": "6c712d3530b84a25ee97a0db3e728688d890ae7426672e2b42005b8845f3a219",
+    "evidence": {
+      "gate": "PRODUCT_PREFLIGHT",
+      "status": "PASS",
+      "behavior_related_tests_passed": true,
+      "instances": 100,
+      "state_lifecycle_passed": true,
+      "feedback_attack_passed": true,
+      "resource_passed": true,
+      "ipc_available": true,
+      "report": "research-artifacts/1.10-intelligence/product/integration.json",
+      "blocker": null
+    },
+    "artifacts": [
+      {
+        "path": "research-artifacts/1.10-intelligence/product/integration.json",
+        "sha256": "a8f8415c10c9f0133346038f203cf4061e0f52766507508b99f70e21ae21c3b8"
+      }
+    ]
+  },
+  {
+    "id": "S6",
+    "status": "BLOCKED",
+    "path": "S6.json",
+    "sha256": "bc975655fc65cffb27786a7f77682729c4d6286b87686b292691325016850c98",
+    "evidence": {
+      "gate": "S6",
+      "status": "BLOCKED",
+      "source_sha": "44e2071eaaa463f8c5aae244fda81cbd48d8ec82",
+      "workflow_sha": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
+      "version": "1.10.0",
+      "blocker": "no protected PREPARE/PUBLISH approval or signing key in this sandbox"
+    }
+  },
+  {
+    "id": "PREPARE",
+    "status": "BLOCKED",
+    "path": "PREPARE.json",
+    "sha256": "1427456a8cecc4137e0a285ed2ce5986f31495d70939bedd6465c019e5bf14e4",
+    "evidence": {
+      "gate": "PREPARE",
+      "status": "BLOCKED",
+      "source_sha": "44e2071eaaa463f8c5aae244fda81cbd48d8ec82",
+      "workflow_sha": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
+      "version": "1.10.0",
+      "blocker": "no protected PREPARE/PUBLISH approval or signing key in this sandbox"
+    }
+  },
+  {
+    "id": "PUBLISH",
+    "status": "BLOCKED",
+    "path": "PUBLISH.json",
+    "sha256": "0a336be650d9bece0c49aefc8b5e185fe031f92e7da5ee904cc151b0965fe401",
+    "evidence": {
+      "gate": "PUBLISH",
+      "status": "BLOCKED",
+      "source_sha": "44e2071eaaa463f8c5aae244fda81cbd48d8ec82",
+      "workflow_sha": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
+      "version": "1.10.0",
+      "blocker": "no protected PREPARE/PUBLISH approval or signing key in this sandbox"
+    }
+  },
+  {
+    "id": "PUBLIC",
+    "status": "BLOCKED",
+    "path": "PUBLIC.json",
+    "sha256": "d94beb8ca797ab40c31d7ad2cd91d9d59b64449c3fd1777c58d00735bab2ef38",
+    "evidence": {
+      "gate": "PUBLIC",
+      "status": "BLOCKED",
+      "source_sha": "44e2071eaaa463f8c5aae244fda81cbd48d8ec82",
+      "workflow_sha": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
+      "version": "1.10.0",
+      "blocker": "release not published; no public asset to re-download"
+    }
+  },
+  {
+    "id": "CLOSURE",
+    "status": "BLOCKED",
+    "path": "CLOSURE.json",
+    "sha256": "89e3d743275c4479c140ce2d84a940aa61b5bc660fb0684f76a8a7169ff2b4a5",
+    "evidence": {
+      "gate": "CLOSURE",
+      "status": "BLOCKED",
+      "source_sha": "44e2071eaaa463f8c5aae244fda81cbd48d8ec82",
+      "workflow_sha": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
+      "version": "1.10.0",
+      "blocker": "release not produced; branch convergence is deferred"
+    }
+  }
+]

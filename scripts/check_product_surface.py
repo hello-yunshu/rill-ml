@@ -85,10 +85,11 @@ def run(root: Path) -> dict[str, object]:
                 "rill-handler-api",
                 "rill-runtime-protocol",
                 "rill-ml",
+                "rill-intelligence",
                 "rill-runtime",
             )),
             "release-plan.stable-preview-groups",
-            "release-plan.toml declares the four Stable crates and the independent Preview group",
+            "release-plan.toml declares the Stable group and the independent Preview group",
         ),
         check(
             f"当前 Stable 组版本为 `{stable_version}`" in readme

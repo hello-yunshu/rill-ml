@@ -62,6 +62,35 @@ rill-runtime serve \
 回退到内置 handler。`--builtin-handler linear-regression` 是保留的、已弃用
 兼容路径。
 
+### 实验开关（1.10.0）
+
+神经增强运行时 `rill-intelligence-runtime` 在 1.10.0 是**默认关闭的实验能力**，稳定安装包不
+包含实验权重。它是 `rill-runtime` crate 的一个 bin target（`[[bin]]
+rill-intelligence-runtime`，随 crate 源码发布），但**不在 Release 资产列表**里
+（`release-scope.json` 只打包 `rill-runtime` 的二进制），需要时从源码构建：
+`cargo build --release -p rill-runtime --bin rill-intelligence-runtime`。`research/1.10-intelligence/evidence/base/stable-package.json`
+的 `runtime_binary` 因此显式记录 `release_asset: false` 与构建摘要，而不是声称已随包发行。
+
+```bash
+rill-intelligence-runtime \
+  --enabled \
+  --model <export.json> --model-sha256 <sha256> \
+  --state-dir <state>
+```
+
+- 缺少 `--enabled` 时进程以退出码 2 拒绝启动，且不写入任何状态；这是默认安装的行为。
+- 模型摘要不符、状态损坏、决策上下文缺失都会拒绝；模型文件超过 65,536 B（稳定协议
+  `max_model_bytes`）同样拒绝——研究协议 dev17 的 131,072 B 只影响研究导出，不改变运行时上限。
+  快照在损坏时保留上一份可用状态：
+  进程拒绝启动、文件原样保留、`runtime-snapshot.previous.json` 作为上一份可用快照留作显式回滚，
+  不会在首个请求里被静默覆盖成空状态。
+- 关闭实验（不传 `--enabled` 或回退 1.9.0 二进制）即回到稳定行为。迁移的覆盖边界：
+  handler payload 的 v1/v2 由生产 `IntelligenceHandler::decode` 迁移到 v3；引擎层快照 schema
+  只接受当前值，旧值被拒绝；没有由旧二进制产出的快照夹具。以上由
+  `research/1.10-intelligence/evidence/base/BASE.json` 的 `legacy_state_migrates` 与
+  `upgrade_rollback` 两项（各自跑 2 个 cargo 测试）验证。
+- 1.10.0 没有晋升任何神经候选（未达预注册 5% 门槛），因此不要把实验数值当作产品收益。
+
 ## IPC 协议版本
 
 - API v1（0.5.0 起）：握手返回 runtime 与 model 身份，不包含 handler 字段。
@@ -174,15 +203,17 @@ export RILL_SIGNING_KEY_HEX='<32-byte Ed25519 seed as hex>'
 
 `.github/workflows/pipeline.yml` 在 `workflow_dispatch`（由 `Auto Release` 在 `vX.Y.Z` 标签上触发）时执行完整的发布流程：
 
-1. `cargo package --dry-run` 验证 Stable crate 可发布；
+1. `cargo package --locked --all-features -p <crate>`（带 Stable 依赖 patch）验证每个 Stable
+   crate 可打包，并用 `cargo publish --locked --dry-run` 校验 `rill-ml`；
 2. 为 Stable 平台矩阵编译 `rill-runtime` 二进制，并额外生成 OHOS ARM64
    release-only 资产；
 3. 签名模型包、handler 包与稳定索引；
 4. 创建单个 GitHub Release，包含平台二进制、`.rillpack`、`.rillhandler`
    和 `stable-index.json`；OHOS 资产使用单独的 release-only 索引，不进入
    Stable Runtime 选择；
-5. 将 `rill-handler-api`、`rill-runtime-protocol`、`rill-ml`、`rill-runtime`
-   等 Stable crate 发布到 crates.io。
+5. 将 `rill-handler-api`、`rill-runtime-protocol`、`rill-ml`、`rill-intelligence`、
+   `rill-runtime` 等 Stable crate 按依赖顺序发布到 crates.io（`rill-intelligence`
+   是 `rill-runtime` 的公开类型依赖，先于它发布）。
 
 工作流允许在部分发布失败后安全重跑：已经发布的 crate 会跳过，已经存在的版本 Release 会复用其不可变资产，并继续修复 `local-ai-stable` 索引指针。已发布的版本标签不得移动或覆盖。
 

@@ -195,7 +195,7 @@ behaviour. For a WASM-free build: `cargo install rill-runtime --no-default-featu
 load `.rillhandler`).
 
 The version tracks `[workspace.package].version`; query the current release via `cargo metadata`
-or [`CHANGELOG.md`](CHANGELOG.md). The Stable group is currently at `1.9.0`;
+or [`CHANGELOG.md`](CHANGELOG.md). The Stable group is currently at `1.10.0`;
 the Preview group remains at `0.15.0`.
 
 **Requirements:** Rust 1.94+ (Edition 2024), no nightly needed.
@@ -258,6 +258,7 @@ for (features, target) in samples {
 | `rill-runtime` | Standalone executable runtime that loads signed model and handler packs | Stable | `cargo install rill-runtime` |
 | `rill-runtime-protocol` | Stable, strict, versioned JSON IPC types | Stable | `cargo add rill-runtime-protocol` |
 | `rill-handler-api` | Versioned WIT handler ABI contract (for handler authors) | Stable | `cargo add rill-handler-api` |
+| `rill-intelligence` | Internal base crate for the runtime's experimental intelligence policies (referenced by `rill-runtime`'s public types) | Stable dependency | `cargo add rill-intelligence` |
 
 The complete runtime product boundary, IPC versions, CLI, and release contract are documented in [`RUNTIME.md`](RUNTIME.md).
 
@@ -393,7 +394,16 @@ rill-runtime public API / CLI
 stable release-index contract
 ```
 
-Stable crate public APIs are recorded in `api-baseline/` and enforced by `cargo-semver-checks` in CI. Do not force a 2.0 for positioning/documentation upgrades: only a real API / ABI / wire / state schema breaking change warrants 2.0. The full policy is documented in [`STABILITY.md`](STABILITY.md).
+Stable crate public APIs are recorded in `api-baseline/` and enforced by `cargo-semver-checks` in CI, with one exception: `rill-intelligence` ships for the first time in 1.10.0, so its admission is the reviewed `api-baseline/rill-intelligence.txt` and 1.10.0 becomes its authoritative baseline for `cargo-semver-checks` once published. Do not force a 2.0 for positioning/documentation upgrades: only a real API / ABI / wire / state schema breaking change warrants 2.0. The full policy is documented in [`STABILITY.md`](STABILITY.md).
+
+### The 1.10.0 stable base edition and the experimental switch
+
+1.10.0 ships the **stable base edition**: the Rust Core, the Runtime, IPC v1/v2, the complete `rill-pack` CLI, the Zig pack-only tool, and the validated base policies and feedback paths. The neural capability (TinyMLP residual) is an experiment that is off by default, and the stable package ships no experimental weight.
+
+- Explicit opt-in (experimental): `rill-intelligence-runtime --enabled --model <export.json> --model-sha256 <sha256> --state-dir <dir>`; without `--enabled` the process refuses to start with exit code 2. A wrong model digest, a corrupt state or a missing decision context is rejected the same way. The binary is a bin target of the `rill-runtime` crate shipped with its source, but it is not a Release asset: build it with `cargo build --release -p rill-runtime --bin rill-intelligence-runtime`, and it stays default-off.
+- Not promoted: no candidate met the pre-registered 5% gate (scope and numbers in [`research/1.10-intelligence/README.md`](research/1.10-intelligence/README.md)), so 1.10.0 does not present experimental gains as product results.
+- Downgrade and rollback: leaving the experiment off (or running the 1.9.0 binary) restores stable behaviour; a corrupt snapshot is rejected and the previous good state is kept (`runtime-snapshot.previous.json`, rolled back explicitly). Migration and rollback are covered by two items in `research/1.10-intelligence/evidence/base/BASE.json`: handler payloads v1/v2 migrate through the production decode path (`legacy_state_migrates`), and a v2 payload plus a rejected corrupt snapshot (`upgrade_rollback`). Scope limit: the engine-level snapshot schema only accepts the current value; there is no fixture produced by an actual legacy binary.
+- Known limits: L2 does not pass; the dev3-validation D01 draw is anomalous (0.8665 dominance > 0.8); the independent Holdout is still sealed; real devices are unconfirmed; the private Mira replay is not published here; OpenWrt field compatibility is not claimed as solved.
 
 ## 13. Roadmap
 
@@ -417,6 +427,8 @@ RillML follows a real-need-driven roadmap. See [`ROADMAP.md`](ROADMAP.md) for th
 - **v1.5.2** — Moved the OpenWrt Performance Manager adapter to the consumer repository while retaining only the generic runtime and compatibility-reading boundary here.
 - **v1.5.3** — Converged the Linux musl support matrix, platform claim registry, and Stable release-index boundary.
 - **v1.5.5** — Added OHOS ARM64 release-only build and artifact identity verification; it is not claimed as supported without device evidence.
+- **v1.9.0** — Product scope closed: stable Rust Core/Runtime/Handler API/protocol plus the complete `rill-pack`, with release admission and a protected two-phase PREPARE/PUBLISH flow.
+- **v1.10.0** — Stable base edition: an independent base acceptance gate (default-off, bad-model rejection, legacy migration, restart recovery, corrupt-state rollback, upgrade/rollback, preflight, package isolation, API/protocol compatibility, security profile) and a fail-closed three-stage evidence checker; the neural capability stays an off-by-default experiment and is not promoted.
 
 The current 1.x line does not implement full deep learning; the future direction is "frozen neural encoder + RillML online adaptive head" (e.g., DL embedding → LinearRegression / LogisticRegression / LinUCB / Bandit → online adaptation), with an `inference-provider` abstraction reserved in the architecture. RillML is not intended to become a PyTorch/tinygrad replacement.
 

@@ -139,8 +139,60 @@ jobs:
         run: cargo check --locked --workspace --all-targets --all-features
       - name: cargo test workspace
         run: cargo test --locked --workspace --all-targets --all-features --exclude rill-ml-python
+      # The replay is #[ignore]d so a machine without an export cannot "pass"
+      # silently; the committed fixture makes CI execute it for real instead of
+      # trusting a developer's local run.
+      - name: residual conformance replay (committed fixture)
+        if: matrix.os == 'ubuntu-latest'
+        env:
+          # cargo runs integration tests with the package directory as the
+          # working directory, so the fixture paths must be absolute.
+          RILLML_RESIDUAL_MODEL: ${{ github.workspace }}/conformance/residual-replay.export.json
+          RILLML_RESIDUAL_CONFORMANCE: ${{ github.workspace }}/conformance/residual-replay.conformance.json
+        run: |
+          cargo test --locked -p rill-runtime --test intelligence_runtime \
+            residual_runtime_matches_training_conformance -- --ignored --exact
       - name: cargo test docs
         run: cargo test --locked --workspace --doc --all-features --exclude rill-ml-python
+
+  intelligence-evidence:
+    name: intelligence evidence checker (${{ matrix.os }})
+    if: github.event_name != 'workflow_dispatch' || inputs.verification_only == true
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7 # v7
+        with:
+          persist-credentials: false
+          # The base acceptance record is bound to the shipped code tree of an
+          # earlier commit; `--expect-source-sha` verifies that commit is an
+          # ancestor with a byte-identical code tree. That check needs the real
+          # history, and `pull_request` checks out the synthetic merge commit, so
+          # a shallow clone cannot resolve the recorded SHA and would reject a
+          # valid record.
+          fetch-depth: 0
+      - name: Checker unit tests (positive and negative fixtures)
+        run: python3 -m unittest discover -s research/1.10-intelligence/tools -p "test_*.py"
+      # Runs the real OS lock backend on every platform: fcntl.flock on POSIX and
+      # msvcrt.locking on Windows, so the Windows-only branch is exercised in CI
+      # instead of only on a developer's machine.
+      - name: Cross-process lock backend (${{ matrix.os }})
+        working-directory: research/1.10-intelligence/tools
+        run: python3 -m unittest -v test_portable_lock
+      - name: Three-stage acceptance probe
+        run: python3 research/1.10-intelligence/tools/probe.py
+      - name: Stable-base acceptance record (reviewed spec)
+        shell: bash
+        run: |
+          python3 research/1.10-intelligence/tools/check_evidence.py \
+            research/1.10-intelligence/evidence/base/manifest.json \
+            --root research/1.10-intelligence/evidence/base \
+            --repo-root . --mode base \
+            --expect-source-sha "$(git rev-parse HEAD)"
 
   windows-arm64:
     name: Windows ARM64 (aarch64) native
@@ -293,10 +345,11 @@ jobs:
     # would miss (e.g. tightening trait bounds, deleting enum variants,
     # changing function signatures, removing public fields).
     #
-    # The baseline is read from release-plan.toml so the four Stable crates are
-    # checked against one machine-readable authoritative release. Historical
-    # baselines remain explicit sanity checks below.
-    # individually:
+    # The baseline is read from release-plan.toml. Every Stable crate with a
+    # previously published baseline is checked; `rill-intelligence` is new in
+    # 1.10.0, so its admission is the reviewed api-baseline and 1.10.0 becomes
+    # its authoritative baseline once published. Historical baselines remain
+    # explicit sanity checks below. Crates checked individually:
     #   rill-ml, rill-runtime-protocol, rill-handler-api, rill-runtime
     #
     # `cargo-semver-checks` requires the nightly toolchain to build the

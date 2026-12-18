@@ -1,0 +1,314 @@
+{
+  "schema": "rillml-intelligence-dataset-v1",
+  "generator": "rillml-intelligence-generator-v1.2",
+  "generator_source_sha256": "aed1302af92b101792a0745f6f13b9a3cb10c2bd66ccac4e09bdf260301c7178",
+  "protocol_sha256": "5bd2f958f58ec225db9569303bdfc5e840926e704c92fcd786eac31cb0b1d6a7",
+  "split": "smoke",
+  "families": [
+    {
+      "family": "D01",
+      "split": "smoke",
+      "trajectories": 1,
+      "steps": 64,
+      "shards": [
+        {
+          "path": "../../research/1.10-intelligence/data/fixtures/smoke/smoke/D01/data-00000.jsonl.gz",
+          "sha256": "cbe516254ecd91b0ec6fc614a5f780ffacc3c4617e1bc14726f0f8ed2d70dc8e",
+          "bytes": 8528,
+          "steps": 64,
+          "trajectories": 1
+        }
+      ],
+      "oracle_shards": [
+        {
+          "path": "../../research/1.10-intelligence/data/fixtures/smoke/oracle/smoke/D01/oracle-00000.jsonl.gz",
+          "sha256": "1588bc4bdff354a7a1cf51d5bb9144b2e497d3f6ab9b26ae0f49abb23d230bf6",
+          "bytes": 5730,
+          "steps": 64,
+          "trajectories": 1
+        }
+      ],
+      "parameter_digest_train": "a5c6280031ebb7549ba174b62597e6bb692f6195ac43398fbcd0623f4464ebad",
+      "parameter_digest_eval": "a5c6280031ebb7549ba174b62597e6bb692f6195ac43398fbcd0623f4464ebad"
+    },
+    {
+      "family": "D02",
+      "split": "smoke",
+      "trajectories": 1,
+      "steps": 64,
+      "shards": [
+        {
+          "path": "../../research/1.10-intelligence/data/fixtures/smoke/smoke/D02/data-00000.jsonl.gz",
+          "sha256": "34bb2b12ba10f9159144e5c9199590602bb8c64a6001e4198814a95b5ce02c02",
+          "bytes": 8507,
+          "steps": 64,
+          "trajectories": 1
+        }
+      ],
+      "oracle_shards": [
+        {
+          "path": "../../research/1.10-intelligence/data/fixtures/smoke/oracle/smoke/D02/oracle-00000.jsonl.gz",
+          "sha256": "f10660d2fac44334330f3dafe3ed2348d5acb9fe8d95fd88a4d448dd25b61698",
+          "bytes": 5615,
+          "steps": 64,
+          "trajectories": 1
+        }
+      ],
+      "parameter_digest_train": "3758f1bab01b90b0276cef92f3637b9492555502f708dbc6ab03bf825e8ed1da",
+      "parameter_digest_eval": "3758f1bab01b90b0276cef92f3637b9492555502f708dbc6ab03bf825e8ed1da"
+    },
+    {
+      "family": "D03",
+      "split": "smoke",
+      "trajectories": 1,
+      "steps": 64,
+      "shards": [
+        {
+          "path": "../../research/1.10-intelligence/data/fixtures/smoke/smoke/D03/data-00000.jsonl.gz",
+          "sha256": "17a486991a9587f3799bebfe91385a5bab9d7d0a098f481fcbf58a6c22fbea26",
+          "bytes": 8500,
+          "steps": 64,
+          "trajectories": 1
+        }
+      ],
+      "oracle_shards": [
+        {
+          "path": "../../research/1.10-intelligence/data/fixtures/smoke/oracle/smoke/D03/oracle-00000.jsonl.gz",
+          "sha256": "9d0ead7988ed97f43e49383547ec4fbc3343c4bae01053297d25f1c0603060ae",
+          "bytes": 8851,
+          "steps": 64,
+          "trajectories": 1
+        }
+      ],
+      "parameter_digest_train": "9f6695874828bf42b90b9d17b6ea0f21f841f48df0ea7af131844a3593bef451",
+      "parameter_digest_eval": "9f6695874828bf42b90b9d17b6ea0f21f841f48df0ea7af131844a3593bef451"
+    },
+    {
+      "family": "D04",
+      "split": "smoke",
+      "trajectories": 1,
+      "steps": 64,
+      "shards": [
+        {
+          "path": "../../research/1.10-intelligence/data/fixtures/smoke/smoke/D04/data-00000.jsonl.gz",
+          "sha256": "8903af544cf5d109554f15a8238c790714ac8d1a2b256fcbe1d07caf2756376d",
+          "bytes": 8512,
+          "steps": 64,
+          "trajectories": 1
+        }
+      ],
+      "oracle_shards": [
+        {
+          "path": "../../research/1.10-intelligence/data/fixtures/smoke/oracle/smoke/D04/oracle-00000.jsonl.gz",
+          "sha256": "1dddd64147aa82b9fb3c3d579ad5bc16e16ea014d4d40ba2b75052628ae1dca4",
+          "bytes": 5778,
+          "steps": 64,
+          "trajectories": 1
+        }
+      ],
+      "parameter_digest_train": "54f72c9c658af3026ca39f67d9cb197c7e38a2441a55cfa066f9a299961933e5",
+      "parameter_digest_eval": "54f72c9c658af3026ca39f67d9cb197c7e38a2441a55cfa066f9a299961933e5"
+    },
+    {
+      "family": "D05",
+      "split": "smoke",
+      "trajectories": 1,
+      "steps": 64,
+      "shards": [
+        {
+          "path": "../../research/1.10-intelligence/data/fixtures/smoke/smoke/D05/data-00000.jsonl.gz",
+          "sha256": "04dcdba4113789915927e02e3b9dc8c2bbb8933d93840d1b508f0124de1f9b9f",
+          "bytes": 8543,
+          "steps": 64,
+          "trajectories": 1
+        }
+      ],
+      "oracle_shards": [
+        {
+          "path": "../../research/1.10-intelligence/data/fixtures/smoke/oracle/smoke/D05/oracle-00000.jsonl.gz",
+          "sha256": "d2c5a7a1bf6a37a92f7b4faba5b1615a6957c5a38fa2b6c9bf1782a833468f3b",
+          "bytes": 5661,
+          "steps": 64,
+          "trajectories": 1
+        }
+      ],
+      "parameter_digest_train": "086bfd06dd6a209eaec18903a0fa6ed894a18a36aa05cfff66a63ce0a7c8999e",
+      "parameter_digest_eval": "086bfd06dd6a209eaec18903a0fa6ed894a18a36aa05cfff66a63ce0a7c8999e"
+    },
+    {
+      "family": "D06",
+      "split": "smoke",
+      "trajectories": 1,
+      "steps": 64,
+      "shards": [
+        {
+          "path": "../../research/1.10-intelligence/data/fixtures/smoke/smoke/D06/data-00000.jsonl.gz",
+          "sha256": "dd612de0404ecd0a559aa5e54da3f65b6a89ac4b11f47959d22000c69960d340",
+          "bytes": 7922,
+          "steps": 64,
+          "trajectories": 1
+        }
+      ],
+      "oracle_shards": [
+        {
+          "path": "../../research/1.10-intelligence/data/fixtures/smoke/oracle/smoke/D06/oracle-00000.jsonl.gz",
+          "sha256": "b95bbc32addcf5a0427724620c6e48a86ac203b4f47c2dfdd0fd84c3385303c5",
+          "bytes": 5450,
+          "steps": 64,
+          "trajectories": 1
+        }
+      ],
+      "parameter_digest_train": "7a2fd53a14dcaa755741916d1ee52d8b1e65abb9df7ca3c2ac98fcd1bc7523ca",
+      "parameter_digest_eval": "7a2fd53a14dcaa755741916d1ee52d8b1e65abb9df7ca3c2ac98fcd1bc7523ca"
+    },
+    {
+      "family": "D07",
+      "split": "smoke",
+      "trajectories": 1,
+      "steps": 64,
+      "shards": [
+        {
+          "path": "../../research/1.10-intelligence/data/fixtures/smoke/smoke/D07/data-00000.jsonl.gz",
+          "sha256": "41913e6ec872244b67efecb06decf81ff97c55a44f0983e9c9361a6d1eb8c7e4",
+          "bytes": 8503,
+          "steps": 64,
+          "trajectories": 1
+        }
+      ],
+      "oracle_shards": [
+        {
+          "path": "../../research/1.10-intelligence/data/fixtures/smoke/oracle/smoke/D07/oracle-00000.jsonl.gz",
+          "sha256": "687f5b37dfc59bbcd9c16d24483503eaddd4a3aad75727446c8916b6b4759328",
+          "bytes": 5743,
+          "steps": 64,
+          "trajectories": 1
+        }
+      ],
+      "parameter_digest_train": "276636b2818f9d772c2cdce781029726e1dea60c13f07f2c0a865b0d29ea7f02",
+      "parameter_digest_eval": "276636b2818f9d772c2cdce781029726e1dea60c13f07f2c0a865b0d29ea7f02"
+    },
+    {
+      "family": "D08",
+      "split": "smoke",
+      "trajectories": 1,
+      "steps": 64,
+      "shards": [
+        {
+          "path": "../../research/1.10-intelligence/data/fixtures/smoke/smoke/D08/data-00000.jsonl.gz",
+          "sha256": "7d8eb7c509dcf9b37c0c7340a6c5ba99cc373dab1d094d84969ec23f5d7e6dba",
+          "bytes": 8552,
+          "steps": 64,
+          "trajectories": 1
+        }
+      ],
+      "oracle_shards": [
+        {
+          "path": "../../research/1.10-intelligence/data/fixtures/smoke/oracle/smoke/D08/oracle-00000.jsonl.gz",
+          "sha256": "b7d6eb41a9b584f9ad96d236c82cc699f36206d5847a07650c2154617fc2d0de",
+          "bytes": 5721,
+          "steps": 64,
+          "trajectories": 1
+        }
+      ],
+      "parameter_digest_train": "02136116ecbfd3a4d065e7550570dbb8283f2c1206ac85a0c2c07d46ff7a0455",
+      "parameter_digest_eval": "02136116ecbfd3a4d065e7550570dbb8283f2c1206ac85a0c2c07d46ff7a0455"
+    },
+    {
+      "family": "D09",
+      "split": "smoke",
+      "trajectories": 1,
+      "steps": 64,
+      "shards": [
+        {
+          "path": "../../research/1.10-intelligence/data/fixtures/smoke/smoke/D09/data-00000.jsonl.gz",
+          "sha256": "be12c4965a23efc915d1e9b6fd613c3d4cd97e3d335aa0c46954b14135e2fe36",
+          "bytes": 9864,
+          "steps": 64,
+          "trajectories": 1
+        }
+      ],
+      "oracle_shards": [
+        {
+          "path": "../../research/1.10-intelligence/data/fixtures/smoke/oracle/smoke/D09/oracle-00000.jsonl.gz",
+          "sha256": "ccbb9af655e1af30822f3dca8a01ff64faafec00062dd8985596323cf503e3dc",
+          "bytes": 5730,
+          "steps": 64,
+          "trajectories": 1
+        }
+      ],
+      "parameter_digest_train": "e99dccd09f0a93e52e6848fb014543e044458881f7067a61bb1e94355eafb707",
+      "parameter_digest_eval": "e99dccd09f0a93e52e6848fb014543e044458881f7067a61bb1e94355eafb707"
+    },
+    {
+      "family": "D10",
+      "split": "smoke",
+      "trajectories": 1,
+      "steps": 64,
+      "shards": [
+        {
+          "path": "../../research/1.10-intelligence/data/fixtures/smoke/smoke/D10/data-00000.jsonl.gz",
+          "sha256": "37053024c06027706478b05b37f0c1ab10c3b2cb22aef13606c4204a3ba905c2",
+          "bytes": 8405,
+          "steps": 64,
+          "trajectories": 1
+        }
+      ],
+      "oracle_shards": [
+        {
+          "path": "../../research/1.10-intelligence/data/fixtures/smoke/oracle/smoke/D10/oracle-00000.jsonl.gz",
+          "sha256": "5b7f044d862b25dd633866a14f5bed58d4c7e9d13124273c3cd3f83169aa42b8",
+          "bytes": 5707,
+          "steps": 64,
+          "trajectories": 1
+        }
+      ],
+      "parameter_digest_train": "33ad52993a45a59326a729ffa858b6d204ac8939193a0f3301213c5db2dc9cee",
+      "parameter_digest_eval": "33ad52993a45a59326a729ffa858b6d204ac8939193a0f3301213c5db2dc9cee"
+    },
+    {
+      "family": "D11",
+      "split": "smoke",
+      "trajectories": 1,
+      "steps": 64,
+      "shards": [
+        {
+          "path": "../../research/1.10-intelligence/data/fixtures/smoke/smoke/D11/data-00000.jsonl.gz",
+          "sha256": "665cec60a0b42f3b1b24bde68ce7f9d69a67fd1a2f3ba55a3fd6e7d667e54921",
+          "bytes": 8517,
+          "steps": 64,
+          "trajectories": 1
+        }
+      ],
+      "oracle_shards": [
+        {
+          "path": "../../research/1.10-intelligence/data/fixtures/smoke/oracle/smoke/D11/oracle-00000.jsonl.gz",
+          "sha256": "497c5bbe2f1ed617e6403b7cba7c8f0feb04446dc1049779f0a420f15f62a49d",
+          "bytes": 9116,
+          "steps": 64,
+          "trajectories": 1
+        }
+      ],
+      "parameter_digest_train": "7513f27cf1d9b9fe492c9d554986389605bd2c68cb76f822b7aa29a607e58ee5",
+      "parameter_digest_eval": "7513f27cf1d9b9fe492c9d554986389605bd2c68cb76f822b7aa29a607e58ee5"
+    }
+  ],
+  "total_steps": 704,
+  "total_feedback": 686,
+  "total_trajectories": 11,
+  "seeds": [
+    6097697345338159213,
+    10717005013550043315,
+    3339468727453587381,
+    600316275506038893,
+    6573622554910514616,
+    5791509097064019913,
+    6775718128719281531,
+    16603168942784625933,
+    10794096070938390263,
+    12697739354621674787,
+    16843221028221767116
+  ],
+  "oracle_policy": "markov-mean-oracle",
+  "training_visible_oracle": false,
+  "generated_at": "deterministic"
+}

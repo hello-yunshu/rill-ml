@@ -1,0 +1,18 @@
+[package]
+name = "rill-intelligence"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+include = ["/src/**", "/Cargo.toml", "/LICENSE-MIT"]
+description = "Bounded contextual intelligence primitives for RillML applications"
+
+[lib]
+name = "rill_intelligence"
+path = "src/lib.rs"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true

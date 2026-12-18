@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Generate or verify the 1.0 Stable-crate public API baseline.
+"""Generate or verify the Stable-crate public API baseline.
 
-The baseline files in ``api-baseline/`` are the frozen public API surface
-for the four Stable crates at the ``1.0.0-rc.1`` freeze point.  After RC,
-additive additions are allowed but breaking changes must fail CI.
+The baseline files in ``api-baseline/`` are the frozen public API surface for
+the Stable crates at the ``1.0.0-rc.1`` freeze point (``rill-intelligence``
+joined in ``1.10.0``, its first release). After RC, additive additions are
+allowed but breaking changes must fail CI.
 
 Usage::
 
@@ -38,6 +39,7 @@ STABLE_CRATES = [
     "rill-ml",
     "rill-runtime-protocol",
     "rill-handler-api",
+    "rill-intelligence",
     "rill-runtime",
 ]
 

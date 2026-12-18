@@ -87,13 +87,26 @@ def is_main_push_run(run: dict, tag_sha: str) -> bool:
 
 
 def _aggregate_run_status(runs: list[dict]) -> str:
+    """Return the gate status of the most recent run for the SHA.
+
+    "Any success" was too wide: an older green run masked a newer failed or
+    cancelled retry on the same commit. The latest run wins, so a re-run that
+    fails re-blocks the release until it passes again.
+    """
     if not runs:
         return "missing"
-    if any(r["conclusion"] == "success" for r in runs):
-        return "success"
-    if any(r["status"] in ("queued", "in_progress") for r in runs):
+    ordered = sorted(
+        runs,
+        key=lambda run: (
+            str(run.get("createdAt") or ""),
+            int(run.get("databaseId") or 0),
+        ),
+        reverse=True,
+    )
+    latest = ordered[0]
+    if latest.get("status") != "completed":
         return "in_progress"
-    return "failed"
+    return "success" if latest.get("conclusion") == "success" else "failed"
 
 
 def evaluate_admission(
@@ -202,20 +215,22 @@ def main() -> int:
     # the final main admission gate even when its head SHA text matches.
     ci_runs = [
         r for r in _gh_run_list(
-            "CI / Release", ["headSha", "headBranch", "event", "status", "conclusion"]
+            "CI / Release",
+            ["headSha", "headBranch", "event", "status", "conclusion", "createdAt", "databaseId"],
         )
         if is_main_push_run(r, args.tag_sha)
     ]
     cross_runs = [
         r for r in _gh_run_list(
             "Cross-Platform Verification",
-            ["headSha", "headBranch", "event", "status", "conclusion"],
+            ["headSha", "headBranch", "event", "status", "conclusion", "createdAt", "databaseId"],
         )
         if is_main_push_run(r, args.tag_sha)
     ]
     security_runs = [
         r for r in _gh_run_list(
-            "Security audit", ["headSha", "headBranch", "event", "status", "conclusion"]
+            "Security audit",
+            ["headSha", "headBranch", "event", "status", "conclusion", "createdAt", "databaseId"],
         )
         if is_main_push_run(r, args.tag_sha)
     ]

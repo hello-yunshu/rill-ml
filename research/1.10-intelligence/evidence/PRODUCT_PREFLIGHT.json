@@ -1,0 +1,12 @@
+{
+  "behavior_related_tests_passed": true,
+  "blocker": null,
+  "feedback_attack_passed": true,
+  "gate": "PRODUCT_PREFLIGHT",
+  "instances": 100,
+  "ipc_available": true,
+  "report": "research-artifacts/1.10-intelligence/product/integration.json",
+  "resource_passed": true,
+  "state_lifecycle_passed": true,
+  "status": "PASS"
+}

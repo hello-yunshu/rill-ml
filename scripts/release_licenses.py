@@ -18,7 +18,12 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-INTERNAL = {"rill-runtime", "rill-runtime-protocol", "rill-handler-api"}
+INTERNAL = {
+    "rill-runtime",
+    "rill-runtime-protocol",
+    "rill-handler-api",
+    "rill-intelligence",
+}
 LICENSE_NAMES = (
     "LICENSE", "LICENSE-MIT", "LICENSE-APACHE", "LICENSE-APACHE.md",
     "LICENSE-APACHE.txt", "LICENSE-BSD", "LICENSE-BSD-3-CLAUSE",

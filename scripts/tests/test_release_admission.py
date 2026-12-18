@@ -167,14 +167,59 @@ class AggregateRunStatusTest(unittest.TestCase):
         runs = [{"status": "completed", "conclusion": "failure"}]
         self.assertEqual(admission._aggregate_run_status(runs), "failed")
 
-    def test_success_beats_earlier_failure(self) -> None:
-        # A later completed+success run on the same SHA supersedes an earlier
-        # failure (proves the code passes), so the gate is satisfied.
+    def test_latest_success_after_a_failure_supersedes_it(self) -> None:
+        # A re-run that passes proves the SHA; the earlier failure is obsolete.
         runs = [
-            {"status": "completed", "conclusion": "failure"},
-            {"status": "completed", "conclusion": "success"},
+            {
+                "status": "completed",
+                "conclusion": "failure",
+                "createdAt": "2026-12-18T09:00:00Z",
+                "databaseId": 1,
+            },
+            {
+                "status": "completed",
+                "conclusion": "success",
+                "createdAt": "2026-12-18T10:00:00Z",
+                "databaseId": 2,
+            },
         ]
         self.assertEqual(admission._aggregate_run_status(runs), "success")
+
+    def test_latest_failure_after_a_success_blocks(self) -> None:
+        # The reproduced defect: an older green run masked a newer failed run,
+        # because the old reducer returned success when *any* run succeeded.
+        runs = [
+            {
+                "status": "completed",
+                "conclusion": "success",
+                "createdAt": "2026-12-18T09:00:00Z",
+                "databaseId": 1,
+            },
+            {
+                "status": "completed",
+                "conclusion": "failure",
+                "createdAt": "2026-12-18T11:00:00Z",
+                "databaseId": 3,
+            },
+        ]
+        self.assertEqual(admission._aggregate_run_status(runs), "failed")
+
+    def test_latest_cancelled_run_blocks(self) -> None:
+        runs = [
+            {
+                "status": "completed",
+                "conclusion": "success",
+                "createdAt": "2026-12-18T09:00:00Z",
+                "databaseId": 1,
+            },
+            {
+                "status": "completed",
+                "conclusion": "cancelled",
+                "createdAt": "2026-12-18T10:00:00Z",
+                "databaseId": 2,
+            },
+        ]
+        self.assertEqual(admission._aggregate_run_status(runs), "failed")
 
 
 if __name__ == "__main__":

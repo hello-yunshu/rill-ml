@@ -1,0 +1,11 @@
+{
+  "completed": true,
+  "gate": "D0",
+  "note": "main after the 1.9.0 release includes release-tooling revisions; the immutable 1.9.0 release and existing Rust/Zig, security and performance work are preserved.",
+  "recovered_refs": [
+    "origin/research/rillml-1.9-intelligence",
+    "origin/research/rillml-1.9-v84-correction"
+  ],
+  "recovery_verdict": "RECOVERED",
+  "status": "PASS"
+}

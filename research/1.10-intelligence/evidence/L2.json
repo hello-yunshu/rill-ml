@@ -1,0 +1,211 @@
+{
+  "api_problems": [],
+  "baseline": "discounted_linucb",
+  "baseline_mean": 0.8246863023127096,
+  "candidate": "tiny_mlp_residual",
+  "candidate_mean": 0.8614678656058035,
+  "candidates": [
+    "discounted_linucb",
+    "tiny_mlp_residual"
+  ],
+  "ci_high": 0.07445349556870433,
+  "ci_low": 0.01793248088009451,
+  "ci_relative_high": 0.09028098970470423,
+  "ci_relative_low": 0.021744608622461102,
+  "diagnostics": {
+    "d03_delta_matched": -0.036598820805575014,
+    "d04_delta_matched": -5.605659973772158e-05,
+    "per_family_delta_full": {
+      "D02": 0.12613930482509256,
+      "D03": -0.011727997224763862,
+      "D04": 0.0037458063741122372,
+      "D06": 0.028969139197934736
+    },
+    "per_family_delta_matched": {
+      "D02": 0.10568777533199189,
+      "D03": -0.036598820805575014,
+      "D04": -5.605659973772158e-05,
+      "D06": 0.023451334386784102
+    },
+    "validation_gap": -0.019168752421253335,
+    "worst_family": "D03",
+    "worst_family_delta": -0.011727997224763862
+  },
+  "gate": "L2",
+  "gate_notes": [],
+  "model_artifact": "research-artifacts/1.10-intelligence/formal/models/tiny_mlp_residual-final-1101.export.json",
+  "model_seeds": [
+    1101,
+    2202,
+    3303,
+    4404,
+    5505
+  ],
+  "model_sha256": "66f70811617f9eb7e0d751bdea62288151a1c231c87e6bcacaa09e4559f0c67a",
+  "neural_domain": [
+    "D02",
+    "D03",
+    "D04",
+    "D06"
+  ],
+  "pretraining_cells": {
+    "frozen_vs_frozen": {
+      "baseline": "tiny_mlp_residual",
+      "relative_ci_low": -0.020272589945973165,
+      "relative_gain": -0.0032882211782648517,
+      "seed_wins": 3
+    },
+    "online_vs_online": {
+      "baseline": "tiny_mlp_residual",
+      "relative_ci_low": 0.009241780751142055,
+      "relative_gain": 0.013388149708119235,
+      "seed_wins": 5
+    }
+  },
+  "product_api": {
+    "available": true,
+    "checks": {
+      "IPC": true,
+      "candidate": true,
+      "command": true,
+      "config digest": true,
+      "exit code": true,
+      "feedback attacks": true,
+      "hidden width 40": true,
+      "instances": true,
+      "isolation": true,
+      "model digest": true,
+      "passed": true,
+      "real process": true,
+      "residual mode": true,
+      "resources": true,
+      "state lifecycle": true
+    },
+    "model_sha256": "66f70811617f9eb7e0d751bdea62288151a1c231c87e6bcacaa09e4559f0c67a",
+    "problems": [],
+    "report": "research-artifacts/1.10-intelligence/product/integration.json",
+    "report_sha256": "a8f8415c10c9f0133346038f203cf4061e0f52766507508b99f70e21ae21c3b8"
+  },
+  "product_api_available": true,
+  "product_ci_low": 0.025685547329619283,
+  "product_relative_gain": 0.038308545660683084,
+  "product_seed_total": 5,
+  "product_seed_wins": 5,
+  "promotion_gate_passed": false,
+  "provenance": {
+    "artifact_sha256": "6142b27b5cab1104817fd1acdfd87e899a572c4db604a45282709e4e104da546",
+    "command": "run_formal.sh train (full-budget finalist vs full-budget L1)",
+    "dataset_manifest": "research-artifacts/1.10-intelligence/corpus/train/manifest-train.json",
+    "dataset_manifest_sha256": "6142b27b5cab1104817fd1acdfd87e899a572c4db604a45282709e4e104da546",
+    "exit_code": 0,
+    "log_sha256": "cf94c4df0dd4b82da99114c15f14c07ec367fbf04bb380dbfb01651b9666c306",
+    "protocol_sha256": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
+    "source_sha": "44e2071eaaa463f8c5aae244fda81cbd48d8ec82",
+    "toolchain": "unrecorded: rustc/cargo not on PATH"
+  },
+  "qualification": {
+    "checks": {
+      "model matches the API report": true,
+      "neural at least 4/5 seeds": true,
+      "neural interval lower bound > 0": true,
+      "neural relative gain >= 5%": false,
+      "product API report passed": true,
+      "product at least 4/5 seeds": true,
+      "product interval lower bound > 0": true,
+      "product relative gain >= 5%": false,
+      "validation rounds within budget": true
+    },
+    "development_candidate_frozen": true,
+    "failed": [
+      "neural relative gain >= 5%",
+      "product relative gain >= 5%"
+    ],
+    "independent_evaluation": false,
+    "promotion_eligible": false
+  },
+  "reason": "measured result did not meet the pre-registered gate",
+  "relative_gain": 0.044600672025163386,
+  "resample_seed": 1374605313,
+  "resamples": 10000,
+  "runs": [
+    {
+      "path": "research-artifacts/1.10-intelligence/formal/finalist/tiny_mlp_residual-1101.json",
+      "sha256": "986f4030b16ec2e9a3347656cea8f68660704c042bf6b76d70d9a31cfe50b590"
+    },
+    {
+      "path": "research-artifacts/1.10-intelligence/formal/finalist/tiny_mlp_residual-2202.json",
+      "sha256": "dcd60dbd6293b942a5cfae3abf61181a4a01def0c813f5ca9ce9a7ae108f24cf"
+    },
+    {
+      "path": "research-artifacts/1.10-intelligence/formal/finalist/tiny_mlp_residual-3303.json",
+      "sha256": "9db4fae4459093331792926e6ca427d2fead03942eacb0736282ea0517020311"
+    },
+    {
+      "path": "research-artifacts/1.10-intelligence/formal/finalist/tiny_mlp_residual-4404.json",
+      "sha256": "b2b7b73be53332b2be802b690b1ba80f2e21d6731afab151bbdf4c9e95317722"
+    },
+    {
+      "path": "research-artifacts/1.10-intelligence/formal/finalist/tiny_mlp_residual-5505.json",
+      "sha256": "11eb802c04bcec63b24bfe230294ed30de837d0fd17004f9ed717226006889db"
+    },
+    {
+      "path": "research-artifacts/1.10-intelligence/formal/l1/discounted_linucb-1101.json",
+      "sha256": "359661f946147872281bfe9ccafad8664502e672c678bc444b202ce0b7f9e3c7"
+    },
+    {
+      "path": "research-artifacts/1.10-intelligence/formal/l1/discounted_linucb-2202.json",
+      "sha256": "6925bd452eb0c0b36f0df4fa2ffb919460efefb565609313870ec686186d2be4"
+    },
+    {
+      "path": "research-artifacts/1.10-intelligence/formal/l1/discounted_linucb-3303.json",
+      "sha256": "ba07c4044784bb3b77de8b5f2e8e48db477e738281e8df2e8492b0814a88c335"
+    },
+    {
+      "path": "research-artifacts/1.10-intelligence/formal/l1/discounted_linucb-4404.json",
+      "sha256": "d2059509dfe295ec5a42eee22cdd2a27e334758f5735392801a46d42bc40453c"
+    },
+    {
+      "path": "research-artifacts/1.10-intelligence/formal/l1/discounted_linucb-5505.json",
+      "sha256": "b6e64064a32681661b62ae672db234c125e4cd09c62d20bbb3bb84bd56b8b0d2"
+    }
+  ],
+  "seed_total": 5,
+  "seed_wins": 5,
+  "status": "FAIL",
+  "steps": 6336000,
+  "validation_modes": {
+    "pretrained_frozen": {
+      "neural_relative_gain": 0.0034355793731664598,
+      "neural_seed_wins": 5,
+      "primary_relative_gain": 0.0027058823672691914,
+      "primary_seed_wins": 5,
+      "regime": "frozen"
+    },
+    "pretrained_online": {
+      "neural_relative_gain": 0.039160555659051285,
+      "neural_seed_wins": 5,
+      "primary_relative_gain": 0.017777129380049907,
+      "primary_seed_wins": 5,
+      "regime": "online"
+    },
+    "random_frozen": {
+      "neural_relative_gain": 0.00674598283505776,
+      "neural_seed_wins": 4,
+      "primary_relative_gain": -0.0019413116679244142,
+      "primary_seed_wins": 3,
+      "regime": "frozen"
+    },
+    "random_online": {
+      "neural_relative_gain": 0.02543191960391005,
+      "neural_seed_wins": 5,
+      "primary_relative_gain": 0.011056268689840073,
+      "primary_seed_wins": 5,
+      "regime": "online"
+    }
+  },
+  "validation_relative_gain": 0.02543191960391005,
+  "validation_rounds_used": 1,
+  "validation_seed_wins": 5,
+  "validation_split": "validation",
+  "worst_seed_delta": 0.03599731233260794
+}

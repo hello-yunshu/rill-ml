@@ -22,6 +22,10 @@ pub const MAX_PARTITION_KEY_LEN_V3: usize = 96;
 pub const MAX_CAPABILITY_LEN_V3: usize = 96;
 /// Maximum decision id length.
 pub const MAX_DECISION_ID_LEN_V3: usize = 128;
+/// Maximum feedback/transaction/reward-definition identifier length.
+pub const MAX_FEEDBACK_ID_LEN_V3: usize = 128;
+/// Maximum accepted observation window (seven days) for one feedback event.
+pub const MAX_OBSERVATION_WINDOW_MS_V3: u64 = 7 * 24 * 60 * 60 * 1000;
 /// Maximum feature-schema hash length (lower-case SHA-256 hex).
 pub const FEATURE_SCHEMA_HASH_LEN_V3: usize = 64;
 /// Maximum number of capabilities carried in a response.
@@ -187,14 +191,36 @@ impl EnvelopeV3 {
         if let RuntimeRequestV3::Feedback {
             decision_id,
             reward,
+            feedback_id,
+            transaction_id,
+            window_ms,
+            reward_definition,
             ..
         } = &self.request
         {
             if decision_id.is_empty() || decision_id.len() > MAX_DECISION_ID_LEN_V3 {
                 return Err(ProtocolV3Error::InvalidDecisionId);
             }
-            if !reward.is_finite() {
+            if let Some(reward) = reward
+                && !reward.is_finite()
+            {
                 return Err(ProtocolV3Error::NonFiniteReward);
+            }
+            for value in [
+                feedback_id.as_deref(),
+                transaction_id.as_deref(),
+                reward_definition.as_deref(),
+            ] {
+                if let Some(value) = value
+                    && (value.is_empty() || value.len() > MAX_FEEDBACK_ID_LEN_V3)
+                {
+                    return Err(ProtocolV3Error::InvalidFeedbackMetadata);
+                }
+            }
+            if let Some(window) = window_ms
+                && (*window == 0 || *window > MAX_OBSERVATION_WINDOW_MS_V3)
+            {
+                return Err(ProtocolV3Error::InvalidObservationWindow);
             }
         }
         let encoded = serde_json::to_vec(self).map_err(|_| ProtocolV3Error::InvalidJson)?;
@@ -233,15 +259,62 @@ pub enum RuntimeRequestV3 {
     Feedback {
         decision_id: String,
         selected_action_id: String,
-        reward: f64,
+        /// `null` keeps the raw result without a label and never updates.
+        reward: Option<f64>,
         outcome_time_ms: u64,
         generation: u64,
+        /// Idempotency key supplied by the collector; duplicates never update.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        feedback_id: Option<String>,
+        /// Downstream transaction that applied the decision, when recorded.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        transaction_id: Option<String>,
+        /// Monotonic observation time; required to prove the window matured.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        observed_at_ms: Option<u64>,
+        /// Pre-declared observation window in milliseconds.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        window_ms: Option<u64>,
+        /// Explicit outcome validity. `missing` keeps the raw result without a label.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        validity: Option<FeedbackValidityV3>,
+        /// Topology generation observed when the action was applied.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        topology_generation: Option<u64>,
+        /// Frozen reward-definition version used by the collector.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reward_definition: Option<String>,
     },
     Inspect {},
     Snapshot {},
     Reset {
         expected_state_generation: u64,
     },
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum FeedbackValidityV3 {
+    /// Observed value is mature and may train the policy once.
+    Valid,
+    /// The observation is absent; the raw result is kept without a label.
+    Missing,
+    /// The observation window did not mature; keep the raw result.
+    Incomplete,
+    /// The collector marked the observation unusable (rollback, reset, attack).
+    Invalid,
+}
+
+impl FeedbackValidityV3 {
+    /// Only `valid` feedback may produce a learning update.
+    pub const fn is_trainable(self) -> bool {
+        matches!(self, Self::Valid)
+    }
+
+    /// Whether the collector can retry the same feedback later.
+    pub const fn is_retryable(self) -> bool {
+        matches!(self, Self::Incomplete)
+    }
 }
 
 /// V3 response envelope.
@@ -470,6 +543,10 @@ pub enum RuntimeErrorCodeV3 {
     HandlerInvalidOutput,
     InvalidState,
     Internal,
+    // Additive V3 codes. New variants are appended so the numeric
+    // discriminants of every released variant stay unchanged.
+    UnknownDecision,
+    StaleFeedback,
 }
 
 impl RuntimeErrorCodeV3 {
@@ -501,7 +578,12 @@ pub enum ProtocolV3Error {
     InvalidCapabilities,
     InvalidErrorMessage,
     InvalidRetryability,
+    // `InvalidPartitionKey` shipped in 1.9.0 at discriminant 16; it stays in
+    // that position so the released numeric value does not move. New variants
+    // are appended after it.
     InvalidPartitionKey,
+    InvalidFeedbackMetadata,
+    InvalidObservationWindow,
 }
 
 impl std::fmt::Display for ProtocolV3Error {
@@ -524,6 +606,8 @@ impl std::fmt::Display for ProtocolV3Error {
                 Self::InvalidFeatureSchemaHash => "invalid feature schema hash",
                 Self::InvalidDecisionId => "invalid decision id",
                 Self::NonFiniteReward => "reward must be finite",
+                Self::InvalidFeedbackMetadata => "feedback metadata is invalid",
+                Self::InvalidObservationWindow => "observation window is invalid",
                 Self::InvalidCapabilities => "invalid capabilities",
                 Self::InvalidErrorMessage => "invalid error message",
                 Self::InvalidRetryability => "retryable flag does not match error code",
@@ -635,5 +719,86 @@ mod tests {
             invalid.validate(),
             Err(ProtocolV3Error::InvalidRetryability)
         );
+    }
+
+    fn feedback_envelope(reward: Option<f64>) -> EnvelopeV3 {
+        let mut envelope = decide();
+        envelope.capability = Some("feedback".into());
+        envelope.request = RuntimeRequestV3::Feedback {
+            decision_id: "decision-1".into(),
+            selected_action_id: "a0".into(),
+            reward,
+            outcome_time_ms: 1_000,
+            generation: 0,
+            feedback_id: Some("feedback-1".into()),
+            transaction_id: Some("transaction-1".into()),
+            observed_at_ms: Some(61_000),
+            window_ms: Some(60_000),
+            validity: Some(FeedbackValidityV3::Valid),
+            topology_generation: Some(2),
+            reward_definition: Some("reward.v1".into()),
+        };
+        envelope
+    }
+
+    #[test]
+    fn v3_feedback_null_reward_and_metadata_are_bounded() {
+        // A null reward is a missing observation, not a numeric zero.
+        let envelope = feedback_envelope(None);
+        assert_eq!(envelope.validate(), Ok(()));
+        let encoded = serde_json::to_value(&envelope).unwrap();
+        assert!(encoded["request"]["reward"].is_null());
+
+        let non_finite = feedback_envelope(Some(f64::NAN));
+        assert_eq!(non_finite.validate(), Err(ProtocolV3Error::NonFiniteReward));
+
+        let mut empty_id = feedback_envelope(Some(0.0));
+        if let RuntimeRequestV3::Feedback { feedback_id, .. } = &mut empty_id.request {
+            *feedback_id = Some(String::new());
+        }
+        assert_eq!(
+            empty_id.validate(),
+            Err(ProtocolV3Error::InvalidFeedbackMetadata)
+        );
+
+        for window in [0, MAX_OBSERVATION_WINDOW_MS_V3 + 1] {
+            let mut bad_window = feedback_envelope(Some(0.0));
+            if let RuntimeRequestV3::Feedback { window_ms, .. } = &mut bad_window.request {
+                *window_ms = Some(window);
+            }
+            assert_eq!(
+                bad_window.validate(),
+                Err(ProtocolV3Error::InvalidObservationWindow)
+            );
+        }
+    }
+
+    #[test]
+    fn v3_feedback_validity_controls_trainability() {
+        assert!(FeedbackValidityV3::Valid.is_trainable());
+        assert!(!FeedbackValidityV3::Missing.is_trainable());
+        assert!(!FeedbackValidityV3::Incomplete.is_trainable());
+        assert!(!FeedbackValidityV3::Invalid.is_trainable());
+        assert!(!FeedbackValidityV3::Valid.is_retryable());
+        assert!(FeedbackValidityV3::Incomplete.is_retryable());
+        assert!(!FeedbackValidityV3::Invalid.is_retryable());
+        assert!(!RuntimeErrorCodeV3::UnknownDecision.is_retryable());
+        assert!(!RuntimeErrorCodeV3::StaleFeedback.is_retryable());
+        let mut envelope = feedback_envelope(Some(0.0));
+        envelope.request = RuntimeRequestV3::Feedback {
+            decision_id: String::new(),
+            selected_action_id: "a0".into(),
+            reward: Some(0.0),
+            outcome_time_ms: 0,
+            generation: 0,
+            feedback_id: None,
+            transaction_id: None,
+            observed_at_ms: None,
+            window_ms: None,
+            validity: Some(FeedbackValidityV3::Missing),
+            topology_generation: None,
+            reward_definition: None,
+        };
+        assert_eq!(envelope.validate(), Err(ProtocolV3Error::InvalidDecisionId));
     }
 }

@@ -17,6 +17,7 @@ preview, and how each artifact may evolve.
 | `rill-ml` | Stable | Rust public API; selected serde model state types listed below |
 | `rill-runtime-protocol` | Stable | IPC v1/v2 JSON wire schema, release-index schema |
 | `rill-handler-api` | Stable | WIT ABI v1, handler ABI constants |
+| `rill-intelligence` | Stable (dependency) | Rust public API frozen by `api-baseline/rill-intelligence.txt`; `1.10.0` is its first release |
 | `rill-runtime` | Stable | Rust public API, CLI, model/handler pack loading |
 | `rill-ml-python` | Preview | Python bindings; not covered by the 1.x API freeze |
 | `rill-ml-wasm` | Preview | JS/WASM bindings; not covered by the 1.x API freeze |
@@ -28,10 +29,12 @@ preview, and how each artifact may evolve.
 
 ### Rationale for the split
 
-The four Stable crates form the contracts that hosts, handler authors, and
+The Stable crates form the contracts that hosts, handler authors, and
 downstream Rust applications compile against. Freezing them lets the runtime,
 protocol, handler ABI, and core learning library evolve independently within
-1.x.
+1.x. `rill-intelligence` is a Stable dependency crate: `rill-runtime`'s frozen
+public API names its `bandit::BanditConfig` type, so it is published in the
+Stable group and ordered before `rill-runtime` in `release-plan.toml`.
 
 The Preview crates are adapters and bindings whose surfaces are small but
 still iterating. Keeping them at `0.x` avoids forcing a Python wheel matrix,
@@ -45,9 +48,14 @@ depending on a `1.x` crate is valid in Cargo.
 ## Rust public API (Stable crates)
 
 The public Rust API of each Stable crate is frozen by an API baseline stored
-under `api-baseline/` and enforced by `cargo-semver-checks` in CI.
-For the `1.5.0` admission, `1.2.0` remains the authoritative recent Stable
-baseline; `1.3.0` and `1.0.0` remain historical sanity baselines only.
+under `api-baseline/` and enforced by `cargo-semver-checks` in CI for every
+crate that has a previously published baseline. `rill-intelligence` is new in
+`1.10.0`: its admission is the reviewed
+`api-baseline/rill-intelligence.txt`, and once `1.10.0` is published that
+version becomes its authoritative `cargo-semver-checks` baseline. For the
+`1.10.0` admission, `1.9.0` is the authoritative recent Stable baseline;
+`1.5.6`, `1.5.3`, `1.5.1`, `1.5.0`, `1.3.0`, `1.2.0` and `1.0.0` remain
+historical sanity baselines only.
 
 ### `#[non_exhaustive]` policy
 

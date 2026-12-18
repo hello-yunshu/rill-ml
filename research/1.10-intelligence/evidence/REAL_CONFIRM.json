@@ -1,0 +1,8 @@
+{
+  "blocker": "no authorized real routing/device downstream environment in this sandbox",
+  "gate": "REAL_CONFIRM",
+  "real_environment": false,
+  "status": "BLOCKED",
+  "synthetic_data": true,
+  "tasks": 0
+}

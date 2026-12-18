@@ -1,0 +1,11 @@
+{
+  "behavior": "uniform-legal",
+  "compared_steps": 12672,
+  "completed": true,
+  "gate": "D1",
+  "generator": "2cc44e0baa64d757748fd878e7483a2e801fff7294106f63af45b32fdf90661a",
+  "mismatches": 0,
+  "schema": "rillml-intelligence-dataset-v1",
+  "status": "PASS",
+  "stream_verified": true
+}

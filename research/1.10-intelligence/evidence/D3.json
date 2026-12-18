@@ -1,0 +1,10 @@
+{
+  "completed": true,
+  "gate": "D3",
+  "holdout_sealed": true,
+  "oracle_visible_to_training": false,
+  "protocol_sha256": "70537a6a964046fb994607cf8ae791c94a9f3ddc06278958edefeca65d87607c",
+  "status": "PASS",
+  "train_interactions": 6336000,
+  "validation_interactions": 1267200
+}

@@ -1,0 +1,10 @@
+{
+  "behavior_related_tests_passed": true,
+  "completed": true,
+  "feedback_attack_passed": true,
+  "gate": "S4",
+  "instances": 100,
+  "resource_passed": true,
+  "state_lifecycle_passed": true,
+  "status": "PASS"
+}
