@@ -2,7 +2,7 @@
 # RillML 1.10 intelligence — single formal entry point.
 #
 #   run_formal.sh [smoke|generate|verify|train|validate|aggregate|product|
-#                  evidence|dev2|resume|clean-dir <name>|holdout|all]
+#                  evidence|dev2|dev3|resume|clean-dir <name>|holdout|all]
 #
 # Everything is deterministic and resumable: an existing, parseable run report
 # for the same candidate/seed/stage is reused. Caches are keyed by the full
@@ -656,6 +656,125 @@ PY
   echo "dev2: single development round recorded under $DEV_A (Holdout untouched)"
 }
 
+cmd_dev3() {
+  # v1.7.1 final controlled round: generator v1.3 fix for D07/D09, a brand new
+  # dev3 split, 1.584M screening for five candidates, then one 6.336M
+  # confirmation of the selected candidate and its two L1 references. The
+  # sealed Holdout is never generated or contacted.
+  local DEV3_PROTO=${RILLML_DEV3_PROTOCOL:-$ROOT/research/1.10-intelligence/protocol/protocol-dev-v17.json}
+  local DEV3_A=${RILLML_DEV3_ARTIFACTS:-$A/dev-v17}
+  [ -f "$DEV3_PROTO" ] || die "dev3 protocol missing: $DEV3_PROTO"
+  require_suite
+  DEV_PROTO=$DEV3_PROTO
+  DEV_A=$DEV3_A
+  DEV_DATA_VERSION=dev3
+  DEV_PURPOSE=dev3-selection
+  DEV_FAMILIES=11
+  DEV_SCREENING_CANDIDATES="strong_simple discounted_linucb tiny_mlp_residual mlp_capacity_small mlp_capacity_large"
+  DEV_CAPACITY_CANDIDATES=""
+  PROTO=$DEV3_PROTO
+  PROTO_SHA=$(sha256sum "$PROTO" | cut -c1-12)
+  CACHE="$DEV3_A/cache/$PROTO_SHA"
+  LOGS="$A/logs/dev3"
+  mkdir -p "$DEV3_A"/{corpus,formal/screening,formal/full,formal/models,formal/exports,analysis,aux} "$LOGS"
+  : >"$LOGS/status.txt"
+
+  if [ ! -f "$DEV3_A/corpus/dev3/manifest-dev3.json" ]; then
+    "$SUITE" generate --protocol "$DEV3_PROTO" --split dev3 --out "$DEV3_A/corpus/dev3" \
+      --trajectories 375 --steps 384 --blocks 5 >"$LOGS/generate-dev3.log" 2>&1 \
+      || die "dev3 corpus generation failed"
+  fi
+  if [ ! -f "$DEV3_A/corpus/dev3-validation/manifest-dev3-validation.json" ]; then
+    "$SUITE" generate --protocol "$DEV3_PROTO" --split dev3-validation \
+      --out "$DEV3_A/corpus/dev3-validation" --trajectories 300 --steps 384 --blocks 5 \
+      >"$LOGS/generate-dev3-validation.log" 2>&1 || die "dev3-validation generation failed"
+  fi
+  # Registered quality gates are hard requirements for this round: a failure
+  # stops the round instead of being reported as a deviation.
+  "$SUITE" quality --protocol "$DEV3_PROTO" --dataset "$DEV3_A/corpus/dev3" --split dev3 \
+    --max-trajectories 375 --out "$DEV3_A/corpus/quality-dev3.json" >"$LOGS/quality-dev3.log" 2>&1 \
+    || die "dev3 quality evaluation failed to run"
+  grep -q '"passed": true' "$DEV3_A/corpus/quality-dev3.json" || die "dev3 quality gates failed"
+  "$SUITE" quality --protocol "$DEV3_PROTO" --dataset "$DEV3_A/corpus/dev3-validation" \
+    --split dev3-validation --max-trajectories 300 \
+    --out "$DEV3_A/corpus/quality-dev3-validation.json" >"$LOGS/quality-dev3-validation.log" 2>&1 \
+    || die "dev3-validation quality evaluation failed to run"
+  grep -q '"passed": true' "$DEV3_A/corpus/quality-dev3-validation.json" \
+    || die "dev3-validation quality gates failed"
+  "$SUITE" verify-stream --protocol "$DEV3_PROTO" --dataset "$DEV3_A/corpus/dev3" --split dev3 \
+    --sample 3 --out "$DEV3_A/corpus/stream-dev3.json" >"$LOGS/stream-dev3.log" 2>&1 \
+    || die "dev3 stream verification failed"
+  "$SUITE" corrections --protocol "$DEV3_PROTO" --out "$DEV3_A/corrections.json" \
+    >"$LOGS/corrections.log" 2>&1 || die "dev3 corrections failed"
+  "$SUITE" reliability --protocol "$DEV3_PROTO" --out "$DEV3_A/preflight.json" \
+    >"$LOGS/preflight.log" 2>&1 || die "dev3 preflight failed"
+
+  DEV_GENERATOR=$(python3 - "$DEV3_A/corpus/dev3/manifest-dev3.json" <<'PY'
+import json, sys
+print(json.load(open(sys.argv[1]))["generator_source_sha256"])
+PY
+  ) || die "dev3 corpus manifest has no generator digest"
+
+  local queue="$LOGS/queue-dev3.txt" candidate seed winner baseline
+  : >"$queue"
+  for seed in $SEEDS; do
+    for candidate in $DEV_SCREENING_CANDIDATES; do
+      echo "dev2_run '$LOGS/screening-$candidate-$seed.log' '$DEV3_A/formal/screening/$candidate-$seed.json' dev3/screening/$candidate/$seed $candidate $seed dev3-screening dev3 375 384 0 $(dev2_options "$candidate")" >>"$queue"
+    done
+  done
+  export A DEV_A DEV_PROTO DEV_DATA_VERSION DEV_PURPOSE DEV_GENERATOR DEV_FAMILIES BUILD
+  export -f dev2_run dev2_round dev2_ledger_has dev2_options dev2_dump
+  run_pool dev3 "$queue" || die "dev3 screening sweep failed"
+
+  "$SUITE" analyze --protocol "$DEV3_PROTO" --runs "$DEV3_A/formal/screening" \
+    --baseline discounted_linucb --scope neural \
+    --out "$DEV3_A/analysis/analysis-dev3-neural.json" >"$LOGS/analyze-dev3-neural.log" 2>&1 \
+    || die "dev3 neural analysis failed"
+  "$SUITE" analyze --protocol "$DEV3_PROTO" --runs "$DEV3_A/formal/screening" \
+    --baseline strong_simple --scope primary \
+    --out "$DEV3_A/analysis/analysis-dev3-primary.json" >"$LOGS/analyze-dev3-primary.log" 2>&1 \
+    || die "dev3 primary analysis failed"
+
+  # The rule is read from the frozen protocol. No candidate meeting every gate
+  # means no freeze: the round stops before the full-budget confirmation unless
+  # an explicit diagnostic candidate is named.
+  winner=$(python3 "$BUILD" --artifacts "$A" --repo "$ROOT" --dev3-print-selection \
+    --dev3-protocol "$DEV3_PROTO") || winner=""
+  if [ -z "$winner" ]; then
+    winner=${RILLML_DEV3_FULL_CANDIDATE:-}
+    [ -n "$winner" ] && echo "dev3: no candidate met the promotion rule; full-budget diagnosis of $winner only"
+  fi
+  if [ -n "$winner" ]; then
+    : >"$queue"
+    for seed in $SEEDS; do
+      local extra
+      extra=$(dev2_options "$winner")
+      echo "dev2_run '$LOGS/full-$winner-$seed.log' '$DEV3_A/formal/full/$winner-$seed.json' dev3/full/$winner/$seed $winner $seed dev3-full dev3 1500 384 1 $extra" >>"$queue"
+      for baseline in strong_simple discounted_linucb; do
+        [ "$baseline" = "$winner" ] && continue
+        echo "dev2_run '$LOGS/full-$baseline-$seed.log' '$DEV3_A/formal/full/$baseline-$seed.json' dev3/full/$baseline/$seed $baseline $seed dev3-full dev3 1500 384 1" >>"$queue"
+      done
+    done
+    run_pool dev3-full "$queue" || die "dev3 full-budget confirmation failed"
+    "$SUITE" analyze --protocol "$DEV3_PROTO" --runs "$DEV3_A/formal/full" \
+      --baseline strong_simple --scope primary \
+      --out "$DEV3_A/analysis/analysis-dev3-full-primary.json" >"$LOGS/analyze-dev3-full-primary.log" 2>&1 \
+      || die "dev3 full primary analysis failed"
+    "$SUITE" analyze --protocol "$DEV3_PROTO" --runs "$DEV3_A/formal/full" \
+      --baseline discounted_linucb --scope neural \
+      --out "$DEV3_A/analysis/analysis-dev3-full-neural.json" >"$LOGS/analyze-dev3-full-neural.log" 2>&1 \
+      || die "dev3 full neural analysis failed"
+  fi
+
+  python3 "$BUILD" --artifacts "$A" --repo "$ROOT" --dev3 --dev3-protocol "$DEV3_PROTO" \
+    || echo "dev3 record is not PASS (see report/REPORT-dev3.md)"
+  python3 "$CHECK" "$ROOT/research/1.10-intelligence/evidence/dev3/manifest.json" \
+    --root "$ROOT/research/1.10-intelligence/evidence/dev3" --repo-root "$ROOT" \
+    --mode dev3 --protocol "$DEV3_PROTO" \
+    || die "dev3 evidence record is invalid"
+  echo "dev3: controlled round recorded under $DEV3_A (Holdout untouched)"
+}
+
 cmd_all() {
   cmd_generate
   cmd_verify
@@ -680,6 +799,12 @@ case ${1:-all} in
   product) cmd_product ;;
   evidence) cmd_evidence ;;
   dev2) cmd_dev2 ;;
+  dev3) cmd_dev3 ;;
+  base) python3 "$REPO/research/1.10-intelligence/tools/base_acceptance.py" \
+      --repo "$REPO" --artifacts "$A" \
+      --out "$REPO/research/1.10-intelligence/evidence/base/BASE.json" \
+    && python3 "$CHECK" "$REPO/research/1.10-intelligence/evidence/base/manifest.json" \
+      --root "$REPO/research/1.10-intelligence/evidence/base" --repo-root "$REPO" --mode base ;;
   resume) cmd_resume ;;
   clean-dir) shift; cmd_clean_dir "$@" ;;
   holdout) cmd_holdout ;;

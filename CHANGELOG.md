@@ -20,6 +20,45 @@ with the Rust-specific convention that 0.x releases may break the public API.
 
 ## [Unreleased]
 
+### Intelligence (1.10.0 candidate)
+
+- Generator `rillml-intelligence-generator-v1.3` fixes two registered data
+  quality defects without touching a threshold or a seed: D09 context-sign
+  amplitude now clears the 0.1 random/oracle gap, and D07 parameter draws that
+  make one action dominant above 0.70 on the pilot stream are rejected. The
+  frozen dev3 split passes every quality gate on all eleven families.
+- Final controlled round: five registered candidates x five paired seeds at
+  1,584,000 interactions on the new dev3 split, then one 6,336,000-interaction
+  confirmation of the best candidate and both L1 references. The 32 KiB
+  residual (`mlp_capacity_small`, 24,144-24,205 exported bytes) reaches
+  +4.75% neural-domain gain over discounted LinUCB (5/5 seeds, 95% lower bound
+  +2.09%). This is below the frozen 5% promotion gate, so **no neural candidate
+  is promoted for 1.10**: the stable base edition is the 1.10.0 candidate and
+  the experimental capability stays off by default. The 64 KiB tier
+  (`mlp_capacity_large`, 45,517 exported bytes) gains +3.29% on the screening
+  budget and is kept as the size reference, not as a promotion candidate.
+- The dev3-validation split contains an independent D01 draw with a 0.8665
+  single-action dominance, above the frozen 0.8 gate, so the round cannot be
+  used for promotion and no validation run was spent. A future round must apply
+  the parameter-balance guard to every family before any candidate may be
+  frozen.
+- Auxiliary synthetic pretraining consumed the first 2,000,000 steps through
+  the selection adapter (1,892,131 effective, 107,869 missing, 946,378 valid
+  zero rewards). Missing rewards performed zero updates; the generic corpus is
+  shape- and semantics-incompatible with the native 24-feature/six-action task,
+  so no migrated weights are produced.
+- Evidence tooling now uses one portable cross-process lock (`fcntl` on POSIX,
+  `msvcrt` on Windows) for the run ledger and the Holdout access log, with
+  concurrency, timeout and killed-writer regressions. The public API baseline
+  is regenerated and `cargo semver-checks` passes for all stable crates against
+  every historical baseline.
+- Real-data replay (private workspace only): Mira 60-minute two-stage MAE
+  0.996941 versus 1.284810 flat, 30-minute best model 0.635402 versus 0.550000
+  flat, so the 30-minute horizon falls back to the flat rate. OpenWrt replay
+  keeps historical learning-parameter state `UNKNOWN` and proves the reward
+  contract with an instrumented replay instead: missing reward 0 calls,
+  explicit zero reward exactly 1 update.
+
 ### Security
 
 - Rotate the release publisher signing key used by PREPARE/PUBLISH. New

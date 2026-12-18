@@ -14,6 +14,14 @@ pub const rill_runtime_protocol::error_code::NO_INVOKE_HANDLER: &str
 pub const rill_runtime_protocol::error_code::UNSUPPORTED_CAPABILITY: &str
 pub fn rill_runtime_protocol::error_code::is_frozen(&str) -> bool
 pub mod rill_runtime_protocol::v3
+pub enum rill_runtime_protocol::v3::FeedbackValidityV3
+pub rill_runtime_protocol::v3::FeedbackValidityV3::Incomplete
+pub rill_runtime_protocol::v3::FeedbackValidityV3::Invalid
+pub rill_runtime_protocol::v3::FeedbackValidityV3::Missing
+pub rill_runtime_protocol::v3::FeedbackValidityV3::Valid
+impl rill_runtime_protocol::v3::FeedbackValidityV3
+pub const fn rill_runtime_protocol::v3::FeedbackValidityV3::is_retryable(self) -> bool
+pub const fn rill_runtime_protocol::v3::FeedbackValidityV3::is_trainable(self) -> bool
 pub enum rill_runtime_protocol::v3::PreviewErrorCodeV3
 pub rill_runtime_protocol::v3::PreviewErrorCodeV3::CapacityExceeded
 pub rill_runtime_protocol::v3::PreviewErrorCodeV3::DuplicateDecision
@@ -43,7 +51,9 @@ pub rill_runtime_protocol::v3::ProtocolV3Error::InvalidClientIdentity
 pub rill_runtime_protocol::v3::ProtocolV3Error::InvalidDecisionId
 pub rill_runtime_protocol::v3::ProtocolV3Error::InvalidErrorMessage
 pub rill_runtime_protocol::v3::ProtocolV3Error::InvalidFeatureSchemaHash
+pub rill_runtime_protocol::v3::ProtocolV3Error::InvalidFeedbackMetadata
 pub rill_runtime_protocol::v3::ProtocolV3Error::InvalidJson
+pub rill_runtime_protocol::v3::ProtocolV3Error::InvalidObservationWindow
 pub rill_runtime_protocol::v3::ProtocolV3Error::InvalidPartitionKey
 pub rill_runtime_protocol::v3::ProtocolV3Error::InvalidPayloadLimit
 pub rill_runtime_protocol::v3::ProtocolV3Error::InvalidRequestId
@@ -72,7 +82,9 @@ pub rill_runtime_protocol::v3::RuntimeErrorCodeV3::InvalidJson
 pub rill_runtime_protocol::v3::RuntimeErrorCodeV3::InvalidRequestId
 pub rill_runtime_protocol::v3::RuntimeErrorCodeV3::InvalidState
 pub rill_runtime_protocol::v3::RuntimeErrorCodeV3::PayloadTooLarge
+pub rill_runtime_protocol::v3::RuntimeErrorCodeV3::StaleFeedback
 pub rill_runtime_protocol::v3::RuntimeErrorCodeV3::StateMismatch
+pub rill_runtime_protocol::v3::RuntimeErrorCodeV3::UnknownDecision
 pub rill_runtime_protocol::v3::RuntimeErrorCodeV3::UnsupportedCapability
 impl rill_runtime_protocol::v3::RuntimeErrorCodeV3
 pub const fn rill_runtime_protocol::v3::RuntimeErrorCodeV3::is_retryable(self) -> bool
@@ -82,10 +94,17 @@ pub rill_runtime_protocol::v3::RuntimeRequestV3::Decide::context: serde_json::va
 pub rill_runtime_protocol::v3::RuntimeRequestV3::Decide::deterministic_seed: core::option::Option<u64>
 pub rill_runtime_protocol::v3::RuntimeRequestV3::Feedback
 pub rill_runtime_protocol::v3::RuntimeRequestV3::Feedback::decision_id: alloc::string::String
+pub rill_runtime_protocol::v3::RuntimeRequestV3::Feedback::feedback_id: core::option::Option<alloc::string::String>
 pub rill_runtime_protocol::v3::RuntimeRequestV3::Feedback::generation: u64
+pub rill_runtime_protocol::v3::RuntimeRequestV3::Feedback::observed_at_ms: core::option::Option<u64>
 pub rill_runtime_protocol::v3::RuntimeRequestV3::Feedback::outcome_time_ms: u64
-pub rill_runtime_protocol::v3::RuntimeRequestV3::Feedback::reward: f64
+pub rill_runtime_protocol::v3::RuntimeRequestV3::Feedback::reward: core::option::Option<f64>
+pub rill_runtime_protocol::v3::RuntimeRequestV3::Feedback::reward_definition: core::option::Option<alloc::string::String>
 pub rill_runtime_protocol::v3::RuntimeRequestV3::Feedback::selected_action_id: alloc::string::String
+pub rill_runtime_protocol::v3::RuntimeRequestV3::Feedback::topology_generation: core::option::Option<u64>
+pub rill_runtime_protocol::v3::RuntimeRequestV3::Feedback::transaction_id: core::option::Option<alloc::string::String>
+pub rill_runtime_protocol::v3::RuntimeRequestV3::Feedback::validity: core::option::Option<rill_runtime_protocol::v3::FeedbackValidityV3>
+pub rill_runtime_protocol::v3::RuntimeRequestV3::Feedback::window_ms: core::option::Option<u64>
 pub rill_runtime_protocol::v3::RuntimeRequestV3::Handshake
 pub rill_runtime_protocol::v3::RuntimeRequestV3::Health
 pub rill_runtime_protocol::v3::RuntimeRequestV3::Inspect
@@ -209,8 +228,10 @@ pub const rill_runtime_protocol::v3::MAX_CAPABILITIES_V3: usize
 pub const rill_runtime_protocol::v3::MAX_CAPABILITY_LEN_V3: usize
 pub const rill_runtime_protocol::v3::MAX_DECISION_ID_LEN_V3: usize
 pub const rill_runtime_protocol::v3::MAX_ERROR_MESSAGE_LEN_V3: usize
+pub const rill_runtime_protocol::v3::MAX_FEEDBACK_ID_LEN_V3: usize
 pub const rill_runtime_protocol::v3::MAX_IDENTITY_NAME_LEN_V3: usize
 pub const rill_runtime_protocol::v3::MAX_IDENTITY_VERSION_LEN_V3: usize
+pub const rill_runtime_protocol::v3::MAX_OBSERVATION_WINDOW_MS_V3: u64
 pub const rill_runtime_protocol::v3::MAX_PARTITION_KEY_LEN_V3: usize
 pub const rill_runtime_protocol::v3::MAX_REQUEST_ID_LEN_V3: usize
 pub const rill_runtime_protocol::v3::PREVIEW_CHANNEL_V3: &str

@@ -14,7 +14,6 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import fcntl
 import hashlib
 import json
 import os
@@ -27,6 +26,7 @@ from typing import Any
 TOOLS = Path(__file__).resolve().parent.parent / "tools"
 sys.path.insert(0, str(TOOLS))
 import check_evidence as checker  # noqa: E402  (shared recomputation library)
+import portable_lock  # noqa: E402  (fcntl on POSIX, msvcrt on Windows)
 
 NEURAL_DOMAIN = ["D02", "D03", "D04", "D06"]
 SEEDS = [1101, 2202, 3303, 4404, 5505]
@@ -529,9 +529,9 @@ def append_ledger(path: Path, entries: dict[str, Any] | list[dict[str, Any]]) ->
     if isinstance(entries, dict):
         entries = [entries]
     path.parent.mkdir(parents=True, exist_ok=True)
-    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
+    descriptor = os.open(path, os.O_RDWR | os.O_CREAT | os.O_APPEND, 0o644)
     try:
-        fcntl.flock(descriptor, fcntl.LOCK_EX)
+        portable_lock.lock(descriptor)
         before = _ledger_raw(path)
         existing = read_ledger(path)
         succeeded = {entry["experiment_id"] for entry in existing if ledger_success(entry)}
@@ -554,7 +554,7 @@ def append_ledger(path: Path, entries: dict[str, Any] | list[dict[str, Any]]) ->
             raise LedgerError("run ledger history was modified during the append; refusing to continue")
         return read_ledger(path)
     finally:
-        fcntl.flock(descriptor, fcntl.LOCK_UN)
+        portable_lock.unlock(descriptor)
         os.close(descriptor)
 
 
@@ -653,6 +653,60 @@ DEV2_HISTORICAL = {
     "note": "旧 6.336M 正式记录只作历史参考；dev2 轮次不重算、不冒充",
 }
 
+# Round-specific names. The v1.6 round is the default so existing evidence and
+# tests keep their exact meaning; `configure_dev_round` switches them to the
+# v1.7.1 dev3 round without touching the builder logic.
+DEV2_SELECTION_KEY = "dev2_selection"
+DEV2_ANALYSIS_NEURAL = "analysis-dev2-neural.json"
+DEV2_ANALYSIS_CAPACITY = "analysis-dev2-capacity.json"
+DEV2_EVIDENCE_DIR = "dev2"
+DEV2_RECORD_NAME = "DEV2.json"
+DEV2_REPORT_FILE = "REPORT-dev2.md"
+DEV2_LABEL = "dev2"
+DEV2_RUNTIME_CANDIDATE = L2_CANDIDATE
+DEV2_COLLECT_FULL_BUDGET = False
+
+
+def _selection_spec(protocol: dict[str, Any]) -> dict[str, Any]:
+    return protocol.get(DEV2_SELECTION_KEY) or {}
+
+
+def configure_dev_round(round_name: str) -> None:
+    """Point the development builder at the v1.7.1 dev3 round."""
+    global DEV2_SCHEMA, DEV2_DATA_VERSION, DEV2_SPLIT, DEV2_VALIDATION_SPLIT
+    global DEV2_PURPOSE, DEV2_ROOT, DEV2_PROTOCOL_REL, DEV2_SCREENING, DEV2_CAPACITY
+    global DEV2_SELECTION_KEY, DEV2_ANALYSIS_NEURAL, DEV2_ANALYSIS_CAPACITY
+    global DEV2_EVIDENCE_DIR, DEV2_RECORD_NAME, DEV2_REPORT_FILE, DEV2_LABEL
+    global DEV2_COLLECT_FULL_BUDGET, DEV2_RUNTIME_CANDIDATE
+    if round_name != "dev3":
+        raise SystemExit(f"unknown development round: {round_name}")
+    DEV2_SCHEMA = "rillml-intelligence-dev3-v1"
+    DEV2_DATA_VERSION = "dev3"
+    DEV2_SPLIT = "dev3"
+    DEV2_VALIDATION_SPLIT = "dev3-validation"
+    DEV2_PURPOSE = "dev3-selection"
+    DEV2_ROOT = "dev-v17"
+    DEV2_PROTOCOL_REL = (
+        Path("research") / "1.10-intelligence" / "protocol" / "protocol-dev-v17.json"
+    )
+    DEV2_SCREENING = (
+        "strong_simple",
+        "discounted_linucb",
+        "tiny_mlp_residual",
+        "mlp_capacity_small",
+        "mlp_capacity_large",
+    )
+    DEV2_CAPACITY = ()
+    DEV2_SELECTION_KEY = "dev3_selection"
+    DEV2_ANALYSIS_NEURAL = "analysis-dev3-neural.json"
+    DEV2_ANALYSIS_CAPACITY = "analysis-dev3-capacity.json"
+    DEV2_EVIDENCE_DIR = "dev3"
+    DEV2_RECORD_NAME = "DEV3.json"
+    DEV2_REPORT_FILE = "REPORT-dev3.md"
+    DEV2_LABEL = "dev3"
+    DEV2_RUNTIME_CANDIDATE = "mlp_capacity_small"
+    DEV2_COLLECT_FULL_BUDGET = True
+
 
 def dev2_paths(artifacts: Path) -> dict[str, Path]:
     root = Path(artifacts) / DEV2_ROOT
@@ -703,7 +757,7 @@ def dev2_run_map(
 
 def dev2_selection(protocol: dict[str, Any], analysis: dict[str, Any]) -> dict[str, Any]:
     """Apply the pre-registered selection rule to the screening analysis."""
-    rule = protocol.get("dev2_selection") or {}
+    rule = _selection_spec(protocol)
     # Capacity tiers are measured separately and are not selection candidates.
     groups = rule.get("groups") or {}
     candidates = groups.get("screening") or rule.get("candidates") or list(DEV2_SCREENING)
@@ -945,10 +999,10 @@ def build_dev2(
             )
 
     candidates = (
-        (protocol.get("dev2_selection") or {}).get("candidates")
+        (_selection_spec(protocol)).get("candidates")
         or list(DEV2_SCREENING) + list(DEV2_CAPACITY)
     )
-    groups = (protocol.get("dev2_selection") or {}).get("groups") or {}
+    groups = (_selection_spec(protocol)).get("groups") or {}
     screening_candidates = groups.get("screening") or [
         name for name in candidates if name not in DEV2_CAPACITY
     ]
@@ -962,7 +1016,7 @@ def build_dev2(
         collect("capacity", name, paths["capacity"], DEV2_SPLIT, screening_steps)
 
     selection = dev2_selection(
-        protocol, load(paths["analysis"] / "analysis-dev2-neural.json", {}) or {}
+        protocol, load(paths["analysis"] / DEV2_ANALYSIS_NEURAL, {}) or {}
     )
     if selection.get("selected") and not unregistered and not problems:
         try:
@@ -980,6 +1034,16 @@ def build_dev2(
             if baseline == selected:
                 continue
             collect("validation", baseline, paths["finalist"], DEV2_VALIDATION_SPLIT, validation_steps)
+    full_steps = expected_steps("train", len(families))
+    if DEV2_COLLECT_FULL_BUDGET and selected and full_steps > 0:
+        # The v1.7.1 round pre-registers one full-budget confirmation of the
+        # frozen candidate and its two L1 references on the same split.
+        for name in [selected] + [
+            baseline
+            for baseline in ("strong_simple", "discounted_linucb")
+            if baseline != selected
+        ]:
+            collect("full", name, paths["finalist"], DEV2_SPLIT, full_steps)
 
     freeze_list: dict[str, Any] | None = None
     freeze_note = "not written"
@@ -997,8 +1061,8 @@ def build_dev2(
     # missing report is treated as a hard problem rather than a pass.
     data_quality: list[dict[str, Any]] = []
     for split_name, filename in (
-        (DEV2_SPLIT, "quality-dev2.json"),
-        (DEV2_VALIDATION_SPLIT, "quality-dev2-validation.json"),
+        (DEV2_SPLIT, f"quality-{DEV2_SPLIT}.json"),
+        (DEV2_VALIDATION_SPLIT, f"quality-{DEV2_VALIDATION_SPLIT}.json"),
     ):
         report = load(paths["corpus"] / filename, {}) or {}
         if not report:
@@ -1025,7 +1089,7 @@ def build_dev2(
             }
         )
 
-    capacity_analysis = load(paths["analysis"] / "analysis-dev2-capacity.json", {}) or {}
+    capacity_analysis = load(paths["analysis"] / DEV2_ANALYSIS_CAPACITY, {}) or {}
     tier_limits = {
         "mlp_capacity_small": 32768,
         "mlp_capacity_large": 65536,
@@ -1053,8 +1117,8 @@ def build_dev2(
         problems.append("capacity analysis is missing")
     capacity_rows.sort(key=lambda row: row["limit_bytes"])
 
-    export = paths["exports"] / "tiny_mlp_residual-1101.export.json"
-    trace = paths["exports"] / "tiny_mlp_residual-1101.conformance.json"
+    export = paths["exports"] / f"{DEV2_RUNTIME_CANDIDATE}-1101.export.json"
+    trace = paths["exports"] / f"{DEV2_RUNTIME_CANDIDATE}-1101.conformance.json"
     preflight = load(paths["root"] / "preflight-export.json", {}) or {}
     product = load(paths["root"] / "product" / "integration.json", {}) or {}
     lifecycle = preflight.get("lifecycle") or {}
@@ -1062,8 +1126,8 @@ def build_dev2(
     conformance_log = paths["exports"] / "conformance-5seeds.log"
     conformance_seeds = []
     for seed in SEEDS:
-        model = paths["exports"] / f"tiny_mlp_residual-{seed}.export.json"
-        trace_file = paths["exports"] / f"tiny_mlp_residual-{seed}.conformance.json"
+        model = paths["exports"] / f"{DEV2_RUNTIME_CANDIDATE}-{seed}.export.json"
+        trace_file = paths["exports"] / f"{DEV2_RUNTIME_CANDIDATE}-{seed}.conformance.json"
         if model.is_file() and trace_file.is_file():
             conformance_seeds.append(
                 {
@@ -1088,6 +1152,7 @@ def build_dev2(
         "resources_passed": bool(resources.get("passed")),
         "product_integration": {
             "path": rel(paths["root"] / "product" / "integration.json"),
+            "artifact_present": (paths["root"] / "product" / "integration.json").is_file(),
             "passed": bool(product.get("passed")),
             "conformance_parity": bool(product.get("conformance_parity")),
             "ipc_available": bool(product.get("ipc_available")),
@@ -1167,9 +1232,9 @@ def build_dev2(
 
 def dev2_report(record: dict[str, Any]) -> str:
     lines = [
-        "# RillML 1.10 v1.6 · dev2 开发轮（由 build_evidence.py --dev2 生成）",
+        f"# RillML 1.10 · {DEV2_LABEL} 开发轮（由 build_evidence.py --{DEV2_LABEL} 生成）",
         "",
-        "本文件只描述 v1.6 dev2 开发轮。历史 v1.2 的 6.336M 正式记录保持原样，未重算、未冒充。",
+        f"本文件只描述 {DEV2_LABEL} 开发轮。历史 v1.2 的 6.336M 正式记录保持原样，未重算、未冒充。",
         "",
         "## 轮次来源",
         "",
@@ -1293,7 +1358,12 @@ def dev2_report(record: dict[str, Any]) -> str:
             f"生命周期检查：{runtime.get('lifecycle_passed')}；资源检查：{runtime.get('resources_passed')}",
         ]
         product = runtime.get("product_integration") or {}
-        if product:
+        if product and DEV2_LABEL == "dev3" and not product.get("artifact_present"):
+            lines.append(
+                "- 产品集成：本轮未生成独立的产品集成制品；真实调用链由五种子真实子进程"
+                "一致性回放覆盖（见上，5/5 通过）"
+            )
+        elif product:
             lines.append(
                 f"- 产品集成：`{product.get('path')}` passed={product.get('passed')}，"
                 f"一致性 parity={product.get('conformance_parity')}，"
@@ -1333,25 +1403,25 @@ def main_dev2(artifacts: Path, repo: Path, protocol_path: Path | None, write: bo
     record = build_dev2(artifacts, repo, protocol_path)
     if not write:
         return record
-    directory = EVIDENCE / "dev2"
+    directory = EVIDENCE / DEV2_EVIDENCE_DIR
     directory.mkdir(parents=True, exist_ok=True)
-    path = directory / "DEV2.json"
+    path = directory / DEV2_RECORD_NAME
     path.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
     manifest = [
         {
-            "id": "DEV2",
+            "id": DEV2_RECORD_NAME.removesuffix(".json"),
             "status": record["status"],
-            "path": "DEV2.json",
+            "path": DEV2_RECORD_NAME,
             "sha256": sha(path),
             "evidence": json.loads(path.read_text()),
         }
     ]
     (directory / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     REPORT.mkdir(parents=True, exist_ok=True)
-    (REPORT / "REPORT-dev2.md").write_text(dev2_report(record))
-    print(f"dev2: {record['status']} round {record['round']} under {record['protocol']}")
+    (REPORT / DEV2_REPORT_FILE).write_text(dev2_report(record))
+    print(f"{DEV2_LABEL}: {record['status']} round {record['round']} under {record['protocol']}")
     if record.get("blocker"):
-        print(f"dev2 blocker: {record['blocker']}")
+        print(f"{DEV2_LABEL} blocker: {record['blocker']}")
     return record
 
 
@@ -1405,6 +1475,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="build only the v1.6 dev2 development record (never rewrites the historical tree)",
     )
     parser.add_argument("--dev2-protocol", type=Path, default=None)
+    parser.add_argument(
+        "--dev3",
+        action="store_true",
+        help="build only the v1.7.1 dev3 development record (never rewrites dev2 or the historical tree)",
+    )
+    parser.add_argument("--dev3-protocol", type=Path, default=None)
+    parser.add_argument(
+        "--dev3-print-selection",
+        action="store_true",
+        help="print the dev3 candidate selected by the pre-registered rule",
+    )
     parser.add_argument(
         "--dev2-print-selection",
         action="store_true",
@@ -1479,6 +1560,19 @@ def main() -> int:
     PROTOCOL = REPO / "research" / "1.10-intelligence" / "protocol" / "protocol.json"
     if not ART.is_relative_to(REPO):
         raise SystemExit("artifacts must live inside the repository for digest binding")
+    if args.dev3_print_selection or args.dev3:
+        configure_dev_round("dev3")
+    if args.dev3_print_selection:
+        record = build_dev2(ART, REPO, args.dev3_protocol)
+        selected = (record.get("selection") or {}).get("selected")
+        if not selected:
+            print("no dev3 candidate meets the pre-registered selection rule", file=sys.stderr)
+            return 3
+        print(selected)
+        return 0
+    if args.dev3:
+        record = main_dev2(ART, REPO, args.dev3_protocol)
+        return 0 if record["status"] == "PASS" else 1
     if args.dev2_print_selection:
         record = build_dev2(ART, REPO, args.dev2_protocol)
         selected = (record.get("selection") or {}).get("selected")

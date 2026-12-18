@@ -319,5 +319,158 @@ class MiraFixtureTest(unittest.TestCase):
         self.assertGreater(bounds["test"][1], series.rows[-1]["t_ms"])
 
 
+class HorizonOffsetAndSensitivityTest(unittest.TestCase):
+    """时距偏差、长间隔/回升敏感性。"""
+
+    def setUp(self):
+        self._directory = tempfile.TemporaryDirectory()
+        self.directory = self._directory.name
+
+    def tearDown(self):
+        self._directory.cleanup()
+
+    def build(self, specs, edge_flags=None):
+        return load_series(*write_dataset(self.directory, specs, edge_flags=edge_flags))
+
+    def test_horizon_offset_is_measured_against_target(self):
+        specs = [
+            {"t_min": 0, "pct": 90},
+            {"t_min": 20, "pct": 91},
+            {"t_min": 40, "pct": 88},
+        ]
+        series = self.build(specs)
+        windows, _ = mira.build_windows(
+            series, 30, series.rows[0]["t_ms"], series.rows[-1]["t_ms"] + 1
+        )
+        self.assertEqual(len(windows), 1)
+        self.assertAlmostEqual(windows[0].offset_ms / MINUTE_MS, 10.0)
+        stats = mira.horizon_offset_stats(windows)
+        self.assertEqual(stats["count"], 1)
+        self.assertAlmostEqual(stats["mean"], 10.0)
+        self.assertAlmostEqual(stats["max"], 10.0)
+
+    def test_rise_interval_rejected_strict_but_allowed_in_sensitivity(self):
+        specs = [
+            {"t_min": 0, "pct": 80},
+            {"t_min": 20, "pct": 79},
+            {"t_min": 40, "pct": 82},
+            {"t_min": 60, "pct": 80},
+        ]
+        series = self.build(specs, edge_flags={1: "rise"})
+        lo = series.rows[0]["t_ms"]
+        hi = series.rows[-1]["t_ms"] + 1
+        strict, rejected = mira.build_windows(series, 30, lo, hi)
+        self.assertNotIn(0, [window.origin for window in strict])
+        self.assertGreaterEqual(rejected["path_non_candidate"], 1)
+
+        relaxed, _ = mira.build_windows(
+            series, 30, lo, hi, allow_flags=frozenset({"candidate", "gap", "rise"})
+        )
+        origins = [window.origin for window in relaxed]
+        self.assertIn(0, origins)
+        window = next(item for item in relaxed if item.origin == 0)
+        self.assertEqual(window.drop, -2.0)  # 回升是负标签，不被当作零降
+        samples = mira.make_samples(series, relaxed)
+        metrics = mira.evaluate(
+            samples, [0.0] * len(samples), None, 0.0, len(samples)
+        )
+        self.assertEqual(metrics["n_negative"], len(samples))
+        self.assertEqual(metrics["negative_ratio"], 1.0)
+        self.assertEqual(metrics["zero_ratio"], 0.0)
+
+
+class DelayedUpdateTest(unittest.TestCase):
+    """延迟更新：冷启动、标签成熟顺序、未来扰动不影响当下预测。"""
+
+    def setUp(self):
+        self._directory = tempfile.TemporaryDirectory()
+        self.directory = self._directory.name
+
+    def tearDown(self):
+        self._directory.cleanup()
+
+    def build(self, specs):
+        return load_series(*write_dataset(self.directory, specs))
+
+    def test_cold_start_and_update_accounting(self):
+        specs = grid(60, spacing=5, drop_every=4)
+        series = self.build(specs)
+        windows, _ = mira.build_windows(
+            series, 30, series.rows[0]["t_ms"], series.rows[-1]["t_ms"] + 1
+        )
+        samples = mira.make_samples(series, windows)
+        predictions, probabilities, info = mira.delayed_update_predictions(
+            {"train": samples, "valid": [], "test": []}, "D", "history"
+        )
+        self.assertEqual(predictions["train"][0], 0.0)  # 无成熟标签时冷启动
+        self.assertGreater(info["cold_start_predictions"], 0)
+        last_t0 = samples[-1]["t0"]
+        expected_updates = sum(1 for sample in samples if sample["t_label"] <= last_t0)
+        self.assertEqual(info["updates_applied"], expected_updates)
+        self.assertEqual(info["updates_pending_at_end"], len(samples) - expected_updates)
+        self.assertTrue(all(math.isfinite(value) for value in predictions["train"]))
+        self.assertTrue(all(0.0 <= value <= 1.0 for value in probabilities["train"]))
+
+    def test_future_perturbation_does_not_change_current_prediction(self):
+        specs = grid(120, spacing=5, drop_every=4)
+        series = self.build(specs)
+        perturbed = [dict(spec) for spec in specs]
+        for index in range(80, len(perturbed)):
+            perturbed[index]["pct"] = 40
+        series_after = self.build(perturbed)
+
+        def run(series_data):
+            windows, _ = mira.build_windows(
+                series_data, 30,
+                series_data.rows[0]["t_ms"], series_data.rows[-1]["t_ms"] + 1,
+            )
+            samples = mira.make_samples(series_data, windows)
+            predictions, _, _ = mira.delayed_update_predictions(
+                {"train": samples, "valid": [], "test": []}, "C", "history"
+            )
+            return samples, predictions["train"]
+
+        samples, before = run(series)
+        samples_after, after = run(series_after)
+        self.assertEqual(len(samples), len(samples_after))
+        changed_t = int(round(specs[80]["t_min"] * MINUTE_MS))
+        checked = 0
+        for sample, prediction, sample_after, prediction_after in zip(
+            samples, before, samples_after, after
+        ):
+            self.assertEqual(sample["origin"], sample_after["origin"])
+            if sample["t0"] + 40 * MINUTE_MS <= changed_t:
+                self.assertAlmostEqual(prediction, prediction_after, places=12)
+                checked += 1
+        self.assertGreater(checked, 10)
+        # 扰动确实改变了更晚的预测（证明夹具对未来变化敏感）
+        self.assertTrue(
+            any(abs(a - b) > 1e-9 for a, b in zip(before[-20:], after[-20:]))
+        )
+
+    def test_update_uses_only_matured_labels(self):
+        # 两个起点：t=0 的标签在 t=40 成熟，t=10 的标签在 t=50 成熟
+        specs = [
+            {"t_min": 0, "pct": 90},
+            {"t_min": 10, "pct": 89},
+            {"t_min": 40, "pct": 86},
+            {"t_min": 50, "pct": 85},
+        ]
+        series = self.build(specs)
+        windows, _ = mira.build_windows(
+            series, 30, series.rows[0]["t_ms"], series.rows[-1]["t_ms"] + 1
+        )
+        samples = mira.make_samples(series, windows)
+        predictions, _, info = mira.delayed_update_predictions(
+            {"train": samples, "valid": [], "test": []}, "C", "history"
+        )
+        self.assertEqual(predictions["train"][0], 0.0)
+        self.assertEqual(info["updates_applied"], 0)  # 第一个起点时无成熟标签
+        self.assertEqual(
+            info["updates_pending_at_end"],
+            len(samples),
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

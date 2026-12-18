@@ -1,0 +1,78 @@
+{
+  "checks": [
+    {
+      "exit_code": 2,
+      "message": "error: intelligence runtime requires --enabled (explicit opt-in)",
+      "name": "default_off",
+      "passed": true
+    },
+    {
+      "command": "cargo test -p rill-runtime --test intelligence_runtime bad_model_digest_fails_closed -- --exact",
+      "exit_code": 0,
+      "name": "bad_model_digest_fails_closed",
+      "output": [
+        "",
+        "\u001b[1m\u001b[92m    Finished\u001b[0m `test` profile [unoptimized + debuginfo] target(s) in 7.99s",
+        "\u001b[1m\u001b[92m     Running\u001b[0m tests/intelligence_runtime.rs (target/debug/deps/intelligence_runtime-185b2cb30a7e929a)"
+      ],
+      "passed": true
+    },
+    {
+      "command": "cargo test -p rill-runtime --test intelligence_runtime legacy_state_migrates_to_the_current_schema -- --exact",
+      "exit_code": 0,
+      "name": "legacy_state_migrates",
+      "output": [
+        "",
+        "\u001b[1m\u001b[92m    Finished\u001b[0m `test` profile [unoptimized + debuginfo] target(s) in 5.40s",
+        "\u001b[1m\u001b[92m     Running\u001b[0m tests/intelligence_runtime.rs (target/debug/deps/intelligence_runtime-185b2cb30a7e929a)"
+      ],
+      "passed": true
+    },
+    {
+      "command": "cargo test -p rill-runtime --test intelligence_runtime real_process_restart_preserves_learning -- --exact",
+      "exit_code": 0,
+      "name": "restart_preserves_learning",
+      "output": [
+        "",
+        "\u001b[1m\u001b[92m    Finished\u001b[0m `test` profile [unoptimized + debuginfo] target(s) in 5.26s",
+        "\u001b[1m\u001b[92m     Running\u001b[0m tests/intelligence_runtime.rs (target/debug/deps/intelligence_runtime-185b2cb30a7e929a)"
+      ],
+      "passed": true
+    },
+    {
+      "command": "cargo test -p rill-runtime --test intelligence_runtime corrupt_state_is_rejected_and_previous_good_is_kept -- --exact",
+      "exit_code": 0,
+      "name": "corrupt_state_keeps_previous_good",
+      "output": [
+        "",
+        "\u001b[1m\u001b[92m    Finished\u001b[0m `test` profile [unoptimized + debuginfo] target(s) in 5.41s",
+        "\u001b[1m\u001b[92m     Running\u001b[0m tests/intelligence_runtime.rs (target/debug/deps/intelligence_runtime-185b2cb30a7e929a)"
+      ],
+      "passed": true
+    },
+    {
+      "name": "preflight",
+      "passed": true,
+      "path": "research-artifacts/1.10-intelligence/dev-v17/preflight-export.json",
+      "sections": {
+        "feedback_attacks": true,
+        "isolation": true,
+        "lifecycle": true,
+        "resources": true
+      },
+      "sha256": "6517b441bcccb5ffda6af5c0fc66e684dce196d4d03539d6361359283fedf241"
+    },
+    {
+      "files": [
+        "models/example-default/manifest.json",
+        "models/example-default/model.json"
+      ],
+      "name": "no_experimental_model_shipped",
+      "passed": true
+    }
+  ],
+  "gate": "base",
+  "generated_at": "2026-12-18T07:24:02Z",
+  "schema": "rillml-base-acceptance-v1",
+  "status": "PASS"
+}

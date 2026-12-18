@@ -1,0 +1,687 @@
+[
+  {
+    "id": "DEV3",
+    "status": "BLOCKED",
+    "path": "DEV3.json",
+    "sha256": "8678e4bf40f6e97b661c811a7fb9ab7403753a86517631f1fdcde798b11d30a4",
+    "evidence": {
+      "blocker": "no candidate met the pre-registered selection rule",
+      "candidates": [
+        "strong_simple",
+        "discounted_linucb",
+        "tiny_mlp_residual",
+        "mlp_capacity_small",
+        "mlp_capacity_large"
+      ],
+      "capacity": [
+        {
+          "candidate": "discounted_linucb",
+          "decision_p95_us": 1.0,
+          "export_bytes": null,
+          "learn_p95_us": 0.0,
+          "limit_bytes": 0,
+          "relative_ci_low": -0.06146824507296035,
+          "relative_delta": -0.03219780139338423,
+          "seed_total": 5,
+          "seed_wins": 0
+        },
+        {
+          "candidate": "strong_simple",
+          "decision_p95_us": 0.0,
+          "export_bytes": null,
+          "learn_p95_us": 0.0,
+          "limit_bytes": 0,
+          "relative_ci_low": -0.09066992606064654,
+          "relative_delta": -0.06686296538972183,
+          "seed_total": 5,
+          "seed_wins": 0
+        },
+        {
+          "candidate": "mlp_capacity_small",
+          "decision_p95_us": 18.0,
+          "export_bytes": 24204,
+          "learn_p95_us": 12.0,
+          "limit_bytes": 32768,
+          "relative_ci_low": -0.0009499910850902112,
+          "relative_delta": 0.0004347189021630841,
+          "seed_total": 5,
+          "seed_wins": 3
+        },
+        {
+          "candidate": "mlp_capacity_large",
+          "decision_p95_us": 44.0,
+          "export_bytes": 45517,
+          "learn_p95_us": 27.0,
+          "limit_bytes": 65536,
+          "relative_ci_low": -0.001154138351153919,
+          "relative_delta": -0.0003685061944216715,
+          "seed_total": 5,
+          "seed_wins": 2
+        }
+      ],
+      "capacity_tiers": [],
+      "d03_variants": [
+        "tiny_mlp_residual_ms",
+        "tiny_mlp_residual_gate",
+        "tiny_mlp_residual_drift",
+        "tiny_mlp_residual_combo"
+      ],
+      "data_quality": [
+        {
+          "deviations": [],
+          "passed": true,
+          "split": "dev3"
+        },
+        {
+          "deviations": [
+            {
+              "checks": [
+                "single_action_dominance"
+              ],
+              "dominant_action_share": 0.8664583333333333,
+              "effective_feedback_rate": 1.0,
+              "family": "D01",
+              "random_oracle_gap": 0.1527864018594597
+            }
+          ],
+          "passed": false,
+          "split": "dev3-validation"
+        }
+      ],
+      "data_version": "dev3",
+      "experiments": [
+        {
+          "artifact": "research-artifacts/1.10-intelligence/dev-v17/formal/screening/strong_simple-1101.json",
+          "artifact_sha256": "d55ee8888908e642e39dda8a66731f7ecd6adea8120a5a6b062c9c1248dd84c7",
+          "budget": 1584000,
+          "candidate": "strong_simple",
+          "data_version": "dev3",
+          "experiment_id": "dev3/dev3-screening/strong_simple/1101",
+          "group": "screening",
+          "model_seed": 1101,
+          "purpose": "dev3-selection",
+          "retry_of": null,
+          "round": 1,
+          "saw_results": false,
+          "split": "dev3"
+        },
+        {
+          "artifact": "research-artifacts/1.10-intelligence/dev-v17/formal/screening/strong_simple-2202.json",
+          "artifact_sha256": "7dfccefd291ee341d51714002f7c60fb27bf41853fe277fc2a50c6b3a286de71",
+          "budget": 1584000,
+          "candidate": "strong_simple",
+          "data_version": "dev3",
+          "experiment_id": "dev3/dev3-screening/strong_simple/2202",
+          "group": "screening",
+          "model_seed": 2202,
+          "purpose": "dev3-selection",
+          "retry_of": null,
+          "round": 1,
+          "saw_results": false,
+          "split": "dev3"
+        },
+        {
+          "artifact": "research-artifacts/1.10-intelligence/dev-v17/formal/screening/strong_simple-3303.json",
+          "artifact_sha256": "9eb5aed1bca93d4da04e3acff6744d930d5a2f88a98ec18d161eb9bb1dd2fe64",
+          "budget": 1584000,
+          "candidate": "strong_simple",
+          "data_version": "dev3",
+          "experiment_id": "dev3/dev3-screening/strong_simple/3303",
+          "group": "screening",
+          "model_seed": 3303,
+          "purpose": "dev3-selection",
+          "retry_of": null,
+          "round": 1,
+          "saw_results": false,
+          "split": "dev3"
+        },
+        {
+          "artifact": "research-artifacts/1.10-intelligence/dev-v17/formal/screening/strong_simple-4404.json",
+          "artifact_sha256": "0bcc03dd11fb9238e6072b770fda28703ab1052eb6dc3dc5af8e28b15486a4b8",
+          "budget": 1584000,
+          "candidate": "strong_simple",
+          "data_version": "dev3",
+          "experiment_id": "dev3/dev3-screening/strong_simple/4404",
+          "group": "screening",
+          "model_seed": 4404,
+          "purpose": "dev3-selection",
+          "retry_of": null,
+          "round": 1,
+          "saw_results": false,
+          "split": "dev3"
+        },
+        {
+          "artifact": "research-artifacts/1.10-intelligence/dev-v17/formal/screening/strong_simple-5505.json",
+          "artifact_sha256": "2f77922d5438dae8660c14eee4c130686068194efd0d1783fa767acc547add29",
+          "budget": 1584000,
+          "candidate": "strong_simple",
+          "data_version": "dev3",
+          "experiment_id": "dev3/dev3-screening/strong_simple/5505",
+          "group": "screening",
+          "model_seed": 5505,
+          "purpose": "dev3-selection",
+          "retry_of": null,
+          "round": 1,
+          "saw_results": false,
+          "split": "dev3"
+        },
+        {
+          "artifact": "research-artifacts/1.10-intelligence/dev-v17/formal/screening/discounted_linucb-1101.json",
+          "artifact_sha256": "c8ea15933aa4e8046963da7f9a1c11e89bdf52a4ff0121cde27d41bb379bc12a",
+          "budget": 1584000,
+          "candidate": "discounted_linucb",
+          "data_version": "dev3",
+          "experiment_id": "dev3/dev3-screening/discounted_linucb/1101",
+          "group": "screening",
+          "model_seed": 1101,
+          "purpose": "dev3-selection",
+          "retry_of": null,
+          "round": 1,
+          "saw_results": false,
+          "split": "dev3"
+        },
+        {
+          "artifact": "research-artifacts/1.10-intelligence/dev-v17/formal/screening/discounted_linucb-2202.json",
+          "artifact_sha256": "6b2c1f382c6f8410a3f44c5f466682ee34bdd7faabef2deab1cb2e7a3a0f4905",
+          "budget": 1584000,
+          "candidate": "discounted_linucb",
+          "data_version": "dev3",
+          "experiment_id": "dev3/dev3-screening/discounted_linucb/2202",
+          "group": "screening",
+          "model_seed": 2202,
+          "purpose": "dev3-selection",
+          "retry_of": null,
+          "round": 1,
+          "saw_results": false,
+          "split": "dev3"
+        },
+        {
+          "artifact": "research-artifacts/1.10-intelligence/dev-v17/formal/screening/discounted_linucb-3303.json",
+          "artifact_sha256": "1963afb8dce60fdc3dbc83fcb340956b9a61a56beb88dffb77a5227a07050b7f",
+          "budget": 1584000,
+          "candidate": "discounted_linucb",
+          "data_version": "dev3",
+          "experiment_id": "dev3/dev3-screening/discounted_linucb/3303",
+          "group": "screening",
+          "model_seed": 3303,
+          "purpose": "dev3-selection",
+          "retry_of": null,
+          "round": 1,
+          "saw_results": false,
+          "split": "dev3"
+        },
+        {
+          "artifact": "research-artifacts/1.10-intelligence/dev-v17/formal/screening/discounted_linucb-4404.json",
+          "artifact_sha256": "b2ea1d73fefa1b666cb84f109b75dcb6158b759749193a2ea41b2ff37cc2f636",
+          "budget": 1584000,
+          "candidate": "discounted_linucb",
+          "data_version": "dev3",
+          "experiment_id": "dev3/dev3-screening/discounted_linucb/4404",
+          "group": "screening",
+          "model_seed": 4404,
+          "purpose": "dev3-selection",
+          "retry_of": null,
+          "round": 1,
+          "saw_results": false,
+          "split": "dev3"
+        },
+        {
+          "artifact": "research-artifacts/1.10-intelligence/dev-v17/formal/screening/discounted_linucb-5505.json",
+          "artifact_sha256": "7af541920591eafb33a776421dd437a295fb49d09daf34a3531af89f1a51c7a0",
+          "budget": 1584000,
+          "candidate": "discounted_linucb",
+          "data_version": "dev3",
+          "experiment_id": "dev3/dev3-screening/discounted_linucb/5505",
+          "group": "screening",
+          "model_seed": 5505,
+          "purpose": "dev3-selection",
+          "retry_of": null,
+          "round": 1,
+          "saw_results": false,
+          "split": "dev3"
+        },
+        {
+          "artifact": "research-artifacts/1.10-intelligence/dev-v17/formal/screening/tiny_mlp_residual-1101.json",
+          "artifact_sha256": "12defc98db37875baa3731edc96a8b04a5ed1f1bdb980be3ea0002d0a103e4c8",
+          "budget": 1584000,
+          "candidate": "tiny_mlp_residual",
+          "data_version": "dev3",
+          "experiment_id": "dev3/dev3-screening/tiny_mlp_residual/1101",
+          "group": "screening",
+          "model_seed": 1101,
+          "purpose": "dev3-selection",
+          "retry_of": null,
+          "round": 1,
+          "saw_results": false,
+          "split": "dev3"
+        },
+        {
+          "artifact": "research-artifacts/1.10-intelligence/dev-v17/formal/screening/tiny_mlp_residual-2202.json",
+          "artifact_sha256": "38da36fce2ac948ee517646b6d214ea5b62bb1d60c1a072b697179bec29c120e",
+          "budget": 1584000,
+          "candidate": "tiny_mlp_residual",
+          "data_version": "dev3",
+          "experiment_id": "dev3/dev3-screening/tiny_mlp_residual/2202",
+          "group": "screening",
+          "model_seed": 2202,
+          "purpose": "dev3-selection",
+          "retry_of": null,
+          "round": 1,
+          "saw_results": false,
+          "split": "dev3"
+        },
+        {
+          "artifact": "research-artifacts/1.10-intelligence/dev-v17/formal/screening/tiny_mlp_residual-3303.json",
+          "artifact_sha256": "06096c16b12733e540c04f2cf44517432b77e136f07ba0f60d581dc2f62eb53d",
+          "budget": 1584000,
+          "candidate": "tiny_mlp_residual",
+          "data_version": "dev3",
+          "experiment_id": "dev3/dev3-screening/tiny_mlp_residual/3303",
+          "group": "screening",
+          "model_seed": 3303,
+          "purpose": "dev3-selection",
+          "retry_of": null,
+          "round": 1,
+          "saw_results": false,
+          "split": "dev3"
+        },
+        {
+          "artifact": "research-artifacts/1.10-intelligence/dev-v17/formal/screening/tiny_mlp_residual-4404.json",
+          "artifact_sha256": "c16b184f24f7045a8c20dfd1a870c51baf1e0b14c738a4560432b8bf28d47e15",
+          "budget": 1584000,
+          "candidate": "tiny_mlp_residual",
+          "data_version": "dev3",
+          "experiment_id": "dev3/dev3-screening/tiny_mlp_residual/4404",
+          "group": "screening",
+          "model_seed": 4404,
+          "purpose": "dev3-selection",
+          "retry_of": null,
+          "round": 1,
+          "saw_results": false,
+          "split": "dev3"
+        },
+        {
+          "artifact": "research-artifacts/1.10-intelligence/dev-v17/formal/screening/tiny_mlp_residual-5505.json",
+          "artifact_sha256": "ecd182908ce7c554bd78d8a9f3b5c804e64b019ed25179f1574826437793f032",
+          "budget": 1584000,
+          "candidate": "tiny_mlp_residual",
+          "data_version": "dev3",
+          "experiment_id": "dev3/dev3-screening/tiny_mlp_residual/5505",
+          "group": "screening",
+          "model_seed": 5505,
+          "purpose": "dev3-selection",
+          "retry_of": null,
+          "round": 1,
+          "saw_results": false,
+          "split": "dev3"
+        },
+        {
+          "artifact": "research-artifacts/1.10-intelligence/dev-v17/formal/screening/mlp_capacity_small-1101.json",
+          "artifact_sha256": "00b4d01fb547006e8eee6e3a10c2c9708f78356113c31886b28e1b384fb8a593",
+          "budget": 1584000,
+          "candidate": "mlp_capacity_small",
+          "data_version": "dev3",
+          "experiment_id": "dev3/dev3-screening/mlp_capacity_small/1101",
+          "group": "screening",
+          "model_seed": 1101,
+          "purpose": "dev3-selection",
+          "retry_of": null,
+          "round": 1,
+          "saw_results": false,
+          "split": "dev3"
+        },
+        {
+          "artifact": "research-artifacts/1.10-intelligence/dev-v17/formal/screening/mlp_capacity_small-2202.json",
+          "artifact_sha256": "df9b51b56701282f8f516694027623bdc53ac7b1196063e6860f5bbcccf745e9",
+          "budget": 1584000,
+          "candidate": "mlp_capacity_small",
+          "data_version": "dev3",
+          "experiment_id": "dev3/dev3-screening/mlp_capacity_small/2202",
+          "group": "screening",
+          "model_seed": 2202,
+          "purpose": "dev3-selection",
+          "retry_of": null,
+          "round": 1,
+          "saw_results": false,
+          "split": "dev3"
+        },
+        {
+          "artifact": "research-artifacts/1.10-intelligence/dev-v17/formal/screening/mlp_capacity_small-3303.json",
+          "artifact_sha256": "1ffd250bb1804ca18ea930e60c613d31795159fe978a4cbb2aa39fe4e1de2092",
+          "budget": 1584000,
+          "candidate": "mlp_capacity_small",
+          "data_version": "dev3",
+          "experiment_id": "dev3/dev3-screening/mlp_capacity_small/3303",
+          "group": "screening",
+          "model_seed": 3303,
+          "purpose": "dev3-selection",
+          "retry_of": null,
+          "round": 1,
+          "saw_results": false,
+          "split": "dev3"
+        },
+        {
+          "artifact": "research-artifacts/1.10-intelligence/dev-v17/formal/screening/mlp_capacity_small-4404.json",
+          "artifact_sha256": "277a04decfa02023708e9cc881246e5dd291b7ad66c5b1d40c987c3446685586",
+          "budget": 1584000,
+          "candidate": "mlp_capacity_small",
+          "data_version": "dev3",
+          "experiment_id": "dev3/dev3-screening/mlp_capacity_small/4404",
+          "group": "screening",
+          "model_seed": 4404,
+          "purpose": "dev3-selection",
+          "retry_of": null,
+          "round": 1,
+          "saw_results": false,
+          "split": "dev3"
+        },
+        {
+          "artifact": "research-artifacts/1.10-intelligence/dev-v17/formal/screening/mlp_capacity_small-5505.json",
+          "artifact_sha256": "708f6c5567ed8281109b5ac0bf68e75caf436cc4e9e1fb48de60546d05b8794d",
+          "budget": 1584000,
+          "candidate": "mlp_capacity_small",
+          "data_version": "dev3",
+          "experiment_id": "dev3/dev3-screening/mlp_capacity_small/5505",
+          "group": "screening",
+          "model_seed": 5505,
+          "purpose": "dev3-selection",
+          "retry_of": null,
+          "round": 1,
+          "saw_results": false,
+          "split": "dev3"
+        },
+        {
+          "artifact": "research-artifacts/1.10-intelligence/dev-v17/formal/screening/mlp_capacity_large-1101.json",
+          "artifact_sha256": "6145eeac5dad97940d3252948051acebd20919ae0221291b3d02b5ac4aced325",
+          "budget": 1584000,
+          "candidate": "mlp_capacity_large",
+          "data_version": "dev3",
+          "experiment_id": "dev3/dev3-screening/mlp_capacity_large/1101",
+          "group": "screening",
+          "model_seed": 1101,
+          "purpose": "dev3-selection",
+          "retry_of": null,
+          "round": 1,
+          "saw_results": false,
+          "split": "dev3"
+        },
+        {
+          "artifact": "research-artifacts/1.10-intelligence/dev-v17/formal/screening/mlp_capacity_large-2202.json",
+          "artifact_sha256": "494e48490806d05bc992d0dad40297f1ba981a87c2fb256b031be8a7b391ffea",
+          "budget": 1584000,
+          "candidate": "mlp_capacity_large",
+          "data_version": "dev3",
+          "experiment_id": "dev3/dev3-screening/mlp_capacity_large/2202",
+          "group": "screening",
+          "model_seed": 2202,
+          "purpose": "dev3-selection",
+          "retry_of": null,
+          "round": 1,
+          "saw_results": false,
+          "split": "dev3"
+        },
+        {
+          "artifact": "research-artifacts/1.10-intelligence/dev-v17/formal/screening/mlp_capacity_large-3303.json",
+          "artifact_sha256": "edc2fc0682c91a8009f3bc28610311f48a9059dd36f0c74d8ac6cb3741bcc333",
+          "budget": 1584000,
+          "candidate": "mlp_capacity_large",
+          "data_version": "dev3",
+          "experiment_id": "dev3/dev3-screening/mlp_capacity_large/3303",
+          "group": "screening",
+          "model_seed": 3303,
+          "purpose": "dev3-selection",
+          "retry_of": null,
+          "round": 1,
+          "saw_results": false,
+          "split": "dev3"
+        },
+        {
+          "artifact": "research-artifacts/1.10-intelligence/dev-v17/formal/screening/mlp_capacity_large-4404.json",
+          "artifact_sha256": "597461980b9a513f6215722056d31057fe8324ccecd2fa4ad210b7a09e303245",
+          "budget": 1584000,
+          "candidate": "mlp_capacity_large",
+          "data_version": "dev3",
+          "experiment_id": "dev3/dev3-screening/mlp_capacity_large/4404",
+          "group": "screening",
+          "model_seed": 4404,
+          "purpose": "dev3-selection",
+          "retry_of": null,
+          "round": 1,
+          "saw_results": false,
+          "split": "dev3"
+        },
+        {
+          "artifact": "research-artifacts/1.10-intelligence/dev-v17/formal/screening/mlp_capacity_large-5505.json",
+          "artifact_sha256": "185d11e1f218941548277019ecc5016fd91e7d27052c21972a74500067327e39",
+          "budget": 1584000,
+          "candidate": "mlp_capacity_large",
+          "data_version": "dev3",
+          "experiment_id": "dev3/dev3-screening/mlp_capacity_large/5505",
+          "group": "screening",
+          "model_seed": 5505,
+          "purpose": "dev3-selection",
+          "retry_of": null,
+          "round": 1,
+          "saw_results": false,
+          "split": "dev3"
+        }
+      ],
+      "freeze_list": {
+        "status": "not written"
+      },
+      "generator_sha256": "a25e82913201b0ab45d8b21b72e4ce945b933020daa1cab4beea7837922ca5ec",
+      "historical": {
+        "data_version": "v1.2",
+        "note": "\u65e7 6.336M \u6b63\u5f0f\u8bb0\u5f55\u53ea\u4f5c\u5386\u53f2\u53c2\u8003\uff1bdev2 \u8f6e\u6b21\u4e0d\u91cd\u7b97\u3001\u4e0d\u5192\u5145",
+        "protocol": "protocol.json",
+        "recomputed": false,
+        "train_interactions": 6336000
+      },
+      "holdout_contacted": false,
+      "ledger": {
+        "data_versions": [
+          "dev3"
+        ],
+        "entries": 40,
+        "experiments": [
+          "dev3/dev3-screening/discounted_linucb/1101",
+          "dev3/dev3-screening/discounted_linucb/2202",
+          "dev3/dev3-screening/discounted_linucb/3303",
+          "dev3/dev3-screening/discounted_linucb/4404",
+          "dev3/dev3-screening/discounted_linucb/5505",
+          "dev3/dev3-screening/mlp_capacity_large/1101",
+          "dev3/dev3-screening/mlp_capacity_large/2202",
+          "dev3/dev3-screening/mlp_capacity_large/3303",
+          "dev3/dev3-screening/mlp_capacity_large/4404",
+          "dev3/dev3-screening/mlp_capacity_large/5505",
+          "dev3/dev3-screening/mlp_capacity_small/1101",
+          "dev3/dev3-screening/mlp_capacity_small/2202",
+          "dev3/dev3-screening/mlp_capacity_small/3303",
+          "dev3/dev3-screening/mlp_capacity_small/4404",
+          "dev3/dev3-screening/mlp_capacity_small/5505",
+          "dev3/dev3-screening/strong_simple/1101",
+          "dev3/dev3-screening/strong_simple/2202",
+          "dev3/dev3-screening/strong_simple/3303",
+          "dev3/dev3-screening/strong_simple/4404",
+          "dev3/dev3-screening/strong_simple/5505",
+          "dev3/dev3-screening/tiny_mlp_residual/1101",
+          "dev3/dev3-screening/tiny_mlp_residual/2202",
+          "dev3/dev3-screening/tiny_mlp_residual/3303",
+          "dev3/dev3-screening/tiny_mlp_residual/4404",
+          "dev3/dev3-screening/tiny_mlp_residual/5505",
+          "dev3/dev3-full/discounted_linucb/1101",
+          "dev3/dev3-full/discounted_linucb/2202",
+          "dev3/dev3-full/discounted_linucb/3303",
+          "dev3/dev3-full/discounted_linucb/4404",
+          "dev3/dev3-full/discounted_linucb/5505",
+          "dev3/dev3-full/mlp_capacity_small/1101",
+          "dev3/dev3-full/mlp_capacity_small/2202",
+          "dev3/dev3-full/mlp_capacity_small/3303",
+          "dev3/dev3-full/mlp_capacity_small/4404",
+          "dev3/dev3-full/mlp_capacity_small/5505",
+          "dev3/dev3-full/strong_simple/1101",
+          "dev3/dev3-full/strong_simple/2202",
+          "dev3/dev3-full/strong_simple/3303",
+          "dev3/dev3-full/strong_simple/4404",
+          "dev3/dev3-full/strong_simple/5505"
+        ],
+        "failed": 0,
+        "path": "research-artifacts/1.10-intelligence/ledger/run-ledger.jsonl",
+        "rounds": {
+          "dev3-selection": 1
+        },
+        "successful": 40
+      },
+      "model_seeds": [
+        1101,
+        2202,
+        3303,
+        4404,
+        5505
+      ],
+      "protocol": "research/1.10-intelligence/protocol/protocol-dev-v17.json",
+      "protocol_sha256": "cb8e7e1286630952a147d2ead96fdc252c4e4fae337d003e2de6e2ede8b0970a",
+      "protocol_status": "FROZEN_DEV",
+      "protocol_version": "1.4.0-dev",
+      "purpose": "dev3-selection",
+      "round": 1,
+      "runtime_alignment": {
+        "conformance": "research-artifacts/1.10-intelligence/dev-v17/formal/exports/mlp_capacity_small-1101.conformance.json",
+        "conformance_log": "research-artifacts/1.10-intelligence/dev-v17/formal/exports/conformance-5seeds.log",
+        "conformance_log_sha256": "000dbce49b3349580965dea4df86bd9bea6edb582b4e5bec539efea77b73a7c8",
+        "conformance_seeds": [
+          {
+            "conformance_sha256": "4305653d7b492bb8d36129c0780787b4e5eae7fdf3cebe8092cafe0a4a78493e",
+            "model_bytes": 24204,
+            "model_sha256": "71882dcbf71f0cea787d14cb0fcd97c4804f0d0ca67037e16ac10c53bdb12668",
+            "seed": 1101
+          },
+          {
+            "conformance_sha256": "5c1985975f710b922e32afa4c436ea25ce314f5b548f918bfee92de5ec3a2fb7",
+            "model_bytes": 24144,
+            "model_sha256": "d36808c0a17dbffc53a4995bac9d94f4e389b462aeab10c29de9484d0912b408",
+            "seed": 2202
+          },
+          {
+            "conformance_sha256": "45c23924859461cd73845c7821eb03bfb0a3460e51064da3265e8823ab50d594",
+            "model_bytes": 24205,
+            "model_sha256": "d7fd5ce856932f1085960c1994dad40f26c127850f6707e3ba55014e31382610",
+            "seed": 3303
+          },
+          {
+            "conformance_sha256": "c61933a3209313aa48ebb1bd7c08a8bcb66876b30e8b64d6a23903d86ca88b1d",
+            "model_bytes": 24205,
+            "model_sha256": "87c8235703879143d698808eead69e8145b2492edea8921ab196ac393ec4599d",
+            "seed": 4404
+          },
+          {
+            "conformance_sha256": "d0ce4c993b86058d812367035ceb962081c4ddf53aa4a47b518564011471ac91",
+            "model_bytes": 24183,
+            "model_sha256": "90849da45b96775de2979e4da20beb8074035923df90f002954856d7b8a8f2a1",
+            "seed": 5505
+          }
+        ],
+        "conformance_sha256": "4305653d7b492bb8d36129c0780787b4e5eae7fdf3cebe8092cafe0a4a78493e",
+        "exported_model_loaded": true,
+        "latency": [
+          {
+            "decision_p95_us": 16.767,
+            "instances": 1,
+            "learn_p95_us": 10.101999999999999
+          },
+          {
+            "decision_p95_us": 17.114,
+            "instances": 10,
+            "learn_p95_us": 14.589
+          },
+          {
+            "decision_p95_us": 14.218,
+            "instances": 100,
+            "learn_p95_us": 10.347999999999999
+          }
+        ],
+        "lifecycle_passed": true,
+        "model": "research-artifacts/1.10-intelligence/dev-v17/formal/exports/mlp_capacity_small-1101.export.json",
+        "model_bytes": 24204,
+        "model_sha256": "71882dcbf71f0cea787d14cb0fcd97c4804f0d0ca67037e16ac10c53bdb12668",
+        "product_integration": {
+          "artifact_present": false,
+          "conformance_parity": false,
+          "instances": null,
+          "ipc_available": false,
+          "passed": false,
+          "path": "research-artifacts/1.10-intelligence/dev-v17/product/integration.json"
+        },
+        "resources_passed": true,
+        "role": "\u8bca\u65ad\u7528\u6700\u4f73\u6b8b\u5dee\u5bfc\u51fa\uff08\u672a\u901a\u8fc7\u9884\u6ce8\u518c\u95e8\u69db\uff0c\u4e0d\u6784\u6210\u51bb\u7ed3\u6216\u4ea4\u4ed8\uff09"
+      },
+      "schema": "rillml-intelligence-dev3-v1",
+      "screening_budget": 1584000,
+      "screening_candidates": [
+        "strong_simple",
+        "discounted_linucb",
+        "tiny_mlp_residual",
+        "mlp_capacity_small",
+        "mlp_capacity_large"
+      ],
+      "selection": {
+        "candidates": [
+          "strong_simple",
+          "discounted_linucb",
+          "tiny_mlp_residual",
+          "mlp_capacity_small",
+          "mlp_capacity_large"
+        ],
+        "decided_at": "2026-12-18T07:21:12Z",
+        "eligible": [],
+        "metric": "neural_domain_relative_gain",
+        "rejected": [
+          {
+            "candidate": "strong_simple",
+            "reason": "relative gain below 5%; fewer than 4/5 paired seeds won; paired interval lower bound is not positive",
+            "relative_ci_low": -0.04147490319586708,
+            "relative_delta": -0.03581843898086453,
+            "seed_wins": 0
+          },
+          {
+            "candidate": "discounted_linucb",
+            "reason": "relative gain below 5%; fewer than 4/5 paired seeds won; paired interval lower bound is not positive",
+            "relative_ci_low": 0.0,
+            "relative_delta": 0.0,
+            "seed_wins": 0
+          },
+          {
+            "candidate": "tiny_mlp_residual",
+            "reason": "relative gain below 5%",
+            "relative_ci_low": 0.0052965214844556616,
+            "relative_delta": 0.033268989716845776,
+            "seed_wins": 5
+          },
+          {
+            "candidate": "mlp_capacity_small",
+            "reason": "relative gain below 5%",
+            "relative_ci_low": 0.005494360643728402,
+            "relative_delta": 0.03371817127769464,
+            "seed_wins": 5
+          },
+          {
+            "candidate": "mlp_capacity_large",
+            "reason": "relative gain below 5%",
+            "relative_ci_low": 0.005125345591511479,
+            "relative_delta": 0.03288822369363129,
+            "seed_wins": 5
+          }
+        ],
+        "rule": "highest neural-domain relative gain among the registered candidates that also meets every registered gate (>=5%, >=4/5 paired seeds, hierarchical paired 95% lower bound > 0); ties break toward the pre-registered candidate order",
+        "selected": null,
+        "selected_metrics": null
+      },
+      "split": "dev3",
+      "status": "BLOCKED",
+      "unregistered": [],
+      "validation_budget": 1267200,
+      "validation_rounds_used": 0,
+      "validation_split": "dev3-validation"
+    }
+  }
+]

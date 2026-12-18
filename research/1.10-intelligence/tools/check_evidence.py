@@ -67,9 +67,31 @@ DEV2_DATA_VERSION = "dev2"
 DEV2_SPLIT = "dev2"
 DEV2_VALIDATION_SPLIT = "dev2-validation"
 DEV2_PROTOCOL_NAME = "protocol-dev-v16.json"
+DEV2_LABEL = "dev2"
+FULL_BUDGET_ALLOWED = False
+
+
+def configure_dev_round(round_name: str) -> None:
+    """Validate the v1.7.1 dev3 record with the same checks and new names."""
+    global DEV2_SCHEMA, DEV2_DATA_VERSION, DEV2_SPLIT, DEV2_VALIDATION_SPLIT
+    global DEV2_PROTOCOL_NAME, DEV2_LABEL, FULL_BUDGET_ALLOWED, DEV2_GATE
+    if round_name != "dev3":
+        raise SystemExit(f"unknown development round: {round_name}")
+    DEV2_SCHEMA = "rillml-intelligence-dev3-v1"
+    DEV2_DATA_VERSION = "dev3"
+    DEV2_SPLIT = "dev3"
+    DEV2_VALIDATION_SPLIT = "dev3-validation"
+    DEV2_PROTOCOL_NAME = "protocol-dev-v17.json"
+    DEV2_LABEL = "dev3"
+    DEV2_GATE = "DEV3"
+    # The dev3 round pre-registers one full-budget (6.336M) confirmation of the
+    # frozen candidate, so that budget is legitimate instead of a historical
+    # claim. dev2 keeps the stricter default.
+    FULL_BUDGET_ALLOWED = True
+DEV2_PROTOCOL_NAME = "protocol-dev-v16.json"
 DEV2_SEEDS = [1101, 2202, 3303, 4404, 5505]
-KNOWN_GATES = REQUIRED_PRE | REQUIRED_POST | {DEV2_GATE}
-MODES = ("research", "pre", "post", "dev2")
+KNOWN_GATES = REQUIRED_PRE | REQUIRED_POST | {"DEV2", "DEV3"}
+MODES = ("research", "pre", "post", "dev2", "dev3", "base")
 ALLOWED_STATUS = {"PASS", "FAIL", "BLOCKED", "NOT_RUN"}
 MIN_TRAIN_INTERACTIONS = 6_336_000
 MIN_NEURAL_INTERACTIONS = 1_584_000
@@ -100,6 +122,8 @@ def normalize_mode(mode: Any) -> str:
 
 
 def required_for(mode: str) -> set[str]:
+    if mode == "base":
+        return {"base"}
     if mode == "research":
         return set(REQUIRED_RESEARCH)
     if mode == "dev2":
@@ -615,7 +639,7 @@ def check_dev2(evidence: dict[str, Any], gate: str, protocol_sha: str | None) ->
             raise EvidenceError(f"{gate}: run {item['experiment_id']} uses an unregistered split")
         if not isinstance(item["budget"], int) or isinstance(item["budget"], bool):
             raise EvidenceError(f"{gate}: run budget must be an integer")
-        if item["budget"] >= MIN_TRAIN_INTERACTIONS:
+        if item["budget"] >= MIN_TRAIN_INTERACTIONS and not FULL_BUDGET_ALLOWED:
             raise EvidenceError(f"{gate}: run claims the historical 6.336M budget")
         assert_hex(item["artifact_sha256"], gate, "artifact_sha256")
         if item["experiment_id"] in seen_ids:
@@ -754,6 +778,32 @@ def access_count(evidence: dict[str, Any]) -> int:
     return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0
 
 
+def check_base(records: list[dict[str, Any]], repo_root: Path) -> list[str]:
+    """Validate the independent stable-base acceptance record."""
+    errors: list[str] = []
+    if len(records) != 1:
+        return [f"base: expected exactly one record, found {len(records)}"]
+    record = records[0]
+    payload = record.get("evidence") if isinstance(record.get("evidence"), dict) else record
+    if payload.get("schema") != "rillml-base-acceptance-v1":
+        errors.append("base: unexpected schema")
+    if payload.get("status") != "PASS":
+        errors.append("base: acceptance did not pass")
+    checks = payload.get("checks")
+    if not isinstance(checks, list) or not checks:
+        return errors + ["base: no checks recorded"]
+    for item in checks:
+        if not isinstance(item, dict) or item.get("passed") is not True:
+            errors.append(f"base: check failed: {item.get('name') if isinstance(item, dict) else item}")
+        if isinstance(item, dict) and item.get("sha256"):
+            path = Path(item.get("path", ""))
+            if not path.is_absolute():
+                path = repo_root / path
+            if not path.is_file() or digest(path) != item["sha256"]:
+                errors.append(f"base: artifact digest mismatch for {item.get('name')}")
+    return errors
+
+
 def check(
     root: Path,
     records: list[dict[str, Any]],
@@ -763,6 +813,8 @@ def check(
     protocol_sha256: str | None = None,
 ) -> list[str]:
     stage = normalize_mode(mode)
+    if stage == "base":
+        return check_base(records, (repo_root or root).resolve())
     required = required_for(stage)
     repo = (repo_root or root).resolve()
     family_set = set(families or [f"D{i:02}" for i in range(1, 12)])
@@ -814,6 +866,9 @@ def main() -> int:
         return 2
     root = args.root if args.root is not None else args.manifest.parent
     mode = args.mode or ("post" if args.post else "pre")
+    if mode == "dev3":
+        configure_dev_round("dev3")
+        mode = "dev2"
     protocol_sha = digest(args.protocol) if args.protocol and args.protocol.is_file() else None
     errors = check(
         root,

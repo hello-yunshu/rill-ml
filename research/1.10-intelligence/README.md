@@ -1,4 +1,4 @@
-# RillML 1.10 Intelligence Final v1.2 — 执行记录
+# RillML 1.10 Intelligence Final v1.7.1 — 执行记录
 
 本目录是 RillML 1.10 Intelligence 的协议、研究工具、证据与报告。基座为 `rill-ml` main
 `14fabff`（1.9.0 发行后含发布工具修订）。1.9.0 不可变发行、既有 Rust/Zig、安全与性能成果
@@ -8,28 +8,29 @@
 
 `BLOCKED_NOT_RELEASED`
 
-v1.6 开发轮（`protocol-dev-v16.json` / 1.3.0-dev / `FROZEN_DEV`）已实跑，结论见
-[report/REPORT-dev2.md](report/REPORT-dev2.md)：
+v1.7.1 收官轮（`protocol-dev-v17.json` / 1.4.0-dev / `FROZEN_DEV`）已实跑，结论见
+[report/REPORT-dev3.md](report/REPORT-dev3.md)：
 
-- Runtime 反馈闭环已落地：`Feedback.reward` 允许 null，`feedback_id` 去重、观察窗口成熟、
-  过期/无效/缺失分流，inspect 暴露 outcome 计数与兼容矩阵；真实导出模型与训练端固定序列
-  逐步一致（`residual_runtime_matches_training_conformance` 通过）。
-- dev2 单轮开发筛选（11 family × 375 轨迹 × 384 步 × 5 种子，55 次运行，追加式账本）：
-  `tiny_mlp_residual` 神经域相对 `discounted_linucb` +2.58%（5/5 胜出，95% 下界 -0.26%），
-  四个 D03 机制变体（多尺度/误差门控/漂移遗忘/组合）未超过基线残差，全部候选未达 5% 门槛，
-  按预注册规则**不冻结、不进入开发验证、不接触 Holdout**。
-- 容量四档实测（导出文件字节）：32 KiB=24,123B、64 KiB=45,511B、128 KiB=80,129B、
-  192 宽=114,838B；256 KiB 档没有独立成员（单隐层上限 192，最大导出仍 <128 KiB），
-  四档相对增益分别 +2.88%/+2.39%/+2.16%/+1.13%，均未达 5%。
-- 数据质量按冻结阈值原样记录两处偏差（dev2 D09 gap 0.0976<0.1；dev2-validation D07
-  dominance 0.9264>0.8），未改阈值、未重抽 split。
-- 真实数据离线诊断已完成：Mira 电量预测（H=30/60 分钟，四类模型 + 消融）与 OpenWrt
-  无奖励回放（68 事件 / 7 boot / 8 提交全部配对）；私有汇总只写
-  `research-artifacts/1.10-intelligence/realdata/`，不进入提交。
-- 未提升版本号、未打 tag、未发布、未改 1.9.0 资产；正式 Holdout 仍封存。
+- 数据质量缺陷已修复并登记：生成器 `rillml-intelligence-generator-v1.3` 放大 D09 上下文
+  符号项（dev3 gap 0.1276，旧 0.0976），并对 D07 参数抽样拒绝单动作支配 >0.70 的退化抽样
+  （dev3 dominance 0.3201，旧 0.9264）。阈值、种子与选择规则未改；dev3 全部 11 个 family
+  通过冻结质量门。
+- 受控训练：5 个注册候选 × 5 个配对种子 × 1,584,000 步筛选（25 次），再对最优候选与两个
+  L1 参照各跑 5 个种子 × 6,336,000 步（15 次）。32 KiB 残差（h24，导出 24,144–24,205 B）
+  神经域相对 `discounted_linucb` +4.75%（5/5，95% 下界 +2.09%），未达 5% 晋升门槛；
+  64 KiB（h64，dev3 导出 45,517 B）同样未达标。**1.10 不晋升神经能力**，稳定基础版
+  作为 1.10.0 候选，实验能力默认关闭。
+- dev3-validation 中 D01 独立抽样出现 0.8665 单动作支配（>0.8 冻结门槛），因此该轮不能用于
+  晋升，也未消耗验证运行；下一轮必须把参数平衡保护扩展到所有 family 后才能冻结候选。
+- 辅助合成数据首批 2,000,000 步经 selection 适配器真实消费（有效 1,892,131、缺失 107,869、
+  合法零奖励 946,378），缺失奖励 0 次更新；特征/动作/奖励语义与原生 24 特征 6 动作任务不
+  兼容，未做强制映射或迁移权重。
+- Runtime 反馈闭环、SemVer 与公开 API 基线、Windows 跨进程锁、资源与真实子进程调用链均已
+  复验；正式 Holdout 仍封存，未提前使用。
 
-历史 v1.2 正式记录（6.336M 交互步）保持不变：L1=PASS、L2=FAIL（4.46%）、L3=PASS，
-见 [REPORT.md](report/REPORT.md) 与 `evidence/`；dev2 轮不重算、不冒充旧成绩。
+历史 v1.6 dev2 轮（`protocol-dev-v16.json`）保持原样，未重算、未改写：
+`tiny_mlp_residual` 神经域 +2.58%（5/5，95% 下界 -0.26%），容量四档均未达 5%，
+未冻结、未进入开发验证、未接触 Holdout。
 
 ## 目录
 

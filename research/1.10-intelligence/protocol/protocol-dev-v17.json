@@ -1,0 +1,349 @@
+{
+  "schema": "rillml-intelligence-protocol-v1",
+  "version": "1.4.0-dev",
+  "status": "FROZEN_DEV",
+  "frozen_at": "2026-12-18",
+  "purpose": "v1.7.1 最后一次受控开发轮（dev3）：先用 dev3 split 做 1.584M 步筛选，冻结唯一候选后再做 6.336M 步全预算确认与一次 dev3-validation；生成器针对 D09 随机/oracle 差距与 D07 单动作支配做了已登记修复（v1.3），同一阈值、同一选择规则、新 split 与新生成器摘要，绝不接触正式 Holdout",
+  "actions": 6,
+  "features": 24,
+  "families": [
+    "D01",
+    "D02",
+    "D03",
+    "D04",
+    "D05",
+    "D06",
+    "D07",
+    "D08",
+    "D09",
+    "D10",
+    "D11"
+  ],
+  "primary_families": [
+    "D01",
+    "D02",
+    "D03",
+    "D04",
+    "D05",
+    "D06",
+    "D07",
+    "D08",
+    "D09"
+  ],
+  "neural_domain": [
+    "D02",
+    "D03",
+    "D04",
+    "D06"
+  ],
+  "splits": {
+    "train": {
+      "trajectories_per_family": 1500,
+      "steps_per_trajectory": 384,
+      "blocks": 5,
+      "seed_salt": 71803498214620161,
+      "purpose": "historical v1.2 formal training split; kept only so the shared toolchain can load this file, never regenerated in the dev round"
+    },
+    "validation": {
+      "trajectories_per_family": 300,
+      "steps_per_trajectory": 384,
+      "blocks": 5,
+      "seed_salt": 71803498214620162,
+      "purpose": "historical v1.2 validation split; already seen, never used for the dev round"
+    },
+    "holdout": {
+      "trajectories_per_family": 600,
+      "steps_per_trajectory": 512,
+      "blocks": 5,
+      "seed_salt": 71803498214620163,
+      "purpose": "sealed; one independent evaluation after candidate freeze; the development round never touches it"
+    },
+    "smoke": {
+      "trajectories_per_family": 8,
+      "steps_per_trajectory": 384,
+      "blocks": 5,
+      "seed_salt": 71803498214620160,
+      "purpose": "smoke only; never counts as a formal result"
+    },
+    "pilot": {
+      "trajectories_per_family": 24,
+      "steps_per_trajectory": 384,
+      "blocks": 5,
+      "seed_salt": 71803498214620159,
+      "purpose": "throughput and power pilot; never counts as a formal result"
+    },
+    "dev2": {
+      "trajectories_per_family": 375,
+      "steps_per_trajectory": 384,
+      "blocks": 5,
+      "seed_salt": 71803498214620170,
+      "purpose": "v1.6 单次开发选型轮，不接触正式 Holdout（内部筛选，11 family × 375 轨迹 × 384 步 = 1,584,000 交互步/种子）"
+    },
+    "dev2-validation": {
+      "trajectories_per_family": 300,
+      "steps_per_trajectory": 384,
+      "blocks": 5,
+      "seed_salt": 71803498214620171,
+      "purpose": "v1.6 开发轮唯一的冻结后验证（候选冻结后只看一次），不接触正式 Holdout"
+    },
+    "dev3": {
+      "trajectories_per_family": 375,
+      "steps_per_trajectory": 384,
+      "blocks": 5,
+      "seed_salt": 71803498214620180,
+      "purpose": "v1.7.1 dev3 开发筛选 split（11 family × 375 × 384 = 1,584,000 步/种子），与 dev2/dev2-validation 不共享参数或轨迹"
+    },
+    "dev3-validation": {
+      "trajectories_per_family": 300,
+      "steps_per_trajectory": 384,
+      "blocks": 5,
+      "seed_salt": 71803498214620181,
+      "purpose": "v1.7.1 开发轮唯一的冻结后验证（候选冻结后只看一次），不接触正式 Holdout"
+    }
+  },
+  "budget": {
+    "train_interactions": 1584000,
+    "candidate_updates": 1584000,
+    "dev2_interactions": 1584000,
+    "dev2_validation_interactions": 1267200,
+    "dev2_candidates_per_seed": 11,
+    "dev2_runs": 55,
+    "historical_train_interactions": 6336000,
+    "smoke_trajectories_per_family": 8,
+    "pilot_trajectories_per_family": 24,
+    "cpu_core_hours": 12.0,
+    "wall_hours": 8.0,
+    "disk_gib": 12.0,
+    "dev3_interactions": 1584000,
+    "dev3_validation_interactions": 1267200,
+    "dev3_candidates_per_seed": 5,
+    "dev3_screening_runs": 25,
+    "dev3_full_budget_interactions": 6336000,
+    "dev3_full_budget_finalists": 1,
+    "dev3_full_budget_runs": 5,
+    "auxiliary_train_steps_first_batch": 2000000,
+    "auxiliary_train_steps_ceiling": 10000000
+  },
+  "model_seeds": [
+    1101,
+    2202,
+    3303,
+    4404,
+    5505
+  ],
+  "candidates": [
+    {
+      "id": "strong_simple",
+      "module": "L1",
+      "family": "baseline",
+      "budget_fraction": 1.0,
+      "notes": "forgetting RLS per action; this is also the actual 1.9 incumbent behaviour, so the two references are equivalent by construction"
+    },
+    {
+      "id": "discounted_linucb",
+      "module": "L1",
+      "family": "candidate",
+      "budget_fraction": 1.0,
+      "notes": "discounted LinUCB with explicit bonus"
+    },
+    {
+      "id": "tiny_mlp_residual",
+      "module": "L2",
+      "family": "neural",
+      "budget_fraction": 1.0,
+      "notes": "TinyMLP residual over causal strong-simple baseline; h40 export is the 32,708-byte historical reference, not a 64 KiB member"
+    },
+    {
+      "id": "mlp_capacity_small",
+      "module": "L3",
+      "family": "capacity",
+      "budget_fraction": 1.0,
+      "notes": "32 KiB tier: h24 residual, measured exported size 24,123 bytes"
+    },
+    {
+      "id": "mlp_capacity_large",
+      "module": "L3",
+      "family": "capacity",
+      "budget_fraction": 1.0,
+      "notes": "64 KiB tier: h64 residual, measured exported size 45,511 bytes"
+    }
+  ],
+  "dev2_variants": [
+    {
+      "id": "tiny_mlp_residual_ms",
+      "base": "tiny_mlp_residual",
+      "mechanism": "multi-scale history",
+      "hidden": 40,
+      "note": "D03 时序退化的多尺度历史残差；仍是全部 11 family、同预算同 split 的正式对照"
+    },
+    {
+      "id": "tiny_mlp_residual_gate",
+      "base": "tiny_mlp_residual",
+      "mechanism": "past-error constrained residual gate",
+      "hidden": 40,
+      "note": "按过去误差约束残差门控；全部 11 family、同预算同 split"
+    },
+    {
+      "id": "tiny_mlp_residual_drift",
+      "base": "tiny_mlp_residual",
+      "mechanism": "drift forgetting",
+      "hidden": 40,
+      "note": "漂移遗忘；全部 11 family、同预算同 split"
+    },
+    {
+      "id": "tiny_mlp_residual_combo",
+      "base": "tiny_mlp_residual",
+      "mechanism": "multi-scale + error gate + drift",
+      "hidden": 40,
+      "note": "三机制组合；全部 11 family、同预算同 split"
+    }
+  ],
+  "dev2_selection": {
+    "rule": "highest neural-domain relative gain among the registered candidates that also meets every registered gate (>=5%, >=4/5 paired seeds, hierarchical paired 95% lower bound > 0); ties break toward the pre-registered candidate order",
+    "primary_metric": "neural_domain_relative_gain",
+    "candidates": [
+      "strong_simple",
+      "discounted_linucb",
+      "tiny_mlp_residual",
+      "tiny_mlp_residual_ms",
+      "tiny_mlp_residual_gate",
+      "tiny_mlp_residual_drift",
+      "tiny_mlp_residual_combo",
+      "mlp_capacity_small",
+      "mlp_capacity_large",
+      "mlp_capacity_xl",
+      "mlp_capacity_max"
+    ],
+    "groups": {
+      "screening": [
+        "strong_simple",
+        "discounted_linucb",
+        "tiny_mlp_residual",
+        "tiny_mlp_residual_ms",
+        "tiny_mlp_residual_gate",
+        "tiny_mlp_residual_drift",
+        "tiny_mlp_residual_combo"
+      ],
+      "capacity": [
+        "mlp_capacity_small",
+        "mlp_capacity_large",
+        "mlp_capacity_xl",
+        "mlp_capacity_max"
+      ]
+    },
+    "validation_split": "dev2-validation",
+    "single_validation_round": 1,
+    "holdout": "sealed; never contacted by this round"
+  },
+  "thresholds": {
+    "min_normalized_utility_gain": 0.05,
+    "min_seed_wins": 4,
+    "bootstrap_lower_bound_gt": 0.0,
+    "max_safety_relative_regression": 0.05,
+    "max_decision_p95_us": 1000.0,
+    "max_learn_p95_us": 5000.0,
+    "max_model_bytes": 131072,
+    "max_state_bytes": 262144,
+    "min_random_oracle_gap": 0.1,
+    "min_effective_feedback_rate": 0.5,
+    "max_single_action_dominance": 0.8,
+    "min_information_gain": 0.05
+  },
+  "exploration": {
+    "epsilon": 0.05,
+    "temperature": 0.2,
+    "p_min": 0.02,
+    "probe_epsilon": 0.1
+  },
+  "statistics": {
+    "bootstrap_resamples": 10000,
+    "alpha": 0.05,
+    "cluster_unit": "family_block_model_seed",
+    "holm_family": "secondary_family_metrics"
+  },
+  "objective_weights": [
+    0.45,
+    0.25,
+    0.15,
+    0.15
+  ],
+  "dataset": {
+    "schema_version": 1,
+    "generator": "rillml-intelligence-generator-v1.3",
+    "behavior": "uniform-legal",
+    "normalization": "none: bounded [0,1] observables, no test-set statistics",
+    "shard_steps": 200000,
+    "holdout_sealed": true,
+    "generator_fix": "D07 参数抽样拒绝单动作支配 >0.70 的退化抽样（阈值仍为 0.8）；D09 放大上下文符号项以满足 0.1 随机/oracle 差距；阈值、种子与选择规则未改"
+  },
+  "budget_resolution": {
+    "measured_on": "linux x86_64, 5 vCPU, Rust 1.96.0 release build, sandboxed cloud container",
+    "pilot_steps_per_second": {
+      "l1_simple": 608000,
+      "l1_linucb": 330000,
+      "tiny_mlp": 59000,
+      "pooling": 98000,
+      "tiny_transformer": 4000
+    },
+    "pilot_decision": "dev3 keeps the historical 25% neural budget as its screening budget: 375 trajectories x 384 steps x 11 families = 1,584,000 interactions per candidate/seed. Five registered candidates (strong_simple = 1.9 incumbent, discounted LinUCB, h40 residual reference, 32 KiB h24 residual, 64 KiB h64 residual) x 5 paired seeds = 25 screening runs on one new split, then exactly one full-budget 6.336M confirmation of the frozen candidate and a single post-freeze dev3-validation round",
+    "transformer_pretraining_steps": 200000,
+    "ssl_pretraining_steps": 50000,
+    "smoke_not_counted": true
+  },
+  "capacity_tiers": {
+    "measured_on": "完整可加载导出文件的字节数（结构 + 元数据），不是权重数",
+    "tiers": [
+      {
+        "limit_bytes": 32768,
+        "candidate": "mlp_capacity_small",
+        "hidden": 24,
+        "exported_bytes": 24123,
+        "note": "32 KiB 档：最小宽度残差，实测 24,123 B"
+      },
+      {
+        "limit_bytes": 65536,
+        "candidate": "mlp_capacity_large",
+        "hidden": 64,
+        "exported_bytes": 45511,
+        "note": "64 KiB 档：实测 45,511 B，未用填充冒充"
+      },
+      {
+        "limit_bytes": 32768,
+        "candidate": "tiny_mlp_residual",
+        "hidden": 40,
+        "exported_bytes": 32708,
+        "note": "历史参照：h40 实测 32,708 B，仅作 32 KiB 档参照，不冒充 64 KiB"
+      }
+    ]
+  },
+  "release_lock": {
+    "target_version": "1.10.0",
+    "protected_prepare_required": true,
+    "protected_publish_required": true,
+    "independent_holdout_required": true,
+    "real_downstream_required": true
+  },
+  "dev3_selection": {
+    "rule": "highest neural-domain relative gain among the registered candidates that also meets every registered gate (>=5%, >=4/5 paired seeds, hierarchical paired 95% lower bound > 0); ties break toward the pre-registered candidate order",
+    "primary_metric": "neural_domain_relative_gain",
+    "candidates": [
+      "strong_simple",
+      "discounted_linucb",
+      "tiny_mlp_residual",
+      "mlp_capacity_small",
+      "mlp_capacity_large"
+    ],
+    "groups": {
+      "screening": [
+        "strong_simple",
+        "discounted_linucb",
+        "tiny_mlp_residual",
+        "mlp_capacity_small",
+        "mlp_capacity_large"
+      ]
+    },
+    "validation_split": "dev3-validation",
+    "single_validation_round": 1,
+    "holdout": "sealed; never contacted by this round"
+  }
+}

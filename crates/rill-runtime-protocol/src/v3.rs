@@ -206,15 +206,15 @@ impl EnvelopeV3 {
             {
                 return Err(ProtocolV3Error::NonFiniteReward);
             }
-            for (value, label) in [
-                (feedback_id.as_deref(), "feedback id"),
-                (transaction_id.as_deref(), "transaction id"),
-                (reward_definition.as_deref(), "reward definition"),
+            for value in [
+                feedback_id.as_deref(),
+                transaction_id.as_deref(),
+                reward_definition.as_deref(),
             ] {
                 if let Some(value) = value
                     && (value.is_empty() || value.len() > MAX_FEEDBACK_ID_LEN_V3)
                 {
-                    return Err(ProtocolV3Error::InvalidFeedbackMetadata(label));
+                    return Err(ProtocolV3Error::InvalidFeedbackMetadata);
                 }
             }
             if let Some(window) = window_ms
@@ -537,14 +537,16 @@ pub enum RuntimeErrorCodeV3 {
     ExpiredRequest,
     IncompatibleGeneration,
     DuplicateFeedback,
-    UnknownDecision,
-    StaleFeedback,
     HandlerTimeout,
     HandlerTrap,
     HandlerOutputTooLarge,
     HandlerInvalidOutput,
     InvalidState,
     Internal,
+    // Additive V3 codes. New variants are appended so the numeric
+    // discriminants of every released variant stay unchanged.
+    UnknownDecision,
+    StaleFeedback,
 }
 
 impl RuntimeErrorCodeV3 {
@@ -573,11 +575,13 @@ pub enum ProtocolV3Error {
     InvalidFeatureSchemaHash,
     InvalidDecisionId,
     NonFiniteReward,
-    InvalidFeedbackMetadata(&'static str),
-    InvalidObservationWindow,
     InvalidCapabilities,
     InvalidErrorMessage,
     InvalidRetryability,
+    // Additive V3 variants. Appending keeps every released discriminant
+    // unchanged, which `cargo-semver-checks` enforces.
+    InvalidFeedbackMetadata,
+    InvalidObservationWindow,
     InvalidPartitionKey,
 }
 
@@ -601,11 +605,7 @@ impl std::fmt::Display for ProtocolV3Error {
                 Self::InvalidFeatureSchemaHash => "invalid feature schema hash",
                 Self::InvalidDecisionId => "invalid decision id",
                 Self::NonFiniteReward => "reward must be finite",
-                Self::InvalidFeedbackMetadata(label) => match *label {
-                    "feedback id" => "feedback id is invalid",
-                    "transaction id" => "transaction id is invalid",
-                    _ => "reward definition is invalid",
-                },
+                Self::InvalidFeedbackMetadata => "feedback metadata is invalid",
                 Self::InvalidObservationWindow => "observation window is invalid",
                 Self::InvalidCapabilities => "invalid capabilities",
                 Self::InvalidErrorMessage => "invalid error message",
@@ -757,7 +757,7 @@ mod tests {
         }
         assert_eq!(
             empty_id.validate(),
-            Err(ProtocolV3Error::InvalidFeedbackMetadata("feedback id"))
+            Err(ProtocolV3Error::InvalidFeedbackMetadata)
         );
 
         for window in [0, MAX_OBSERVATION_WINDOW_MS_V3 + 1] {

@@ -29,7 +29,6 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import fcntl
 import hashlib
 import json
 import os
@@ -38,6 +37,8 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
+
+import portable_lock
 
 FREEZE_SCHEMA = "rillml-intelligence-freeze-list-v1"
 REGISTRATION_NAME = "holdout-registration.json"
@@ -265,13 +266,13 @@ def register(
 
 def append_access_log(path: Path, entry: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
+    descriptor = os.open(path, os.O_RDWR | os.O_CREAT | os.O_APPEND, 0o644)
     try:
-        fcntl.flock(descriptor, fcntl.LOCK_EX)
+        portable_lock.lock(descriptor)
         os.write(descriptor, (json.dumps({"at": utc_now(), **entry}, sort_keys=True) + "\n").encode())
         os.fsync(descriptor)
     finally:
-        fcntl.flock(descriptor, fcntl.LOCK_UN)
+        portable_lock.unlock(descriptor)
         os.close(descriptor)
 
 

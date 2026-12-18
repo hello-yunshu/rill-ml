@@ -2,7 +2,8 @@
 """openwrt_replay.py 的纯合成回归测试（不读取任何真实数据）。
 
 覆盖：boot 隔离、boot 内乱序拒绝、完整对象去重、reward 缺失保持 null（显式 0 才算
-有效数值零）、失效无待决决策记为孤立、状态文件上下文级计数不重复累加。
+有效数值零）、失效无待决决策记为孤立、状态文件上下文级计数不重复累加、历史学习
+参数状态必须为 UNKNOWN、受控插桩回放的奖励入口计数与参数哈希范围。
 
 运行::
 
@@ -231,6 +232,105 @@ class ReplayTest(unittest.TestCase):
         self.assertEqual(report["acceptance"]["schema_version"], 3)
         self.assertTrue(report["acceptance"]["all_passed"])
         self.assertEqual(report["acceptance"]["status"], "passed")
+
+
+class ControlledReplayTest(unittest.TestCase):
+    """受控插桩回放与“历史学习参数不可判定”的回归。"""
+
+    def report(self, events, state_rows=None):
+        return replay.build_report(events, state_rows or [])
+
+    def test_missing_reward_zero_calls_and_params_unchanged(self):
+        entry = replay.InstrumentedRewardEntry()
+        before = entry.digest()
+        self.assertEqual(replay.dispatch_feedback(entry, {"event": "conservative.action"}),
+                         "skipped_missing")
+        self.assertEqual(
+            replay.dispatch_feedback(entry, {"event": "conservative.action", "reward": None}),
+            "skipped_missing",
+        )
+        self.assertEqual(entry.reward_entry_calls, 0)
+        self.assertEqual(entry.updates_applied, 0)
+        self.assertEqual(entry.skipped_missing, 2)
+        self.assertEqual(entry.digest(), before)
+
+    def test_explicit_zero_reward_updates_exactly_once(self):
+        entry = replay.InstrumentedRewardEntry()
+        before = entry.digest()
+        self.assertEqual(
+            replay.dispatch_feedback(entry, {"event": "conservative.action", "reward": 0}),
+            "updated",
+        )
+        self.assertEqual(entry.reward_entry_calls, 1)
+        self.assertEqual(entry.updates_applied, 1)
+        self.assertNotEqual(entry.digest(), before)
+
+    def test_invalid_and_duplicate_feedback_do_not_enter_entry(self):
+        entry = replay.InstrumentedRewardEntry()
+        self.assertEqual(
+            replay.dispatch_feedback(entry, {"event": "conservative.action", "reward": "0"}),
+            "skipped_invalid",
+        )
+        self.assertEqual(
+            replay.dispatch_feedback(entry, {"event": "conservative.action", "reward": True}),
+            "skipped_invalid",
+        )
+        event = {"event": "conservative.action", "reward": 0, "feedback_id": "f1"}
+        self.assertEqual(replay.dispatch_feedback(entry, event), "updated")
+        self.assertEqual(replay.dispatch_feedback(entry, event), "skipped_duplicate")
+        self.assertEqual(entry.reward_entry_calls, 1)
+        self.assertEqual(entry.updates_applied, 1)
+
+    def test_hash_covers_learning_params_only(self):
+        entry = replay.InstrumentedRewardEntry()
+        before = entry.digest()
+        entry.skipped_missing += 7
+        entry.skipped_duplicate += 3
+        self.assertEqual(entry.digest(), before)  # 计数器不进入学习参数哈希
+        entry.params["weight"] += 0.1
+        self.assertNotEqual(entry.digest(), before)
+
+    def test_historical_learning_state_is_unknown(self):
+        report = self.report([commit("B1", 0, "C1"), action("B1", 10, "C1")])
+        acceptance = report["acceptance"]
+        self.assertEqual(acceptance["learning_params_logs"], "UNKNOWN")
+        self.assertIn("learning_params_from_logs", acceptance["unknown_checks"])
+        self.assertIn("controlled_replay", acceptance["learning_params_unchanged_source"])
+        self.assertEqual(report["log_observation"]["learning_params"], "UNKNOWN")
+        self.assertTrue(report["log_observation"]["learning_params_reason"])
+        # 缺失学习字段不能被当成“未变化”的证据：日志观察里没有 unchanged 结论
+        self.assertNotIn("learning_params_unchanged", report["log_observation"])
+
+    def test_controlled_replay_sections_are_separate(self):
+        report = self.report([commit("B1", 0, "C1"), action("B1", 10, "C1")])
+        self.assertEqual(
+            report["evidence_sections"]["order"],
+            ["log_observation", "controlled_replay", "device_state"],
+        )
+        controlled = report["controlled_replay"]
+        self.assertTrue(controlled["is_controlled_replay"])
+        self.assertTrue(controlled["not_real_device_state"])
+        self.assertTrue(controlled["all_passed"])
+        self.assertEqual(controlled["real_event_sequence_calls"], 0)
+        scenarios = {item["scenario"]: item for item in controlled["scenarios"]}
+        self.assertEqual(scenarios["missing_reward_absent"]["reward_entry_calls"], 0)
+        self.assertEqual(scenarios["explicit_zero_reward"]["updates_applied"], 1)
+        self.assertTrue(scenarios["missing_reward_null"]["learning_params_unchanged"])
+        self.assertIn("openwrt_state.jsonl", report["device_state"]["source"])
+        self.assertNotIn("controlled_replay", report["device_state"])
+
+    def test_reward_is_not_derived_from_success_or_rollback(self):
+        events = [
+            commit("B1", 0, "C1"),
+            action("B1", 10, "C1", ok=True),
+            event("B1", 20, "transaction.rollback", candidate="C1", state="rolled_back"),
+        ]
+        report = self.report(events)
+        acceptance = report["acceptance"]
+        self.assertEqual(acceptance["valid_rewards"], 0)
+        self.assertTrue(acceptance["reward_is_null"])
+        self.assertEqual(report["per_boot"]["B1"]["counters"]["rollback"], 1)
+        self.assertEqual(report["controlled_replay"]["real_event_sequence_calls"], 0)
 
 
 if __name__ == "__main__":

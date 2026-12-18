@@ -43,6 +43,8 @@ pub struct Candidate {
     snapshot: Option<Value>,
     pub model_sha256: String,
     pub model_path: String,
+    /// Width of the restored export; 0 means "use the registered default".
+    hidden: usize,
 }
 
 impl Candidate {
@@ -51,10 +53,13 @@ impl Candidate {
             snapshot: None,
             model_sha256: String::new(),
             model_path: String::new(),
+            hidden: 0,
         }
     }
 
     /// Load the relaxed research snapshot or the versioned runtime export.
+    /// The width comes from the artifact itself so the 32 KiB and 64 KiB
+    /// candidates can both be exercised without a hard-coded 40.
     pub fn from_export(path: &str) -> Result<Self, String> {
         let bytes = std::fs::read(path).map_err(|error| format!("read {path}: {error}"))?;
         let policy = rill_intelligence::ResidualPolicy::from_bytes(&bytes)
@@ -62,8 +67,9 @@ impl Candidate {
         if policy.mode != rill_intelligence::ResidualMode::Residual {
             return Err("exported candidate is not the residual policy".into());
         }
-        if policy.model.hidden() != CANDIDATE_HIDDEN {
-            return Err("exported candidate width is not 40".into());
+        let hidden = policy.model.hidden();
+        if hidden == 0 {
+            return Err("exported candidate has an empty hidden layer".into());
         }
         let mut snapshot = json!({
             "id": CANDIDATE,
@@ -85,6 +91,7 @@ impl Candidate {
             snapshot: Some(snapshot),
             model_sha256: crate::generate::sha256_bytes(&bytes),
             model_path: path.into(),
+            hidden,
         })
     }
 }
@@ -97,7 +104,11 @@ fn reference(
     candidate: &Candidate,
 ) -> Result<Box<dyn Policy>, String> {
     let mut config = PolicyConfig::from_protocol(protocol, seed);
-    config.mlp_hidden = CANDIDATE_HIDDEN;
+    config.mlp_hidden = if candidate.hidden > 0 {
+        candidate.hidden
+    } else {
+        CANDIDATE_HIDDEN
+    };
     config.learning_rate = CANDIDATE_LEARNING_RATE;
     let mut policy = crate::registry::make_policy(CANDIDATE, &config)?;
     if let Some(snapshot) = &candidate.snapshot {
@@ -114,8 +125,8 @@ fn verified_snapshot(policy: &dyn Policy) -> Result<Value, String> {
     if snapshot["mode"] != json!("residual") {
         return Err("candidate mode is not residual".into());
     }
-    if snapshot["hidden"] != json!(CANDIDATE_HIDDEN) {
-        return Err("candidate width is not 40".into());
+    if snapshot["hidden"].as_u64().unwrap_or(0) == 0 {
+        return Err("candidate hidden width is missing".into());
     }
     if snapshot["architecture"] != json!("tiny_mlp") {
         return Err("candidate architecture mismatch".into());

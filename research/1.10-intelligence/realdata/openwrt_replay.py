@@ -46,6 +46,12 @@ LEARNING_EVENT_HINTS = ("learn", "reward", "train", "optimizer")
 
 SOURCE_SCHEMA_VERSION_EXPECTED = 3
 
+# 受控插桩回放：合成学习器与唯一奖励入口。参数仅为占位符，不对应任何真实模型。
+CONTROLLED_LEARNING_PARAMS = {"weight": 0.25, "bias": -0.125}
+CONTROLLED_LEARNING_RATE = 0.5
+CONTROLLED_WEIGHT_DECAY = 0.05
+CONTROLLED_FEATURE = 1.0
+
 
 # --------------------------------------------------------------------------- #
 # 读取、去重与基础统计
@@ -143,6 +149,162 @@ def reward_summary(event):
         if field in event:
             return True, event[field]
     return False, None
+
+
+# --------------------------------------------------------------------------- #
+# 受控插桩回放（reward 入口计数 + 只对学习参数取哈希）
+# --------------------------------------------------------------------------- #
+
+
+def learning_params_digest(params):
+    """只对学习参数求 SHA-256，不包含计数器、状态、拓扑或时间戳。"""
+    return hashlib.sha256(canonical(params).encode("utf-8")).hexdigest()
+
+
+def fresh_learning_params():
+    return dict(CONTROLLED_LEARNING_PARAMS)
+
+
+class InstrumentedRewardEntry:
+    """受控回放的唯一奖励入口（合成学习器）。
+
+    缺失奖励不进入本入口（``reward_entry_calls`` 保持不变）；合法数值奖励每次进入
+    恰好执行一次参数更新。前后哈希只覆盖学习参数 ``weight``/``bias``。
+    """
+
+    def __init__(self):
+        self.params = fresh_learning_params()
+        self.reward_entry_calls = 0
+        self.updates_applied = 0
+        self.skipped_missing = 0
+        self.skipped_invalid = 0
+        self.skipped_duplicate = 0
+        self._seen_feedback = set()
+
+    def digest(self):
+        return learning_params_digest(self.params)
+
+    def submit(self, value, feature=CONTROLLED_FEATURE):
+        self.reward_entry_calls += 1
+        weight = self.params["weight"]
+        bias = self.params["bias"]
+        self.params["weight"] = (
+            weight * (1.0 - CONTROLLED_WEIGHT_DECAY)
+            + CONTROLLED_LEARNING_RATE * value * feature
+        )
+        self.params["bias"] = bias * (1.0 - CONTROLLED_WEIGHT_DECAY) + CONTROLLED_LEARNING_RATE * value
+        self.updates_applied += 1
+        return True
+
+
+def dispatch_feedback(entry, event, feature=CONTROLLED_FEATURE):
+    """分发一条反馈到奖励入口；缺失奖励零调用，非数值与重复反馈也不调用。"""
+    present, value = reward_summary(event)
+    if not present or value is None:
+        entry.skipped_missing += 1
+        return "skipped_missing"
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        entry.skipped_invalid += 1
+        return "skipped_invalid"
+    feedback_id = event.get("feedback_id") or event.get("feedbackId")
+    if feedback_id is not None:
+        if feedback_id in entry._seen_feedback:
+            entry.skipped_duplicate += 1
+            return "skipped_duplicate"
+        entry._seen_feedback.add(feedback_id)
+    entry.submit(value, feature)
+    return "updated"
+
+
+SYNTHETIC_SOURCE = "controlled_replay: synthetic fixture driven"
+REAL_SEQUENCE_SOURCE = "controlled_replay: private snapshot event sequence driven"
+
+
+def run_controlled_replay(events=None, feature=CONTROLLED_FEATURE):
+    """受控回放：同一奖励入口分别由合成夹具与真实事件序列驱动，两者均标注为受控。"""
+    scenarios = []
+
+    def run(name, source, driver):
+        entry = InstrumentedRewardEntry()
+        before = entry.digest()
+        for event in driver:
+            dispatch_feedback(entry, event, feature)
+        after = entry.digest()
+        scenarios.append(
+            {
+                "scenario": name,
+                "source": source,
+                "events": len(driver),
+                "reward_entry_calls": entry.reward_entry_calls,
+                "updates_applied": entry.updates_applied,
+                "skipped_missing": entry.skipped_missing,
+                "skipped_invalid": entry.skipped_invalid,
+                "skipped_duplicate": entry.skipped_duplicate,
+                "learning_params_sha256_before": before,
+                "learning_params_sha256_after": after,
+                "learning_params_unchanged": before == after,
+            }
+        )
+
+    run("missing_reward_absent", SYNTHETIC_SOURCE, [{"event": ACTION_EVENT}])
+    run("missing_reward_null", SYNTHETIC_SOURCE, [{"event": ACTION_EVENT, "reward": None}])
+    run("explicit_zero_reward", SYNTHETIC_SOURCE, [{"event": ACTION_EVENT, "reward": 0}])
+    run(
+        "duplicate_explicit_zero_reward",
+        SYNTHETIC_SOURCE,
+        [
+            {"event": ACTION_EVENT, "reward": 0, "feedback_id": "f1"},
+            {"event": ACTION_EVENT, "reward": 0, "feedback_id": "f1"},
+        ],
+    )
+    run("positive_reward", SYNTHETIC_SOURCE, [{"event": ACTION_EVENT, "reward": 2.5}])
+    run(
+        "missing_then_explicit_zero",
+        SYNTHETIC_SOURCE,
+        [{"event": ACTION_EVENT}, {"event": ACTION_EVENT, "reward": 0}],
+    )
+    if events:
+        episodes = [event for event in events if event.get("event") == ACTION_EVENT]
+        run("real_event_sequence", REAL_SEQUENCE_SOURCE, episodes)
+
+    by_name = {item["scenario"]: item for item in scenarios}
+    checks = {
+        "missing_reward_zero_calls": (
+            by_name["missing_reward_absent"]["reward_entry_calls"] == 0
+            and by_name["missing_reward_null"]["reward_entry_calls"] == 0
+        ),
+        "missing_reward_params_unchanged": (
+            by_name["missing_reward_absent"]["learning_params_unchanged"]
+            and by_name["missing_reward_null"]["learning_params_unchanged"]
+        ),
+        "explicit_zero_entry_called_once": (
+            by_name["explicit_zero_reward"]["reward_entry_calls"] == 1
+        ),
+        "explicit_zero_exactly_one_update": (
+            by_name["explicit_zero_reward"]["updates_applied"] == 1
+        ),
+        "duplicate_zero_no_extra_update": (
+            by_name["duplicate_explicit_zero_reward"]["updates_applied"] == 1
+        ),
+    }
+    return {
+        "label": "controlled_replay_instrumented",
+        "is_controlled_replay": True,
+        "not_real_device_state": True,
+        "entry": "InstrumentedRewardEntry（唯一奖励入口）",
+        "learner": "合成线性学习器（lr=%.2f, decay=%.2f），参数仅为占位符"
+        % (CONTROLLED_LEARNING_RATE, CONTROLLED_WEIGHT_DECAY),
+        "hash_scope": "仅学习参数 weight/bias；不含计数器、状态、拓扑、时间戳",
+        "scenarios": scenarios,
+        "checks": checks,
+        "all_passed": all(checks.values()),
+        "real_event_sequence_calls": (
+            by_name["real_event_sequence"]["reward_entry_calls"]
+            if "real_event_sequence" in by_name
+            else None
+        ),
+        "note": "受控回放只证明奖励入口契约与参数哈希范围，不等同于真实设备学习状态",
+    }
 
 
 # --------------------------------------------------------------------------- #
@@ -620,7 +782,7 @@ def analyze_state(rows):
     }
 
 
-def acceptance(events, state_report):
+def acceptance(events, state_report, controlled=None):
     episodes = [event for event in events if event.get("event") == ACTION_EVENT]
     reward_fields = 0
     numeric = 0
@@ -642,20 +804,29 @@ def acceptance(events, state_report):
         if any(hint in str(event.get("event", "")).lower() for hint in LEARNING_EVENT_HINTS)
         and event.get("event") != ACTION_EVENT
     )
+    learning_event_hits = sum(
+        1
+        for event in events
+        if any(hint in str(event.get("event", "")).lower() for hint in LEARNING_EVENT_HINTS)
+    )
     learning_field_hits = sum(
         1 for event in events if any(field in event for field in LEARNING_FIELDS)
     )
-    learning_stages = sorted({str(event.get("learningStage")) for event in events})
-    params_unchanged = learning_field_hits == 0 and all(
-        stage in ("None", "cold") for stage in learning_stages
-    )
+    controlled = controlled or run_controlled_replay(events)
 
     schema_present = state_report["schema_version_present"]
+    # 历史快照没有学习参数与调用轨迹：只能标 UNKNOWN，不能用“字段不存在”推导未变化。
+    log_learning_status = "UNKNOWN"
+    log_learning_detail = (
+        "历史快照不含学习参数、优化器状态或参数更新调用轨迹（learning 字段命中 %d，"
+        "learning 事件命中 %d）；缺失字段/事件不能推导“未变化”，历史学习参数状态不可判定"
+        % (learning_field_hits, learning_event_hits)
+    )
     checks = {
         "reward_is_null": reward_fields == 0,
         "valid_rewards": numeric,
         "reward_updates": reward_updates,
-        "learning_params_unchanged": params_unchanged,
+        "learning_params_unchanged": controlled["checks"]["missing_reward_params_unchanged"],
         "schema_version": state_report["schema_version_observed"] if schema_present else None,
     }
     failed = []
@@ -665,16 +836,15 @@ def acceptance(events, state_report):
         failed.append("reward_updates")
     if not checks["reward_is_null"]:
         failed.append("reward_is_null")
-    if not checks["learning_params_unchanged"]:
-        failed.append("learning_params_unchanged")
-    # The exported state rows carry no schemaVersion field, so this documented
-    # expectation can be neither confirmed nor refuted from the data. It is a
-    # blocked item, not a data-derived failure and never fabricated as 3.
+    if not controlled["all_passed"]:
+        failed.append("controlled_replay")
+    # 状态导出缺少 schemaVersion 时该期望既不能确认也不能证伪：记为 blocked，绝不伪造为 3。
     blocked = []
     if not schema_present:
         blocked.append("schema_version")
     elif checks["schema_version"] != SOURCE_SCHEMA_VERSION_EXPECTED:
         failed.append("schema_version")
+    unknown = ["learning_params_from_logs"]
     status = "failed" if failed else ("blocked" if blocked else "passed")
 
     return {
@@ -682,6 +852,9 @@ def acceptance(events, state_report):
         "valid_rewards": checks["valid_rewards"],
         "reward_updates": checks["reward_updates"],
         "learning_params_unchanged": checks["learning_params_unchanged"],
+        "learning_params_unchanged_source": "controlled_replay（受控回放，非历史日志推导）",
+        "learning_params_logs": log_learning_status,
+        "learning_params_logs_detail": log_learning_detail,
         "schema_version": checks["schema_version"],
         "schema_version_expected": SOURCE_SCHEMA_VERSION_EXPECTED,
         "schema_version_source": (
@@ -690,8 +863,8 @@ def acceptance(events, state_report):
             else "unavailable: openwrt_state.jsonl 未导出 schemaVersion 字段（README 所述 3 无法在本导出复核）"
         ),
         "learning_params_basis": (
-            "事件中无学习/参数更新字段与事件类型；状态文件无学习参数；"
-            "学习阶段只有 cold；validatedOutcomeCount 为 0"
+            "受控回放：缺失奖励 0 次入口调用、参数哈希不变；显式数值零恰好 1 次更新。"
+            "历史日志中的学习参数状态为 UNKNOWN（无参数与调用轨迹，不可判定）"
         ),
         "reward_evidence": {
             "episodes": len(episodes),
@@ -704,6 +877,7 @@ def acceptance(events, state_report):
         "checks": checks,
         "failed_checks": failed,
         "blocked_checks": blocked,
+        "unknown_checks": unknown,
         "status": status,
         "all_passed": not failed,
     }
@@ -739,11 +913,46 @@ def build_report(events, state_rows, input_sha256=None, data_dir=None, runtime_s
 
     state_report = analyze_state(state_rows)
     ambiguities.extend(state_report["ambiguities"])
-    acceptance_report = acceptance(unique_events, state_report)
+    controlled = run_controlled_replay(unique_events)
+    acceptance_report = acceptance(unique_events, state_report, controlled)
 
     ambiguous_kinds = Counter(item["kind"] for item in ambiguities)
     event_types = Counter(str(event.get("event")) for event in unique_events)
     origins = Counter(str(event.get("origin")) for event in unique_events)
+
+    log_observation = {
+        "source": "openwrt_events.jsonl（历史日志，只读）",
+        "event_types": dict(event_types),
+        "reward_evidence": dict(reward_evidence),
+        "learning_field_hits": sum(
+            1 for event in unique_events if any(field in event for field in LEARNING_FIELDS)
+        ),
+        "learning_event_hits": sum(
+            1
+            for event in unique_events
+            if any(hint in str(event.get("event", "")).lower() for hint in LEARNING_EVENT_HINTS)
+        ),
+        "learning_params": "UNKNOWN",
+        "learning_params_reason": (
+            "历史日志没有学习参数、优化器状态或奖励调用轨迹；字段/事件缺失不能推导“未变化”"
+        ),
+        "note": "日志观察只说明记录里有什么，不能替代受控回放或真实设备状态",
+    }
+    device_state = {
+        "source": "openwrt_state.jsonl（真实设备状态导出）",
+        "schema_version_present": state_report["schema_version_present"],
+        "schema_version": state_report["schema_version_observed"],
+        "contexts": state_report["totals"]["contexts"],
+        "candidates": state_report["totals"]["candidates"],
+        "validatedSamples_once_per_context": state_report["totals"][
+            "validatedSamples_once_per_context"
+        ],
+        "validatedOutcomeCount": state_report["totals"]["validatedOutcomeCount"],
+        "attemptCount": state_report["totals"]["attemptCount"],
+        "successCount": state_report["totals"]["successCount"],
+        "learning_params": "unavailable（状态导出无学习参数）",
+        "note": "真实设备状态只代表导出时刻的计数，不能替代日志观察或受控回放",
+    }
 
     return {
         "schema_version": SCHEMA_VERSION,
@@ -771,6 +980,14 @@ def build_report(events, state_rows, input_sha256=None, data_dir=None, runtime_s
         "compat_matrix": compat_matrix(unique_events),
         "state": state_report,
         "acceptance": acceptance_report,
+        "evidence_sections": {
+            "order": ["log_observation", "controlled_replay", "device_state"],
+            "note": "三类证据分列，不得互相替代：日志观察说明记录内容，受控回放验证奖励入口契约，"
+            "真实设备状态只代表导出时刻计数",
+        },
+        "log_observation": log_observation,
+        "controlled_replay": controlled,
+        "device_state": device_state,
         "independent_trials": {
             "value": None,
             "note": "commit 与 conservative.action 成对出现，不能重复计为独立试验；"
@@ -781,6 +998,8 @@ def build_report(events, state_rows, input_sha256=None, data_dir=None, runtime_s
             "完整对象去重后回放；同一身份不同载荷记为冲突歧义。",
             "提交与动作按候选与文件顺序配对，零延迟配对标记为歧义。",
             "执行成功、未回滚、零置信度、持平电量、超时都不转换为奖励；reward 缺失保持 null。",
+            "历史日志无学习参数与调用轨迹，学习参数状态显式标 UNKNOWN，禁止由字段缺失推导未变化。",
+            "受控回放在唯一奖励入口计数，只对学习参数取前后哈希；缺失奖励 0 次调用，显式数值零恰好 1 次更新。",
             "状态与事件分次采集，无唯一事务关联，不做 IPS/DR/反事实收益估计。",
             "状态文件未导出 schemaVersion 字段，验收项显式标为 unavailable，不伪造为 3。",
         ],
@@ -870,9 +1089,23 @@ def main(argv=None):
     acceptance_report = report["acceptance"]
     print(
         "验收：reward_is_null={reward_is_null} valid_rewards={valid_rewards} "
-        "reward_updates={reward_updates} learning_params_unchanged={learning_params_unchanged} "
-        "schema_version={schema_version} all_passed={all_passed}".format(**acceptance_report)
+        "reward_updates={reward_updates} learning_params_unchanged={learning_params_unchanged}"
+        "（来源 {learning_params_unchanged_source}） learning_params_logs={learning_params_logs} "
+        "schema_version={schema_version} status={status} all_passed={all_passed}".format(
+            **acceptance_report
+        )
     )
+    controlled = report["controlled_replay"]
+    print("受控回放：{} 场景 {}，checks={} all_passed={}".format(
+        controlled["label"], len(controlled["scenarios"]),
+        controlled["checks"], controlled["all_passed"],
+    ))
+    for scenario in controlled["scenarios"]:
+        print(
+            "  {scenario:<34} calls={reward_entry_calls:<3} updates={updates_applied:<3} "
+            "before={learning_params_sha256_before:.12} after={learning_params_sha256_after:.12} "
+            "unchanged={learning_params_unchanged}".format(**scenario)
+        )
     print("歧义：", report["ambiguity_counts"] or "无")
     print(f"输出：{out_path}  耗时 {elapsed:.2f}s")
     return 0

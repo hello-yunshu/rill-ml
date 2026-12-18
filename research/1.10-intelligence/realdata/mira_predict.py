@@ -15,6 +15,9 @@
 * 历史特征只用到起点为止的区间；标签终点只用于事后评估，绝不回写特征。
 * 固定预测（一次性拟合 train）与按连续时间块前向验证（4 块、3 折、跨折目标清除）
   分开报告；标准化与参数只在训练部分拟合。
+* 延迟更新（delayed update）单独运行：只在标签成熟（``t_label <= t0``）后按到达顺序更新，
+  预测时未来标签不可见。
+* 另报实际时距偏差、零降比例、缺失率、被拒原因、长间隔/回升敏感性与不重叠窗口复核。
 * 不把降幅注入策略 reward，也不构造动作。
 
 用法::
@@ -52,6 +55,17 @@ CV_BLOCKS = 4  # 前向验证：第 1..CV_BLOCKS-1 块依次作为验证块
 BOOTSTRAP_ROUNDS = 2000
 BOOTSTRAP_SEED = 20261218
 MIN_BLOCK_SAMPLES = 3
+
+ONLINE_BURN_IN = 30  # 延迟更新：标准化统计在首批成熟样本后冻结
+ONLINE_GATE_LR = 0.3
+ONLINE_GATE_LR_DECAY = 0.9995
+
+DEFAULT_WINDOW_FLAGS = frozenset({"candidate"})
+SENSITIVITY_VARIANTS = (
+    ("allow_gap", frozenset({"candidate", "gap"})),
+    ("allow_rise", frozenset({"candidate", "rise"})),
+    ("allow_gap_rise", frozenset({"candidate", "gap", "rise"})),
+)
 
 SCHEMA_VERSION = "1.0"
 DEFAULT_DATA_DIR = Path("/tmp/private-v16")
@@ -217,6 +231,13 @@ class Window:
     t0: int
     t_label: int
     drop: float
+    horizon_ms: int = 0
+    path_flags: tuple = ()
+
+    @property
+    def offset_ms(self):
+        """实际时距偏差：首个达标观测时间 - (t0 + H)，恒 >= 0。"""
+        return self.t_label - self.t0 - self.horizon_ms
 
 
 def find_label(series, origin, horizon_ms, segment_hi):
@@ -234,8 +255,11 @@ def find_label(series, origin, horizon_ms, segment_hi):
     return None, "label_immature"
 
 
-def build_windows(series, horizon_min, segment_lo, segment_hi):
-    """构造某段某时距的有效标签窗口与拒绝原因计数。"""
+def build_windows(series, horizon_min, segment_lo, segment_hi, allow_flags=DEFAULT_WINDOW_FLAGS):
+    """构造某段某时距的有效标签窗口与拒绝原因计数。
+
+    ``allow_flags`` 默认只接受 candidate 路径；敏感性分析可放宽到 gap/rise（仍拒绝充电）。
+    """
     horizon_ms = horizon_min * MINUTE_MS
     windows = []
     rejected = Counter()
@@ -254,13 +278,15 @@ def build_windows(series, horizon_min, segment_lo, segment_hi):
             rejected["missing_label_percentage"] += 1
             continue
         path_ok = True
+        path_flags = []
         for k in range(origin, label_index):
             edge = series.edges[k]
             if edge is None:
                 rejected["path_missing_interval"] += 1
                 path_ok = False
                 break
-            if edge["flag"] != "candidate":
+            path_flags.append(edge["flag"])
+            if edge["flag"] not in allow_flags:
                 rejected["path_non_candidate"] += 1
                 path_ok = False
                 break
@@ -278,9 +304,29 @@ def build_windows(series, horizon_min, segment_lo, segment_hi):
                 t0=t0,
                 t_label=series.rows[label_index]["t_ms"],
                 drop=float(row["percentage"] - label_pct),
+                horizon_ms=horizon_ms,
+                path_flags=tuple(path_flags),
             )
         )
     return windows, rejected
+
+
+def horizon_offset_stats(windows):
+    """实际预测时距偏差（分钟）分布；窗口已满足 offset <= 10 分钟。"""
+    if not windows:
+        return {"unit": "minute", "count": 0, "available": False}
+    offsets = sorted(window.offset_ms / MINUTE_MS for window in windows)
+    return {
+        "unit": "minute",
+        "count": len(offsets),
+        "available": True,
+        "mean": _safe_round(statistics.fmean(offsets)),
+        "median": _safe_round(statistics.median(offsets)),
+        "p90": _safe_round(offsets[int(0.9 * (len(offsets) - 1))]),
+        "max": _safe_round(offsets[-1]),
+        "within_tolerance_ratio": 1.0,
+        "tolerance_min": MAX_LATE_MS / MINUTE_MS,
+    }
 
 
 # --------------------------------------------------------------------------- #
@@ -673,6 +719,204 @@ def clamp_prediction(value, sample):
 
 
 # --------------------------------------------------------------------------- #
+# 延迟更新：标签成熟后按到达顺序更新，预测只用到已成熟标签
+# --------------------------------------------------------------------------- #
+
+
+class OnlineRidgeLearner:
+    """冻结标准化（首批成熟样本拟合）+ 增量正规方程岭回归。"""
+
+    def __init__(self, feature_names, lam=RIDGE_LAMBDA, burn_in=ONLINE_BURN_IN):
+        self.feature_names = tuple(feature_names)
+        self.lam = lam
+        self.burn_in = burn_in
+        self.buffer = []
+        self.scaler = None
+        self.gram = None
+        self.moment = None
+        self.weights = None
+        self.updates = 0
+
+    def _accumulate(self, features, target):
+        vector = self.scaler.transform(features)
+        width = len(vector)
+        if self.gram is None:
+            self.gram = [[0.0] * width for _ in range(width)]
+            self.moment = [0.0] * width
+        for a in range(width):
+            self.moment[a] += vector[a] * target
+            for b in range(width):
+                self.gram[a][b] += vector[a] * vector[b]
+        matrix = [row[:] for row in self.gram]
+        for a in range(1, width):
+            matrix[a][a] += self.lam
+        solved = solve_linear_system(matrix, list(self.moment))
+        self.weights = solved if solved else [0.0] * width
+
+    def update(self, features, target):
+        self.updates += 1
+        if self.scaler is None:
+            self.buffer.append((features, target))
+            if len(self.buffer) < self.burn_in:
+                return
+            self.scaler = Scaler.fit(
+                self.feature_names, [item[0] for item in self.buffer]
+            )
+            pending, self.buffer = self.buffer, []
+            for buffered_features, buffered_target in pending:
+                self._accumulate(buffered_features, buffered_target)
+            return
+        self._accumulate(features, target)
+
+    def predict(self, features):
+        if self.weights is None or self.scaler is None:
+            return 0.0
+        return dot(self.weights, self.scaler.transform(features))
+
+    def predict_proba(self, features):
+        return None
+
+    def describe(self):
+        return {
+            "kind": "online_ridge",
+            "lambda": self.lam,
+            "burn_in": self.burn_in,
+            "updates": self.updates,
+        }
+
+
+class OnlineTwoStageLearner:
+    """逐样本 SGD 门控 × 正降条件增量岭回归幅度。"""
+
+    def __init__(self, feature_names, lam=RIDGE_LAMBDA, burn_in=ONLINE_BURN_IN):
+        self.feature_names = tuple(feature_names)
+        self.lam = lam
+        self.burn_in = burn_in
+        self.buffer = []
+        self.scaler = None
+        self.gate_weights = None
+        self.gram = None
+        self.moment = None
+        self.magnitude_weights = None
+        self.magnitude_sum = 0.0
+        self.positives = 0
+        self.updates = 0
+        self.lr = ONLINE_GATE_LR
+
+    def _apply(self, features, target):
+        vector = self.scaler.transform(features)
+        if self.gate_weights is None:
+            self.gate_weights = [0.0] * len(vector)
+        probability = logistic_probability(self.gate_weights, vector)
+        error = probability - (1.0 if target > 0 else 0.0)
+        self.lr *= ONLINE_GATE_LR_DECAY
+        for a in range(len(vector)):
+            self.gate_weights[a] -= self.lr * error * vector[a]
+        if target <= 0:
+            return
+        self.positives += 1
+        self.magnitude_sum += target
+        width = len(vector)
+        if self.gram is None:
+            self.gram = [[0.0] * width for _ in range(width)]
+            self.moment = [0.0] * width
+        for a in range(width):
+            self.moment[a] += vector[a] * target
+            for b in range(width):
+                self.gram[a][b] += vector[a] * vector[b]
+        matrix = [row[:] for row in self.gram]
+        for a in range(1, width):
+            matrix[a][a] += self.lam
+        solved = solve_linear_system(matrix, list(self.moment))
+        self.magnitude_weights = solved if solved else None
+
+    def update(self, features, target):
+        self.updates += 1
+        if self.scaler is None:
+            self.buffer.append((features, target))
+            if len(self.buffer) < self.burn_in:
+                return
+            self.scaler = Scaler.fit(
+                self.feature_names, [item[0] for item in self.buffer]
+            )
+            pending, self.buffer = self.buffer, []
+            for buffered_features, buffered_target in pending:
+                self._apply(buffered_features, buffered_target)
+            return
+        self._apply(features, target)
+
+    def predict_proba(self, features):
+        if self.gate_weights is None or self.scaler is None:
+            return 0.0
+        return logistic_probability(self.gate_weights, self.scaler.transform(features))
+
+    def predict(self, features):
+        probability = self.predict_proba(features)
+        if self.magnitude_weights is not None:
+            magnitude = max(
+                0.0, dot(self.magnitude_weights, self.scaler.transform(features))
+            )
+        elif self.positives:
+            magnitude = max(0.0, self.magnitude_sum / self.positives)
+        else:
+            magnitude = 0.0
+        return probability * magnitude
+
+    def describe(self):
+        return {
+            "kind": "online_two_stage",
+            "lambda": self.lam,
+            "burn_in": self.burn_in,
+            "updates": self.updates,
+            "gate_lr": ONLINE_GATE_LR,
+            "gate_lr_decay": ONLINE_GATE_LR_DECAY,
+            "positives": self.positives,
+        }
+
+
+def delayed_update_predictions(samples_by_segment, kind, ablation):
+    """按时间合并预测与更新：先应用 t_label <= t0 的成熟标签，再预测当下窗口。
+
+    返回 (predictions, probabilities, info)。更新严格按 t_label 到达顺序执行。
+    """
+    feature_names = (
+        HISTORY_FEATURES if ablation == "history" else HISTORY_FEATURES + CONTEXT_FEATURES
+    )
+    if kind == "D":
+        learner = OnlineTwoStageLearner(feature_names)
+    else:
+        learner = OnlineRidgeLearner(feature_names)
+    ordered = [
+        (name, sample)
+        for name in ("train", "valid", "test")
+        for sample in samples_by_segment[name]
+    ]
+    origins = sorted(ordered, key=lambda item: (item[1]["t0"], item[1]["origin"]))
+    matured = sorted(ordered, key=lambda item: (item[1]["t_label"], item[1]["origin"]))
+    predictions = {name: [] for name in ("train", "valid", "test")}
+    probabilities = {name: [] for name in ("train", "valid", "test")}
+    cursor = 0
+    cold_start_predictions = 0
+    for name, sample in origins:
+        while cursor < len(matured) and matured[cursor][1]["t_label"] <= sample["t0"]:
+            learner.update(matured[cursor][1]["features"], matured[cursor][1]["drop"])
+            cursor += 1
+        if learner.scaler is None:
+            cold_start_predictions += 1
+        prediction = clamp_prediction(learner.predict(sample["features"]), sample)
+        probability = learner.predict_proba(sample["features"])
+        predictions[name].append(prediction)
+        probabilities[name].append(probability)
+    info = {
+        "updates_applied": cursor,
+        "updates_pending_at_end": len(matured) - cursor,
+        "cold_start_predictions": cold_start_predictions,
+        "burn_in": ONLINE_BURN_IN,
+    }
+    return predictions, probabilities, info
+
+
+# --------------------------------------------------------------------------- #
 # 指标
 # --------------------------------------------------------------------------- #
 
@@ -696,6 +940,7 @@ def evaluate(samples, predictions, probabilities, base_rate, n_origins):
     targets = [sample["drop"] for sample in samples]
     flat = [index for index, target in enumerate(targets) if target == 0]
     positive = [index for index, target in enumerate(targets) if target > 0]
+    negative = [index for index, target in enumerate(targets) if target < 0]
 
     def mae(indices):
         values = [abs(predictions[i] - targets[i]) for i in indices]
@@ -727,8 +972,10 @@ def evaluate(samples, predictions, probabilities, base_rate, n_origins):
         "coverage": _safe_round(n_effective / n_origins if n_origins else None),
         "n_flat": len(flat),
         "n_positive": len(positive),
+        "n_negative": len(negative),
         "positive_ratio": _safe_round(len(positive) / n_effective if n_effective else None),
         "zero_ratio": _safe_round(len(flat) / n_effective if n_effective else None),
+        "negative_ratio": _safe_round(len(negative) / n_effective if n_effective else None),
         "missing_rate": _safe_round(missing),
         "mae_all": _safe_round(mae(range(n_effective))),
         "mae_flat": _safe_round(mae(flat)),
@@ -844,6 +1091,79 @@ MODEL_VARIANTS = (
     ("D", "history+context", "D_two_stage/history+context"),
 )
 
+DELAYED_UPDATE_VARIANTS = (
+    ("C", "history", "C_ridge/history"),
+    ("C", "history+context", "C_ridge/history+context"),
+    ("D", "history", "D_two_stage/history"),
+    ("D", "history+context", "D_two_stage/history+context"),
+)
+
+
+def sensitivity_report(series, segments, horizon_min):
+    """长间隔/回升敏感性：放宽窗口路径到 gap/rise（仍拒绝充电），只作诊断。"""
+    variants = {}
+    for label, allow_flags in SENSITIVITY_VARIANTS:
+        windows_by_segment = {}
+        rejected_counts = {}
+        for name, (lo, hi) in segments.items():
+            windows, rejected = build_windows(
+                series, horizon_min, lo, hi, allow_flags=allow_flags
+            )
+            windows_by_segment[name] = windows
+            rejected_counts[name] = dict(sorted(rejected.items()))
+        samples_by_segment = {
+            name: make_samples(series, windows)
+            for name, windows in windows_by_segment.items()
+        }
+        train_samples = samples_by_segment["train"]
+        base_rate = (
+            sum(1 for sample in train_samples if sample["drop"] > 0) / len(train_samples)
+            if train_samples
+            else 0.0
+        )
+        models = {}
+        for kind, ablation, model_label in (
+            ("A", "none", "A_flat"),
+            ("B", "history", "B_rolling_rate"),
+            ("D", "history", "D_two_stage/history"),
+        ):
+            per_segment = {}
+            for name in ("train", "valid", "test"):
+                samples = samples_by_segment[name]
+                if not train_samples or not samples:
+                    continue
+                model = build_model((kind, ablation), horizon_min).fit(train_samples)
+                predictions = [
+                    clamp_prediction(model.predict(sample), sample) for sample in samples
+                ]
+                raw = [model.predict_proba(sample) for sample in samples]
+                probabilities = list(raw) if all(value is not None for value in raw) else None
+                per_segment[name] = evaluate(
+                    samples, predictions, probabilities, base_rate, None
+                )
+            models[model_label] = per_segment
+        variants[label] = {
+            "allowed_flags": sorted(allow_flags),
+            "counts": {
+                name: len(windows) for name, windows in windows_by_segment.items()
+            },
+            "negative_labels": {
+                name: sum(1 for sample in samples_by_segment[name] if sample["drop"] < 0)
+                for name in ("train", "valid", "test")
+            },
+            "rejected": rejected_counts,
+            "metrics": models,
+        }
+    strict_counts = {
+        name: len(build_windows(series, horizon_min, lo, hi)[0])
+        for name, (lo, hi) in segments.items()
+    }
+    return {
+        "strict_counts": strict_counts,
+        "note": "放宽路径只作诊断，不参与模型选择；充电区间始终拒绝",
+        "variants": variants,
+    }
+
 
 def record_metrics(samples, predictions, probabilities, base_rate, n_origins, horizon_min):
     """n_origins 为 None 时覆盖率不可定义（子集或前向验证块）。"""
@@ -886,6 +1206,8 @@ def run_experiment(series, bounds):
         "effective_counts": {},
         "rejected_reasons": {"by_horizon_segment": {}},
         "ablation_summary": {},
+        "sensitivity": {},
+        "recommendation": {},
         "horizons_min": list(HORIZONS_MIN),
         "model_card": {
             "A": "持平基线（零降幅）",
@@ -916,15 +1238,18 @@ def run_experiment(series, bounds):
         counts = {}
         for name, samples in samples_by_segment.items():
             positive = sum(1 for sample in samples if sample["drop"] > 0)
+            negative = sum(1 for sample in samples if sample["drop"] < 0)
             counts[name] = {
                 "origins": origins_by_segment[name],
                 "effective": len(samples),
                 "positive": positive,
-                "zero": len(samples) - positive,
+                "zero": len(samples) - positive - negative,
+                "negative": negative,
                 "missing_features": sum(1 for sample in samples if sample["missing_any"]),
                 "coverage": _safe_round(
                     len(samples) / origins_by_segment[name] if origins_by_segment[name] else None
                 ),
+                "horizon_offset_min": horizon_offset_stats(windows_by_segment[name]),
             }
         report["effective_counts"][str(horizon_min)] = counts
 
@@ -1046,6 +1371,52 @@ def run_experiment(series, bounds):
                     }
                 )
 
+        # 延迟更新：标签成熟后按到达顺序更新，预测只用已成熟标签
+        for kind, ablation, label in DELAYED_UPDATE_VARIANTS:
+            predictions, probabilities, info = delayed_update_predictions(
+                samples_by_segment, kind, ablation
+            )
+            for name in ("train", "valid", "test"):
+                samples = samples_by_segment[name]
+                if not samples:
+                    continue
+                segment_probabilities = probabilities[name]
+                if not all(value is not None for value in segment_probabilities):
+                    segment_probabilities = None
+                metrics = record_metrics(
+                    samples,
+                    predictions[name],
+                    segment_probabilities,
+                    base_rate,
+                    origins_by_segment[name],
+                    horizon_min,
+                )
+                report["records"].append(
+                    {
+                        "split": name,
+                        "segment": "delayed_update",
+                        "H": horizon_min,
+                        "model": label,
+                        "ablation": ablation,
+                        "fit_scope": "delayed_online_update",
+                        "train_rows": len(train_samples),
+                        "metrics": metrics,
+                        "model_params": {
+                            "kind": "delayed_update",
+                            "updates_applied": info["updates_applied"],
+                            "updates_pending_at_end": info["updates_pending_at_end"],
+                            "cold_start_predictions": info["cold_start_predictions"],
+                            "burn_in": info["burn_in"],
+                            "scaler_scope": "首批成熟样本（仅训练段之前的标签）",
+                        },
+                    }
+                )
+
+        # 敏感性：放宽路径到长间隔/回升区间（仍拒绝充电），只作诊断
+        report["sensitivity"][str(horizon_min)] = sensitivity_report(
+            series, segments, horizon_min
+        )
+
     # 消融对比：history vs history+context（同一 split/segment/H/model 家族）
     lookup = {}
     for record in report["records"]:
@@ -1076,6 +1447,76 @@ def run_experiment(series, bounds):
                         ),
                     }
     report["ablation_summary"] = ablation
+
+    # 模型选择：只在 valid 段挑，test 段只用于如实报告
+    recommendation = {}
+    for horizon_min in HORIZONS_MIN:
+        flat_train = lookup.get((horizon_min, "train", "in_sample", "A_flat"))
+        flat_valid = lookup.get((horizon_min, "valid", "out_of_sample", "A_flat"))
+        flat_test = lookup.get((horizon_min, "test", "out_of_sample", "A_flat"))
+        candidates = []
+        for kind, ablation_name, label in MODEL_VARIANTS:
+            if kind == "A":
+                continue
+            valid = lookup.get((horizon_min, "valid", "out_of_sample", label))
+            test = lookup.get((horizon_min, "test", "out_of_sample", label))
+            cv = lookup.get((horizon_min, "train", "cv_pooled", label))
+            if not valid or not test or valid["metrics"]["mae_all"] is None:
+                continue
+            candidates.append(
+                {
+                    "model": label,
+                    "valid_mae_all": valid["metrics"]["mae_all"],
+                    "test_mae_all": test["metrics"]["mae_all"],
+                    "test_mae_positive": test["metrics"]["mae_positive"],
+                    "cv_pooled_mae_all": cv["metrics"]["mae_all"] if cv else None,
+                    "test_non_overlapping_mae_all": (
+                        (test["metrics"]["non_overlapping"] or {}).get("mae_all")
+                    ),
+                    "test_day_block_uncertainty": test["metrics"]["uncertainty"],
+                }
+            )
+        best = min(candidates, key=lambda item: item["valid_mae_all"]) if candidates else None
+        flat_test_mae = flat_test["metrics"]["mae_all"] if flat_test else None
+        entry = {
+            "flat_test_mae_all": flat_test_mae,
+            "flat_valid_mae_all": flat_valid["metrics"]["mae_all"] if flat_valid else None,
+            "flat_train_mae_all": flat_train["metrics"]["mae_all"] if flat_train else None,
+            "selection_policy": "valid 段 MAE_all 最小；test 只用于如实报告，不参与选择",
+            "selected_on_valid": best["model"] if best else None,
+            "selected_valid_mae_all": best["valid_mae_all"] if best else None,
+            "selected_test_mae_all": best["test_mae_all"] if best else None,
+            "selected_cv_pooled_mae_all": best["cv_pooled_mae_all"] if best else None,
+            "selected_test_non_overlapping_mae_all": (
+                best["test_non_overlapping_mae_all"] if best else None
+            ),
+            "selected_test_day_block_uncertainty": (
+                best["test_day_block_uncertainty"] if best else None
+            ),
+            "candidates": candidates,
+        }
+        if best and flat_test_mae is not None:
+            improvement = flat_test_mae - best["test_mae_all"]
+            entry["test_improvement_vs_flat"] = _safe_round(improvement)
+            entry["test_beats_flat"] = bool(best["test_mae_all"] < flat_test_mae)
+            entry["decision"] = "model" if entry["test_beats_flat"] else "flat_fallback"
+        else:
+            entry.update(
+                test_improvement_vs_flat=None,
+                test_beats_flat=False,
+                decision="flat_fallback",
+            )
+        entry["conservative_fallback"] = (
+            "持平回退：预测恒为 0 降幅（不消耗电量趋势外推）"
+            if entry["decision"] == "flat_fallback"
+            else "保留持平回退：线上若缺少历史覆盖或超出快照范围，退回 0 降幅"
+        )
+        entry["note"] = (
+            "只有 test 段 MAE_all 优于持平基线才采用模型；否则保留持平回退。"
+            "不作阈值调参，不使用 test 段选择或调参。"
+        )
+        recommendation[str(horizon_min)] = entry
+    report["recommendation"] = recommendation
 
     totals = Counter()
     for key, reason_counts in report["rejected_reasons"]["by_horizon_segment"].items():
@@ -1158,10 +1599,12 @@ def main(argv=None):
                 "只处理 mouse 组件；receiver 固定/重复上报不训练。",
                 "标签只用同段首个达到 t0+H 的观测（容许晚 10 分钟）；窗口跨界与路径含非 candidate 区间被拒。",
                 "历史特征只用到起点已到达的相邻区间；标签终点只用于事后评估。",
-                "标准化与模型参数只在训练部分拟合；valid/test 不参与拟合。",
+                "标准化与模型参数只在训练部分（或延迟更新的已成熟标签）拟合；valid/test 不参与拟合。",
                 "前向验证为 4 个连续时间块、3 折，训练部分清除标签跨入验证块的目标。",
+                "延迟更新在标签成熟（t_label <= t0）后按 t_label 到达顺序更新，预测时未来标签不可见。",
                 "brier 为门控概率（或未见概率模型时为 null）；brier_baseline 为训练段正降比例常数预测。",
                 "日块不确定性只代表本快照的分块波动，不构成独立泛化证据。",
+                "长间隔/回升敏感性只放宽标签路径筛选做诊断，不参与模型选择。",
                 "仅私有离线诊断；不含可用于策略 reward 的结论，也不构成续航或耗尽时间声明。",
                 "预测值截断到 [0, 起点电量]。",
                 "coverage 只在按段评估（train/valid/test）时定义为有效窗口 / 段内起点；"
@@ -1179,22 +1622,53 @@ def main(argv=None):
     summary_records = [
         record
         for record in report["records"]
-        if record["segment"] in ("cv_pooled", "out_of_sample")
+        if record["segment"] in ("cv_pooled", "out_of_sample", "delayed_update")
     ]
     print("Mira 私有真实数据实验（mouse，相对时间 60/20/20）")
     print(f"输入：{data_dir}  mouse 行 {len(series)} / 区间 {len(intervals)}  跨度 {series.span_ms / DAY_MS:.2f} 天")
     print(format_table(summary_records))
     print()
-    print("窗口计数（origins / effective / positive / zero / missing）：")
+    print("窗口计数（origins / effective / positive / zero / missing / 时距偏差均值分钟）：")
     for horizon_min in HORIZONS_MIN:
         counts = report["effective_counts"][str(horizon_min)]
         for split in ("train", "valid", "test"):
             item = counts[split]
+            offset = item["horizon_offset_min"]
             print(
                 f"  H={horizon_min:>2} {split:<5} {item['origins']:>4} / {item['effective']:>4} / "
-                f"{item['positive']:>4} / {item['zero']:>4} / {item['missing_features']:>3}  "
-                f"coverage={item['coverage']}"
+                f"{item['positive']:>4} / {item['zero']:>4} / {item['missing_features']:>3} / "
+                f"{offset['mean']:>7.3f}  coverage={item['coverage']}"
             )
+    print()
+    print("模型选择（valid 选、test 只报告）：")
+    for horizon_min in HORIZONS_MIN:
+        entry = report["recommendation"][str(horizon_min)]
+        print(
+            f"  H={horizon_min:>2} selected={entry['selected_on_valid']} "
+            f"valid_MAE={entry['selected_valid_mae_all']} test_MAE={entry['selected_test_mae_all']} "
+            f"flat_test_MAE={entry['flat_test_mae_all']} decision={entry['decision']}"
+        )
+    print()
+    print("敏感性（放宽路径，仅诊断）：")
+    for horizon_min in HORIZONS_MIN:
+        sensitivity = report["sensitivity"][str(horizon_min)]
+        strict = sensitivity["strict_counts"]
+        for label, payload in sensitivity["variants"].items():
+            counts = payload["counts"]
+            print(
+                f"  H={horizon_min:>2} {label:<14} "
+                f"窗口 train/valid/test={counts['train']}/{counts['valid']}/{counts['test']} "
+                f"(严格 {strict['train']}/{strict['valid']}/{strict['test']}) "
+                f"负标签={payload['negative_labels']['test']}"
+            )
+            for split in ("train", "test"):
+                flat = payload["metrics"]["A_flat"].get(split) or {}
+                two_stage = payload["metrics"]["D_two_stage/history"].get(split) or {}
+                print(
+                    f"       {split:<5} n={flat.get('n_effective')} "
+                    f"MAE_flat={flat.get('mae_all')} MAE_two_stage={two_stage.get('mae_all')} "
+                    f"MAE_positive_two_stage={two_stage.get('mae_positive')}"
+                )
     print()
     print("被拒原因（合计）：", report["rejected_reasons"]["totals"] or "无")
     print(f"输出：{out_path}  耗时 {elapsed:.2f}s")

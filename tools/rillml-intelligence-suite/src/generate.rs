@@ -14,7 +14,7 @@ use crate::env::{ACTIONS, Family, Observation, Sim, Targets};
 use crate::protocol::Protocol;
 use crate::rng::{Rng, STREAM_BEHAVIOR, derive};
 
-pub const GENERATOR_ID: &str = "rillml-intelligence-generator-v1.2";
+pub const GENERATOR_ID: &str = "rillml-intelligence-generator-v1.3";
 pub const SCHEMA_VERSION: u32 = 1;
 pub const FIXTURE_STEPS: u64 = 64;
 

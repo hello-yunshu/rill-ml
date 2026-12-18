@@ -99,12 +99,23 @@ pub rill_runtime::StatefulHandlerErrorKindV2::Trap
 pub struct rill_runtime::DecisionLedgerEntryV3
 pub rill_runtime::DecisionLedgerEntryV3::created_at_unix_ms: u64
 pub rill_runtime::DecisionLedgerEntryV3::decision_id: alloc::string::String
+pub rill_runtime::DecisionLedgerEntryV3::feedback_id: core::option::Option<alloc::string::String>
 pub rill_runtime::DecisionLedgerEntryV3::model_generation: u64
+pub rill_runtime::DecisionLedgerEntryV3::observed_at_ms: core::option::Option<u64>
+pub rill_runtime::DecisionLedgerEntryV3::outcome: core::option::Option<alloc::string::String>
 pub rill_runtime::DecisionLedgerEntryV3::outcome_time_unix_ms: core::option::Option<u64>
+pub rill_runtime::DecisionLedgerEntryV3::policy_model_sha256: core::option::Option<alloc::string::String>
+pub rill_runtime::DecisionLedgerEntryV3::policy_source: core::option::Option<alloc::string::String>
 pub rill_runtime::DecisionLedgerEntryV3::reward: core::option::Option<alloc::string::String>
+pub rill_runtime::DecisionLedgerEntryV3::reward_definition: core::option::Option<alloc::string::String>
 pub rill_runtime::DecisionLedgerEntryV3::selected_action_features: core::option::Option<alloc::vec::Vec<f64>>
 pub rill_runtime::DecisionLedgerEntryV3::selected_action_id: core::option::Option<alloc::string::String>
+pub rill_runtime::DecisionLedgerEntryV3::selection_probability: core::option::Option<alloc::string::String>
 pub rill_runtime::DecisionLedgerEntryV3::state_generation: u64
+pub rill_runtime::DecisionLedgerEntryV3::topology_generation: core::option::Option<u64>
+pub rill_runtime::DecisionLedgerEntryV3::transaction_id: core::option::Option<alloc::string::String>
+pub rill_runtime::DecisionLedgerEntryV3::validity: core::option::Option<rill_runtime_protocol::v3::FeedbackValidityV3>
+pub rill_runtime::DecisionLedgerEntryV3::window_ms: core::option::Option<u64>
 impl core::cmp::Eq for rill_runtime::DecisionLedgerEntryV3
 pub struct rill_runtime::HandlerIdentity
 pub rill_runtime::HandlerIdentity::effective_capabilities: alloc::vec::Vec<alloc::string::String>
@@ -300,6 +311,7 @@ pub const rill_runtime::EPOCH_TICK_INTERVAL: core::time::Duration
 pub const rill_runtime::INTELLIGENCE_CAPABILITIES: [&str; 2]
 pub const rill_runtime::INTELLIGENCE_CONTEXT_FEATURES: usize
 pub const rill_runtime::INTELLIGENCE_EXPLORATION_BONUS: f64
+pub const rill_runtime::INTELLIGENCE_FEATURE_SCHEMA: &str
 pub const rill_runtime::INTELLIGENCE_HANDLER_ID: &str
 pub const rill_runtime::INTELLIGENCE_STATE_SCHEMA_VERSION: u32
 pub const rill_runtime::INVOKE_FUEL: u64
