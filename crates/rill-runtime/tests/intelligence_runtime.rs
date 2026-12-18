@@ -258,7 +258,9 @@ fn corrupt_state_is_rejected_and_previous_good_is_kept() {
     let (_, selected) = decide(&engine, "p1", "d1", 0);
     let learned = feedback(&engine, "p1", "f1", 1, "d1", &selected, 0.5, 10);
     let scope = PartitionScopeV3::new("test-client", "p1");
-    let corrupt = StatefulStateSnapshotV2::new(1, 9, b"{\"schemaVersion\":1,".to_vec());
+    // A snapshot with the *current* schema version but unparseable state bytes
+    // reaches the JSON/checksum validation instead of failing on the version.
+    let corrupt = StatefulStateSnapshotV2::new(3, 9, b"{\"schemaVersion\":1,".to_vec());
     assert!(engine.restore_partition_snapshot(&scope, corrupt).is_err());
     // The current good state is still usable.
     assert_eq!(
@@ -514,7 +516,7 @@ fn corrupt_snapshot_file_is_rejected_without_overwrite() {
     let snapshot = state.join("runtime-snapshot.json");
     let previous = state.join("runtime-snapshot.previous.json");
 
-    // Two committed requests, so the second persist rotates a previous-good copy.
+    // One committed request is enough: the rollback copy exists from the first run.
     let mut process = Process::start(&binary, &model_path, &digest, &state);
     process.request(&envelope(
         "p1",
@@ -525,7 +527,6 @@ fn corrupt_snapshot_file_is_rejected_without_overwrite() {
             deterministic_seed: Some(5),
         },
     ));
-    process.request(&envelope("p1", "i1", 1, RuntimeRequestV3::Inspect {}));
     process.stop();
     assert!(previous.is_file(), "the last good snapshot must be kept");
     let previous_bytes = std::fs::read(&previous).unwrap();

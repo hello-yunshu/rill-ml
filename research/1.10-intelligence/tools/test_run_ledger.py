@@ -7,7 +7,6 @@ rewritten. The dev2 record keeps the v1.6 development round separate from the
 historical 6.336M formal record.
 """
 
-import hashlib
 import json
 import shutil
 import tempfile
@@ -22,6 +21,7 @@ sys.path.insert(0, str(SCRIPTS))
 sys.path.insert(0, str(TOOLS))
 
 import build_evidence as builder  # noqa: E402
+import content_digest  # noqa: E402
 import check_evidence as checker  # noqa: E402
 
 PROTOCOL = Path(__file__).resolve().parent.parent / "protocol" / "protocol-dev-v16.json"
@@ -32,7 +32,7 @@ GENERATOR = "c" * 64
 
 
 def sha(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    return content_digest.file(path)
 
 
 def write_json(path: Path, payload: dict) -> None:

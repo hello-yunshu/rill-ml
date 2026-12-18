@@ -32,7 +32,8 @@ Usage::
 from __future__ import annotations
 
 import argparse
-import hashlib
+
+import content_digest
 import importlib.util
 import json
 import math
@@ -55,7 +56,7 @@ def load_data_module(path: Path):
 
 
 def digest(path: Path) -> str:
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    return content_digest.file(path)
 
 
 def features(x: int, y: int, z: int, h: int, a: int, l: int) -> tuple[float, ...]:

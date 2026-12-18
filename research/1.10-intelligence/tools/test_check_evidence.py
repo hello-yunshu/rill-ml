@@ -8,12 +8,12 @@ defect and asserts that the checker fails closed with a specific message.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import tempfile
 import unittest
 from pathlib import Path
 
+import content_digest
 import check_evidence as checker
 
 SEEDS = [1101, 2202, 3303, 4404, 5505]
@@ -22,7 +22,7 @@ BLOCKS = 5
 
 
 def sha(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    return content_digest.file(path)
 
 
 def write_json(path: Path, payload: dict) -> None:
@@ -513,6 +513,49 @@ class CheckerTests(unittest.TestCase):
         self.assertAlmostEqual(computed["relative_gain"], 0.10, places=4)
         self.assertEqual(computed["seed_wins"], 5)
         self.assertGreater(computed["ci_low"], 0.0)
+
+
+class ContentDigestTest(unittest.TestCase):
+    """One commit must hash identically on Windows (CRLF) and on POSIX (LF)."""
+
+    def setUp(self) -> None:
+        self._temporary = tempfile.TemporaryDirectory()
+        self.root = Path(self._temporary.name)
+
+    def tearDown(self) -> None:
+        self._temporary.cleanup()
+
+    def payload(self, name: str, body: bytes) -> Path:
+        path = self.root / name
+        path.write_bytes(body)
+        return path
+
+    def test_crlf_and_lf_text_hash_equal(self) -> None:
+        lf = self.payload("lf.json", b'{"record": 1}\n')
+        crlf = self.payload("crlf.json", b'{"record": 1}\r\n')
+        self.assertEqual(checker.digest(lf), checker.digest(crlf))
+
+    def test_lone_cr_is_folded(self) -> None:
+        cr = self.payload("cr.json", b"line\rnext")
+        lf = self.payload("lf2.json", b"line\nnext")
+        self.assertEqual(checker.digest(cr), checker.digest(lf))
+
+    def test_binary_payload_stays_byte_exact(self) -> None:
+        a = self.payload("a.bin", b"\x00\x01\r\n\xff")
+        b = self.payload("b.bin", b"\x00\x01\n\xff")
+        self.assertNotEqual(
+            checker.digest(a), checker.digest(b), "binary bytes must not be folded"
+        )
+
+    def test_model_pin_uses_raw_bytes(self) -> None:
+        # `--model-sha256` pins the file on disk, so that path must stay raw even
+        # though the same JSON also has a normalized evidence digest.
+        model = self.payload("model.json", b'{"schemaVersion": 2}\r\n')
+        self.assertEqual(
+            checker.raw_digest(model),
+            content_digest.raw(model.read_bytes()),
+        )
+        self.assertNotEqual(checker.raw_digest(model), checker.digest(model))
 
 
 if __name__ == "__main__":

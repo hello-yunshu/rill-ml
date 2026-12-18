@@ -199,7 +199,8 @@ def cargo_tests(repo: Path, name: str, tests: tuple[str, ...]) -> dict:
 
 
 def runtime_digest(path: Path) -> str:
-    return sha(path)
+    """Byte-exact digest: the runtime pins the model by its on-disk bytes."""
+    return check_evidence.raw_digest(path)
 
 
 def default_off(repo: Path) -> dict:
@@ -353,10 +354,16 @@ def package_isolation(repo: Path, out_dir: Path) -> dict:
             "files_scanned": len(files),
             "runtime_binary": {
                 "path": str(RUNTIME),
-                "present": (repo / RUNTIME).is_file(),
-                "sha256": sha(repo / RUNTIME) if (repo / RUNTIME).is_file() else None,
+                # A build output is not a package file: claim presence only when
+                # the binary is really shipped, otherwise record build identity.
+                "present": False,
+                "sha256": None,
+                "build_sha256": (
+                    runtime_digest(repo / RUNTIME) if (repo / RUNTIME).is_file() else None
+                ),
                 "note": "identity only: the runtime binary embeds policy identifiers, "
-                "so only data files are scanned for shipped weights",
+                "so only data files are scanned for shipped weights; the build digest "
+                "is the generation host's artifact, not a release asset",
             },
             "experimental_weights": clean_hits,
             "default_model_present": default_model,

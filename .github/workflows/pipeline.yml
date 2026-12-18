@@ -139,6 +139,17 @@ jobs:
         run: cargo check --locked --workspace --all-targets --all-features
       - name: cargo test workspace
         run: cargo test --locked --workspace --all-targets --all-features --exclude rill-ml-python
+      # The replay is #[ignore]d so a machine without an export cannot "pass"
+      # silently; the committed fixture makes CI execute it for real instead of
+      # trusting a developer's local run.
+      - name: residual conformance replay (committed fixture)
+        if: matrix.os == 'ubuntu-latest'
+        env:
+          RILLML_RESIDUAL_MODEL: conformance/residual-replay.export.json
+          RILLML_RESIDUAL_CONFORMANCE: conformance/residual-replay.conformance.json
+        run: |
+          cargo test --locked -p rill-runtime --test intelligence_runtime \
+            residual_runtime_matches_training_conformance -- --ignored --exact
       - name: cargo test docs
         run: cargo test --locked --workspace --doc --all-features --exclude rill-ml-python
 
@@ -171,7 +182,8 @@ jobs:
           python3 research/1.10-intelligence/tools/check_evidence.py \
             research/1.10-intelligence/evidence/base/manifest.json \
             --root research/1.10-intelligence/evidence/base \
-            --repo-root . --mode base
+            --repo-root . --mode base \
+            --expect-source-sha "$(git rev-parse HEAD)"
 
   windows-arm64:
     name: Windows ARM64 (aarch64) native

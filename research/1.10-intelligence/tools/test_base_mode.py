@@ -63,10 +63,31 @@ class BaseModeTest(unittest.TestCase):
             ),
             encoding="utf-8",
         )
-        package = evidence / "stable-package.json"
-        package.write_text('{"schema": "rillml-stable-package-v1"}\n', encoding="utf-8")
-        self.record_path = evidence / "BASE.json"
         (self.repo / "Cargo.toml").write_text("[workspace]\n", encoding="utf-8")
+        package = evidence / "stable-package.json"
+        self.package_files = ["Cargo.toml", str(PROTOCOL), str(EVIDENCE / "preflight.json")]
+        package.write_text(
+            json.dumps(
+                {
+                    "schema": "rillml-stable-package-v1",
+                    "files": [
+                        {
+                            "path": relative,
+                            "sha256": checker.digest(self.repo / relative),
+                            "bytes": (self.repo / relative).stat().st_size,
+                        }
+                        for relative in self.package_files
+                    ],
+                    "runtime_binary": {
+                        "path": "target/debug/rill-intelligence-runtime",
+                        "present": False,
+                        "sha256": None,
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+        self.record_path = evidence / "BASE.json"
         subprocess.run(["git", "init", "-q"], cwd=self.repo, check=True)
         subprocess.run(["git", "add", "-A"], cwd=self.repo, check=True)
         self.commit("base fixture")
@@ -119,7 +140,7 @@ class BaseModeTest(unittest.TestCase):
                     "passed": True,
                     "package": str(package.relative_to(self.repo)),
                     "package_sha256": checker.digest(package),
-                    "files_scanned": 5,
+                    "files_scanned": len(self.package_files),
                     "experimental_weights": [],
                     "default_model_present": True,
                     "renamed_copy_rejected": True,
@@ -361,6 +382,52 @@ class BaseModeTest(unittest.TestCase):
             "extension_swap_rejected"
         ] = False
         self.assertTrue(any("negative case" in error for error in self.errors(payload)))
+
+    def test_package_file_digest_drift_is_rejected(self) -> None:
+        # The staged file list used to be recorded but never verified.
+        package = self.repo / EVIDENCE / "stable-package.json"
+        payload = json.loads(package.read_text(encoding="utf-8"))
+        payload["files"][0]["sha256"] = "0" * 64
+        package.write_text(json.dumps(payload), encoding="utf-8")
+        self.payload["provenance"]["package_sha256"] = checker.digest(package)
+        record = json.loads(json.dumps(self.payload))
+        record["checks"] = [
+            item
+            for item in record["checks"]
+            if item["name"] != "no_experimental_model_shipped"
+        ]
+        record["checks"].append(
+            {
+                "name": "no_experimental_model_shipped",
+                "passed": True,
+                "package": str((EVIDENCE / "stable-package.json")),
+                "package_sha256": checker.digest(package),
+                "files_scanned": len(self.package_files),
+                "experimental_weights": [],
+                "default_model_present": True,
+                "renamed_copy_rejected": True,
+                "extension_swap_rejected": True,
+            }
+        )
+        errors = self.errors(record)
+        self.assertTrue(
+            any("package file digest mismatch" in error for error in errors), errors
+        )
+
+    def test_absent_runtime_binary_with_digest_is_rejected(self) -> None:
+        package = self.repo / EVIDENCE / "stable-package.json"
+        payload = json.loads(package.read_text(encoding="utf-8"))
+        payload["runtime_binary"]["sha256"] = "a" * 64
+        package.write_text(json.dumps(payload), encoding="utf-8")
+        self.payload["provenance"]["package_sha256"] = checker.digest(package)
+        record = json.loads(json.dumps(self.payload))
+        self.check_named(record, "no_experimental_model_shipped")[
+            "package_sha256"
+        ] = checker.digest(package)
+        errors = self.errors(record)
+        self.assertTrue(
+            any("digest for an absent binary" in error for error in errors), errors
+        )
 
     def test_private_preflight_dependency_is_rejected(self) -> None:
         payload = json.loads(json.dumps(self.payload))

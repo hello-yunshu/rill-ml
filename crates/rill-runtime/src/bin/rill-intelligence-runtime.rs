@@ -54,15 +54,19 @@ fn persist(engine: &StatefulRuntimeEngineV3, dir: &Path) -> Result<(), Box<dyn s
     let bytes = serde_json::to_vec(&snapshot)?;
     let target = snapshot_path(dir);
     let temporary = dir.join("runtime-snapshot.json.tmp");
-    std::fs::write(&temporary, bytes)?;
+    std::fs::write(&temporary, &bytes)?;
+    let previous = dir.join("runtime-snapshot.previous.json");
+    let previous_temporary = dir.join("runtime-snapshot.previous.json.tmp");
     if target.is_file() {
         // Keep the last successfully persisted state so a corrupt write can be
         // rolled back by hand instead of silently resetting the learned state.
-        let previous = dir.join("runtime-snapshot.previous.json");
-        let previous_temporary = dir.join("runtime-snapshot.previous.json.tmp");
         std::fs::copy(&target, &previous_temporary)?;
-        std::fs::rename(previous_temporary, previous)?;
+    } else {
+        // First persist: the copy we are about to activate is the best known
+        // good state, so a rollback file exists from the very first run.
+        std::fs::write(&previous_temporary, &bytes)?;
     }
+    std::fs::rename(previous_temporary, previous)?;
     std::fs::rename(temporary, target)?;
     Ok(())
 }
@@ -116,6 +120,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     path.display()
                 )
             })?;
+            // The snapshot just loaded is the previous good state from now on, so
+            // the rollback copy exists after the very first run.
+            let previous = args.state_dir.join("runtime-snapshot.previous.json");
+            std::fs::copy(&path, &previous)?;
             eprintln!("restored runtime snapshot");
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}

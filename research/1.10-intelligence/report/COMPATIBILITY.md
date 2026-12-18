@@ -17,7 +17,7 @@
 | 状态 schema | Handler payload v1/v2 由生产 `IntelligenceHandler::decode` 迁移到 v3 | Runtime 快照引擎层 `state_schema_version` 只接受当前值（旧的引擎层 schema 快照被拒绝，不做跨引擎 schema 迁移）；Handler 状态 `state_schema_version = 3` |
 | 特征契约 | — | 24 维：`context = 0..18`、`action one-hot = 18..24`、`normalization = none`；握手哈希由 `INTELLIGENCE_FEATURE_SCHEMA` 派生（SHA-256 `3e39d941f4d80ed95fc421bd6e31c2464af241d65b5af340e57104a89c870cdb`） |
 | 动作编码 | — | 6 个动作，one-hot 槽位 18..24；动作 ID 由请求携带 |
-| 超时/上限 | — | 请求 5000 ms、关闭 2000 ms、快照 2000 ms；`max_model_state_bytes = 262144`、`max_snapshot_bytes = 524288` |
+| 超时/上限 | — | 请求 5000 ms、关闭 2000 ms、快照 2000 ms；`max_model_state_bytes = 262144`、`max_snapshot_bytes = 524288`；模型文件上限 65,536 B（稳定协议 `max_model_bytes`，运行时 `MAX_MODEL_BYTES` 强制），研究协议 dev17 的 131,072 B 只用于研究导出，不改变运行时上限 |
 
 ## 二、失败关闭与降级
 

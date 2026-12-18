@@ -38,6 +38,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
+import content_digest
 import portable_lock
 
 FREEZE_SCHEMA = "rillml-intelligence-freeze-list-v1"
@@ -62,7 +63,7 @@ def utc_now() -> str:
 
 
 def digest(path: Path) -> str:
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    return content_digest.file(path)
 
 
 def is_digest(value: Any) -> bool:

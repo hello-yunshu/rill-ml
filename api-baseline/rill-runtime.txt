@@ -319,6 +319,7 @@ pub const rill_runtime::LINEAR_REGRESSION_CAPABILITY: &str
 pub const rill_runtime::MAX_DETAIL_BYTES: usize
 pub const rill_runtime::MAX_IO_BYTES: usize
 pub const rill_runtime::MAX_MEMORY_BYTES: usize
+pub const rill_runtime::MAX_MODEL_BYTES: usize
 pub const rill_runtime::MAX_TABLE_ELEMENTS: u32
 pub const rill_runtime::STATEFUL_CONFIGURE_FUEL: u64
 pub const rill_runtime::STATEFUL_EPOCH_DEADLINE: u64

@@ -6,12 +6,12 @@ PASS. A deferred gate never becomes a failure, and a failure is never a
 deferral.
 """
 
-import hashlib
 import json
 import tempfile
 import unittest
 from pathlib import Path
 
+import content_digest
 import test_check_evidence as fixture
 
 FUTURE = {"S6", "PREPARE", "PUBLISH", "PUBLIC", "CLOSURE"}
@@ -26,7 +26,7 @@ def block(root: Path, records: list[dict], gates: set[str]) -> None:
         record.update(
             status="BLOCKED",
             evidence=evidence,
-            sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+            sha256=content_digest.file(path),
         )
 
 

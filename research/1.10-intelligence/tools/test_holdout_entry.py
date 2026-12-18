@@ -14,13 +14,14 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import content_digest
 import holdout_entry as entry
 
 SEEDS = list(entry.SEEDS)
 
 
 def sha(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    return content_digest.file(path)
 
 
 def write_json(path: Path, payload: dict) -> None:

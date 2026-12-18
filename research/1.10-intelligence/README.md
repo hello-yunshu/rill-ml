@@ -154,8 +154,7 @@ source SHA 就是 HEAD，或它是 HEAD 的祖先且两者之间发行代码树�
 # 以下命令都在仓库根执行。
 python3 research/1.10-intelligence/realdata/mira_predict.py --data-dir <private> --out <mira_report.json>
 python3 research/1.10-intelligence/realdata/openwrt_replay.py --data-dir <private> --out <openwrt_report.json>
-python3 -m unittest research/1.10-intelligence/realdata/test_mira.py \
-  research/1.10-intelligence/realdata/test_openwrt.py
+python3 -m unittest discover -s research/1.10-intelligence/realdata -p "test_*.py"
 ```
 
 Mira 只处理 mouse 组件，60/20/20 时间切分、H=30/60 分钟标签窗口、A/B/C/D 四类模型与

@@ -26,6 +26,7 @@ from typing import Any
 TOOLS = Path(__file__).resolve().parent.parent / "tools"
 sys.path.insert(0, str(TOOLS))
 import check_evidence as checker  # noqa: E402  (shared recomputation library)
+import content_digest  # noqa: E402  (platform-neutral content digests)
 import portable_lock  # noqa: E402  (fcntl on POSIX, msvcrt on Windows)
 
 NEURAL_DOMAIN = ["D02", "D03", "D04", "D06"]
@@ -57,7 +58,7 @@ RECORDS: list[dict[str, Any]] = []
 
 
 def sha(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    return content_digest.file(path)
 
 
 def rel(path: Path) -> str:
@@ -1271,6 +1272,43 @@ def build_dev2(
     return record
 
 
+def _capacity_size_deviations(record: dict[str, Any]) -> list[tuple[int, int, int, int]]:
+    """Pre-registered vs measured export bytes per capacity tier.
+
+    Reads the frozen protocol the record names, so the report never hardcodes a
+    difference that could drift away from the evidence.
+    """
+    protocol = record.get("protocol")
+    if not isinstance(protocol, str) or not protocol:
+        return []
+    try:
+        payload = json.loads((REPO / protocol).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return []
+    block = payload.get("capacity_tiers") or []
+    tiers = block.get("tiers") if isinstance(block, dict) else block
+    if not isinstance(tiers, list):
+        return []
+    registered = {
+        (tier.get("limit_bytes"), tier.get("candidate")): tier.get("exported_bytes")
+        for tier in tiers
+        if isinstance(tier, dict)
+        and isinstance(tier.get("limit_bytes"), int)
+        and isinstance(tier.get("exported_bytes"), int)
+        and isinstance(tier.get("candidate"), str)
+    }
+    deviations: list[tuple[int, int, int, int]] = []
+    for row in record.get("capacity") or []:
+        limit = row.get("limit_bytes")
+        measured = row.get("export_bytes")
+        if not limit or not isinstance(measured, int):
+            continue
+        before = registered.get((limit, row.get("candidate")))
+        if isinstance(before, int):
+            deviations.append((limit, before, measured, measured - before))
+    return deviations
+
+
 def dev2_report(record: dict[str, Any]) -> str:
     lines = [
         f"# RillML 1.10 · {DEV2_LABEL} 开发轮（由 build_evidence.py --{DEV2_LABEL} 生成）",
@@ -1420,13 +1458,20 @@ def dev2_report(record: dict[str, Any]) -> str:
             for item in (runtime.get("conformance_seeds") or [])
             if isinstance(item.get("model_bytes"), int)
         ]
-        if seeds:
-            lines.append(
-                f"> 导出字节口径：五个种子的实际导出为 {min(seeds)}–{max(seeds)} B；表内登记值取该档"
-                "一次运行的导出字节。协议 v17 `capacity_tiers` 的预登记值（24,123 B / 45,511 B）是"
-                "登记时点的一次测量，与 dev3 实测相差 81 B / 6 B，来源为序列化与种子差异；"
-                "两档实测均未超过各自上限，档位归属不变。"
-            )
+        deviations = _capacity_size_deviations(record)
+        if seeds or deviations:
+            parts = []
+            if seeds:
+                parts.append(
+                    f"五个种子的实际导出为 {min(seeds)}–{max(seeds)} B，表内登记值取该档一次运行的导出字节"
+                )
+            for limit, registered, measured, delta in deviations:
+                parts.append(
+                    f"{limit // 1024} KiB 档预登记 {registered} B、实测 {measured} B（差 {delta:+d} B）"
+                )
+            if deviations:
+                parts.append("差异来源为序列化与种子选择，两档实测均未超过各自上限，档位归属不变")
+            lines.append("> 导出字节口径：" + "；".join(parts) + "。")
     if runtime:
         lines += [
             "",

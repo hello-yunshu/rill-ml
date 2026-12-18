@@ -64,13 +64,15 @@ start without `--enabled`.
 ### Acceptance and evidence
 
 - The stable-base gate now has a reviewed, versioned specification
-  (`rillml-base-acceptance-v2`) that fixes the ten required items instead of
+  (`rillml-base-acceptance-v3`) that fixes the eleven required items instead of
   letting the checked manifest declare its own list: default-off, bad-model
-  rejection, legacy state migration, restart recovery, corrupt-state rollback,
-  upgrade/rollback, preflight, stable-package isolation, API/protocol
-  compatibility and the reviewed security profile. Missing, duplicated,
-  unknown, mistyped, stale or artifact-reusing records fail closed, and
-  `--expect-source-sha` rejects evidence produced from another revision.
+  rejection, handler-state v1/v2 migration through the production decode path,
+  restart recovery, corrupt-state rollback, upgrade/rollback (including a
+  rejected corrupt snapshot), the model-size cap, preflight, stable-package
+  isolation, API/protocol compatibility and the reviewed security profile.
+  Missing, duplicated, unknown, mistyped, stale or artifact-reusing records fail
+  closed; `--expect-source-sha` accepts HEAD or an ancestor whose shipped code
+  tree is byte-identical, so the evidence commit cannot invalidate itself.
 - `base_acceptance.py` now proves that each cargo test actually ran: the
   summary line must report exactly one passing, zero failed, zero ignored and
   zero measured test, so a mistyped test name or a zero-match filter fails

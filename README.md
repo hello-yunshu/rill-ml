@@ -394,7 +394,7 @@ Stable crate 的公共 API 由 `api-baseline/` 记录并由 CI 中的 `cargo-sem
 
 - 显式启用（实验）：`rill-intelligence-runtime --enabled --model <export.json> --model-sha256 <sha256> --state-dir <dir>`；缺少 `--enabled` 时进程以退出码 2 拒绝启动。模型摘要不符、状态损坏或决策上下文缺失同样拒绝。
 - 未晋升：没有任何候选达到预注册的 5% 门槛（证据与口径见 [`research/1.10-intelligence/README.md`](research/1.10-intelligence/README.md)），因此 1.10.0 不把实验收益写成产品收益。
-- 降级与回滚：关闭实验能力（不传 `--enabled`，或回退到 1.9.0 二进制）即回到稳定行为；状态目录中的快照在损坏时被拒绝并保留上一份可用状态；旧 schema 状态的迁移与回滚都在 `research/1.10-intelligence/evidence/base/BASE.json` 的稳定基础版验收中逐项验证。
+- 降级与回滚：关闭实验能力（不传 `--enabled`，或回退到 1.9.0 二进制）即回到稳定行为；状态目录中的快照在损坏时被拒绝并保留上一份可用状态（`runtime-snapshot.previous.json`，需显式回滚）。迁移与回滚在 `research/1.10-intelligence/evidence/base/BASE.json` 中由两项验收覆盖：handler payload v1/v2 经生产 decode 迁移（`legacy_state_migrates`）与 v2 迁移加损坏快照拒绝（`upgrade_rollback`）。覆盖边界：引擎层快照 schema 只接受当前值，没有旧二进制产出的快照夹具。
 - 已知限制：L2 神经域未通过；dev3-validation 的 D01 质量异常（单动作支配 0.8665 > 0.8）；独立 Holdout 未开启；真实设备未确认；Mira 私有真实数据回放不在本仓库发布；OpenWrt 现场兼容问题未宣称已解决。
 
 ## 13. 路线图

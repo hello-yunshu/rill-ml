@@ -45,6 +45,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import content_digest
+
 REQUIRED_RESEARCH = {
     *(f"D{i}" for i in range(7)),
     *(f"D{i:02}" for i in range(1, 12)),
@@ -214,25 +216,17 @@ class EvidenceError(Exception):
 
 
 def digest_text(data: bytes) -> str:
-    """Line-ending-insensitive SHA-256 for text payloads.
-
-    Git checks text files out with CRLF on Windows (``core.autocrlf``), so a raw
-    byte hash made the same commit disagree between platforms: the Windows
-    stable-base job failed on an archived-record digest while Linux passed.
-    Text is decoded as UTF-8 and its line endings are folded to LF before
-    hashing; payloads that are not UTF-8 (model blobs, binaries) are hashed
-    byte-for-byte exactly as stored.
-    """
-    try:
-        text = data.decode("utf-8")
-    except UnicodeDecodeError:
-        return hashlib.sha256(data).hexdigest()
-    canonical = text.replace("\r\n", "\n").replace("\r", "\n").encode("utf-8")
-    return hashlib.sha256(canonical).hexdigest()
+    """Line-ending-insensitive SHA-256 for text payloads (shared policy)."""
+    return content_digest.text(data)
 
 
 def digest(path: Path) -> str:
-    return digest_text(path.read_bytes())
+    return content_digest.file(path)
+
+
+def raw_digest(path: Path) -> str:
+    """Byte-exact SHA-256, for payloads whose bytes are the contract."""
+    return content_digest.raw_file(path)
 
 
 def normalize_mode(mode: Any) -> str:
@@ -1038,6 +1032,20 @@ def check_base_checks(payload: dict[str, Any], repo: Path) -> None:
     if missing:
         raise EvidenceError(f"missing required checks: {','.join(missing)}")
     by_name = {item["name"]: item for item in checks}
+    # Reuse is detected before per-item validation, otherwise a duplicated path
+    # would surface as a schema error instead of the real defect.
+    declared = {
+        "preflight": by_name.get("preflight", {}).get("path"),
+        "no_experimental_model_shipped": by_name.get(
+            "no_experimental_model_shipped", {}
+        ).get("package"),
+    }
+    values = [value for value in declared.values() if isinstance(value, str) and value]
+    reused_declared = sorted({value for value in values if values.count(value) > 1})
+    if reused_declared:
+        raise EvidenceError(
+            f"artifact reused by more than one check: {','.join(reused_declared)}"
+        )
     for name, item in by_name.items():
         if item.get("passed") is not True:
             raise EvidenceError(f"check failed: {name}")
@@ -1142,6 +1150,43 @@ def check_base_package(item: dict[str, Any], repo: Path) -> dict[str, str]:
     for key in ("renamed_copy_rejected", "extension_swap_rejected"):
         if item.get(key) is not True:
             raise EvidenceError(f"the isolation scanner missed a {key} negative case")
+    payload = json.loads(archive.read_text(encoding="utf-8"))
+    if payload.get("schema") != "rillml-stable-package-v1":
+        raise EvidenceError("staged package manifest schema mismatch")
+    files = payload.get("files")
+    if not isinstance(files, list) or len(files) != scanned:
+        raise EvidenceError("staged package file list disagrees with the scanned count")
+    for entry in files:
+        if not isinstance(entry, dict):
+            raise EvidenceError("staged package file entry is malformed")
+        relative = entry.get("path")
+        if not isinstance(relative, str) or not relative:
+            raise EvidenceError("staged package file entry has no path")
+        path = repo / relative
+        if not path.is_file():
+            raise EvidenceError(f"staged package file is missing from the tree: {relative}")
+        if digest(path) != assert_hex(entry.get("sha256"), "base", "package.file.sha256"):
+            raise EvidenceError(f"staged package file digest mismatch: {relative}")
+    runtime = payload.get("runtime_binary")
+    if not isinstance(runtime, dict):
+        raise EvidenceError("staged package does not describe its runtime binary")
+    runtime_path = repo / str(runtime.get("path") or "")
+    if runtime.get("present") is True:
+        if not runtime_path.is_file():
+            raise EvidenceError("staged package claims a runtime binary that is absent")
+        # Binaries are hashed byte-exactly; the model pin also uses raw bytes.
+        if raw_digest(runtime_path) != assert_hex(
+            runtime.get("sha256"), "base", "package.runtime.sha256"
+        ):
+            raise EvidenceError("staged package runtime binary digest mismatch")
+    elif runtime.get("present") is False:
+        if runtime.get("sha256") is not None:
+            raise EvidenceError("staged package records a digest for an absent binary")
+        build = runtime.get("build_sha256")
+        if build is not None:
+            assert_hex(build, "base", "package.runtime.build_sha256")
+    else:
+        raise EvidenceError("staged package runtime binary presence is not a boolean")
     return {"package": str(item.get("package"))}
 
 
