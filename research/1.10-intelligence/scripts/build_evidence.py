@@ -503,8 +503,23 @@ def _ledger_raw(path: Path) -> bytes:
     return path.read_bytes() if path.is_file() else b""
 
 
-def read_ledger(path: Path) -> list[dict[str, Any]]:
-    raw = _ledger_raw(path)
+def _read_descriptor(descriptor: int) -> bytes:
+    """Read the whole ledger through the locked descriptor.
+
+    Windows mandatory byte-range locks reject a second handle opened while the
+    writer holds the lock, so the writer must not reopen the path to inspect it.
+    """
+    os.lseek(descriptor, 0, os.SEEK_SET)
+    chunks = []
+    while True:
+        chunk = os.read(descriptor, 1 << 20)
+        if not chunk:
+            break
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+def _parse_ledger(raw: bytes, path: Path) -> list[dict[str, Any]]:
     if not raw:
         return []
     if not raw.endswith(b"\n"):
@@ -524,6 +539,10 @@ def read_ledger(path: Path) -> list[dict[str, Any]]:
     return entries
 
 
+def read_ledger(path: Path) -> list[dict[str, Any]]:
+    return _parse_ledger(_ledger_raw(path), path)
+
+
 def append_ledger(path: Path, entries: dict[str, Any] | list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Append records atomically; refuse duplicates of a successful experiment."""
     if isinstance(entries, dict):
@@ -532,8 +551,8 @@ def append_ledger(path: Path, entries: dict[str, Any] | list[dict[str, Any]]) ->
     descriptor = os.open(path, os.O_RDWR | os.O_CREAT | os.O_APPEND, 0o644)
     try:
         portable_lock.lock(descriptor)
-        before = _ledger_raw(path)
-        existing = read_ledger(path)
+        before = _read_descriptor(descriptor)
+        existing = _parse_ledger(before, path)
         succeeded = {entry["experiment_id"] for entry in existing if ledger_success(entry)}
         lines = []
         for offset, entry in enumerate(entries):
@@ -549,10 +568,10 @@ def append_ledger(path: Path, entries: dict[str, Any] | list[dict[str, Any]]) ->
         if lines:
             os.write(descriptor, b"".join(lines))
             os.fsync(descriptor)
-        after = _ledger_raw(path)
+        after = _read_descriptor(descriptor)
         if not after.startswith(before):
             raise LedgerError("run ledger history was modified during the append; refusing to continue")
-        return read_ledger(path)
+        return _parse_ledger(after, path)
     finally:
         portable_lock.unlock(descriptor)
         os.close(descriptor)
