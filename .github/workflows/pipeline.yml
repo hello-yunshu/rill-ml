@@ -345,10 +345,11 @@ jobs:
     # would miss (e.g. tightening trait bounds, deleting enum variants,
     # changing function signatures, removing public fields).
     #
-    # The baseline is read from release-plan.toml so the four Stable crates are
-    # checked against one machine-readable authoritative release. Historical
-    # baselines remain explicit sanity checks below.
-    # individually:
+    # The baseline is read from release-plan.toml. Every Stable crate with a
+    # previously published baseline is checked; `rill-intelligence` is new in
+    # 1.10.0, so its admission is the reviewed api-baseline and 1.10.0 becomes
+    # its authoritative baseline once published. Historical baselines remain
+    # explicit sanity checks below. Crates checked individually:
     #   rill-ml, rill-runtime-protocol, rill-handler-api, rill-runtime
     #
     # `cargo-semver-checks` requires the nightly toolchain to build the

@@ -65,9 +65,10 @@ rill-runtime serve \
 ### 实验开关（1.10.0）
 
 神经增强运行时 `rill-intelligence-runtime` 在 1.10.0 是**默认关闭的实验能力**，稳定安装包不
-包含实验权重。该二进制**不在 Release 资产列表**里（`release-scope.json` 只打包
-`rill-runtime` 的二进制），需要时从源码构建：`cargo build --release -p rill-runtime
---bin rill-intelligence-runtime`。`research/1.10-intelligence/evidence/base/stable-package.json`
+包含实验权重。它是 `rill-runtime` crate 的一个 bin target（`[[bin]]
+rill-intelligence-runtime`，随 crate 源码发布），但**不在 Release 资产列表**里
+（`release-scope.json` 只打包 `rill-runtime` 的二进制），需要时从源码构建：
+`cargo build --release -p rill-runtime --bin rill-intelligence-runtime`。`research/1.10-intelligence/evidence/base/stable-package.json`
 的 `runtime_binary` 因此显式记录 `release_asset: false` 与构建摘要，而不是声称已随包发行。
 
 ```bash
@@ -202,7 +203,8 @@ export RILL_SIGNING_KEY_HEX='<32-byte Ed25519 seed as hex>'
 
 `.github/workflows/pipeline.yml` 在 `workflow_dispatch`（由 `Auto Release` 在 `vX.Y.Z` 标签上触发）时执行完整的发布流程：
 
-1. `cargo package --dry-run` 验证 Stable crate 可发布；
+1. `cargo package --locked --all-features -p <crate>`（带 Stable 依赖 patch）验证每个 Stable
+   crate 可打包，并用 `cargo publish --locked --dry-run` 校验 `rill-ml`；
 2. 为 Stable 平台矩阵编译 `rill-runtime` 二进制，并额外生成 OHOS ARM64
    release-only 资产；
 3. 签名模型包、handler 包与稳定索引；

@@ -92,8 +92,11 @@ start without `--enabled`.
 - Evidence tooling keeps one portable cross-process lock (`fcntl` on POSIX,
   `msvcrt` on Windows) for the run ledger and the Holdout access log, with
   concurrency, timeout and killed-writer regressions. The public API baseline
-  is regenerated and `cargo semver-checks` passes for all stable crates against
-  every historical baseline.
+  is regenerated and `cargo semver-checks` passes for every Stable crate that
+  has a previously published baseline against every historical baseline.
+  `rill-intelligence` is new in 1.10.0: its admission is the reviewed
+  `api-baseline/rill-intelligence.txt`, and 1.10.0 becomes its authoritative
+  baseline once published.
 - `rill-intelligence` is published as a Stable-group dependency crate at the
   shared `1.10.0` version, listed before `rill-runtime` in
   `release-plan.toml` (the list is the publish order). `rill-runtime`'s frozen
@@ -108,11 +111,17 @@ start without `--enabled`.
   only); it is built from source and `stable-package.json` says so explicitly.
 - CI evidence is read from the run for the exact SHA under review, in two
   views: the commit-level status aggregates the six merged workflows' check runs
-  (44 success / 21 skipped for `32d373c`), while the single `CI / Release` run
-  for that SHA reports 21 success / 9 skipped at job level. Skipped jobs
-  (including the scheduled extended fuzz and the protected release jobs) are not
-  passes and are never counted as release evidence; the run id is therefore
-  never quoted without its SHA.
+  (44 success / 21 skipped for `b82e861`), while the single `CI / Release` run
+  for that SHA has 41 jobs: 21 success / 20 skipped. Skipped jobs (including the
+  scheduled extended fuzz and the protected release jobs) are not passes and are
+  never counted as release evidence; the run id is therefore never quoted
+  without its SHA.
+- Pull-request CI is not release evidence: `cargo package dry-run`, the licence
+  collection, PREPARE, PUBLISH and the post-release/public verification jobs are
+  all skipped on `pull_request`, so the 21 successes only show that the CI
+  checks pass. Release evidence additionally requires a `push` run on
+  `headBranch=main` for the merged SHA; release admission does not accept a
+  pull-request run.
 - Private real-data replay is not part of this repository. The Mira and OpenWrt
   diagnostics ran in a private workspace and no measured error value, model or
   record from that data is published here; only the generic method is
