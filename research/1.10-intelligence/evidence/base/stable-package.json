@@ -32,7 +32,7 @@
     "residual-weights.dat"
   ],
   "runtime_binary": {
-    "build_sha256": "dfb2a48d18210ae01a131d964bd4295c4d4122cdbb03d9c22091dd92f277752b",
+    "build_sha256": "b3c1fdbe9c33b2edd1be46254a7397ab17e7fe9300c20c15b5e9d9f27568b611",
     "note": "identity only: the experimental opt-in binary is not a release asset (release-scope.json packages rill-runtime only); the build digest is the generation host's artifact",
     "path": "target/debug/rill-intelligence-runtime",
     "present": false,
@@ -40,5 +40,5 @@
     "sha256": null
   },
   "schema": "rillml-stable-package-v1",
-  "source_sha": "6d01b5d182cd802863ed5ee9178a950b80de5353"
+  "source_sha": "03d0cd5e20429f6c6a5ff0119be6577cbe260531"
 }
