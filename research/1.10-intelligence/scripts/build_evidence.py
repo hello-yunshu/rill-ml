@@ -61,7 +61,8 @@ def sha(path: Path) -> str:
 
 
 def rel(path: Path) -> str:
-    return str(path.resolve().relative_to(REPO.resolve()))
+    """Repository-relative POSIX path, identical on every CI platform."""
+    return path.resolve().relative_to(REPO.resolve()).as_posix()
 
 
 def load(path: Path, default: Any = None) -> Any:
