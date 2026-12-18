@@ -32,11 +32,12 @@
     "residual-weights.dat"
   ],
   "runtime_binary": {
-    "note": "identity only: the runtime binary embeds policy identifiers, so only data files are scanned for shipped weights",
+    "build_sha256": "593be4befdcc72ec963f8c3642e73f7ff7b5a705ed8ca520819e99799bc2ada3",
+    "note": "identity only: the runtime binary embeds policy identifiers, so only data files are scanned for shipped weights; the build digest is the generation host's artifact, not a release asset",
     "path": "target/debug/rill-intelligence-runtime",
-    "present": true,
-    "sha256": "a2f4fc639ea229f126b68d4b9c36bbd7ff8d95ddf10e7047d77a860723e1eb09"
+    "present": false,
+    "sha256": null
   },
   "schema": "rillml-stable-package-v1",
-  "source_sha": "9b969baf7c3df73cdc3b6367592f95307fead2f4"
+  "source_sha": "c91016a8ad57b89af72d976a92b2bdbd64b96d7f"
 }
