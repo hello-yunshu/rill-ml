@@ -20,10 +20,13 @@ class ReleaseScopeTest(unittest.TestCase):
         expected = scope_module.generate(VERSION)
         actual = json.loads((ROOT / "release-scope.json").read_text(encoding="utf-8"))
         self.assertEqual(actual, expected)
-        self.assertEqual(len(actual["stable_crates"]), 4)
+        plan = tomllib.loads((ROOT / "release-plan.toml").read_text())["stable"]
+        self.assertEqual(len(actual["stable_crates"]), len(plan["crates"]))
         self.assertEqual(len(actual["runtime_targets"]), 14)
-        self.assertEqual(len(actual["release_files"]), 26)
+        self.assertEqual(len(actual["release_files"]), 27)
         paths = {item["path"] for item in actual["release_files"]}
+        for crate in plan["crates"]:
+            self.assertIn(f"crates/{crate}-{VERSION}.crate", paths)
         self.assertIn(f"rill-runtime-{VERSION}-ohos-aarch64", paths)
         self.assertIn("ohos-index.json", paths)
         self.assertIn(f"rill-runtime-{VERSION}-macos-aarch64.unsigned.json", paths)
