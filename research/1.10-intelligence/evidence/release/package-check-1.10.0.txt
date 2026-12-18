@@ -1,0 +1,146 @@
+# Release package-check reproduction (workflow package-check job, verification enabled)
+# Generated on 2026-12-18 by running the five Stable crates with the same
+# patch arguments the release workflow uses; cargo package verifies by default.
+# HEAD: 8898af6dc9a1d135192ed656163b9a782c73a0e6
+# Stable crates: rill-handler-api rill-runtime-protocol rill-ml rill-intelligence rill-runtime
+# command: cargo package --locked --all-features -p <crate> <stable patch args>
+===== cargo package -p rill-handler-api =====
+   Packaging rill-handler-api v1.10.0 (/workspace/rill-ml-nsdjxtmt/crates/rill-handler-api)
+warning: patch `rill-intelligence v1.10.0 (/workspace/rill-ml-nsdjxtmt/crates/rill-intelligence)` was not used in the crate graph
+warning: patch `rill-ml v1.10.0 (/workspace/rill-ml-nsdjxtmt)` was not used in the crate graph
+warning: patch `rill-runtime v1.10.0 (/workspace/rill-ml-nsdjxtmt/crates/rill-runtime)` was not used in the crate graph
+warning: patch `rill-runtime-protocol v1.10.0 (/workspace/rill-ml-nsdjxtmt/crates/rill-runtime-protocol)` was not used in the crate graph
+help: Check that the patched package version and available features are compatible
+      with the dependency requirements. If the patch has a different version from
+      what is locked in the Cargo.lock file, run `cargo update` to use the new
+      version. This may also occur with an optional dependency that is not enabled.
+    Packaged 9 files, 18.2KiB (6.9KiB compressed)
+   Verifying rill-handler-api v1.10.0 (/workspace/rill-ml-nsdjxtmt/crates/rill-handler-api)
+warning: patch `rill-handler-api v1.10.0 (/workspace/rill-ml-nsdjxtmt/crates/rill-handler-api)` was not used in the crate graph
+  |
+  = help: perhaps you meant one of the following:
+          	/workspace/rill-ml-nsdjxtmt/target/package/rill-handler-api-1.10.0
+warning: patch `rill-intelligence v1.10.0 (/workspace/rill-ml-nsdjxtmt/crates/rill-intelligence)` was not used in the crate graph
+warning: patch `rill-ml v1.10.0 (/workspace/rill-ml-nsdjxtmt)` was not used in the crate graph
+warning: patch `rill-runtime v1.10.0 (/workspace/rill-ml-nsdjxtmt/crates/rill-runtime)` was not used in the crate graph
+warning: patch `rill-runtime-protocol v1.10.0 (/workspace/rill-ml-nsdjxtmt/crates/rill-runtime-protocol)` was not used in the crate graph
+help: Check that the patched package version and available features are compatible
+      with the dependency requirements. If the patch has a different version from
+      what is locked in the Cargo.lock file, run `cargo update` to use the new
+      version. This may also occur with an optional dependency that is not enabled.
+   Compiling rill-handler-api v1.10.0 (/workspace/rill-ml-nsdjxtmt/target/package/rill-handler-api-1.10.0)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.11s
+===== cargo package -p rill-runtime-protocol =====
+   Packaging rill-runtime-protocol v1.10.0 (/workspace/rill-ml-nsdjxtmt/crates/rill-runtime-protocol)
+warning: patch `rill-handler-api v1.10.0 (/workspace/rill-ml-nsdjxtmt/crates/rill-handler-api)` was not used in the crate graph
+warning: patch `rill-intelligence v1.10.0 (/workspace/rill-ml-nsdjxtmt/crates/rill-intelligence)` was not used in the crate graph
+warning: patch `rill-ml v1.10.0 (/workspace/rill-ml-nsdjxtmt)` was not used in the crate graph
+warning: patch `rill-runtime v1.10.0 (/workspace/rill-ml-nsdjxtmt/crates/rill-runtime)` was not used in the crate graph
+help: Check that the patched package version and available features are compatible
+      with the dependency requirements. If the patch has a different version from
+      what is locked in the Cargo.lock file, run `cargo update` to use the new
+      version. This may also occur with an optional dependency that is not enabled.
+    Updating crates.io index
+    Packaged 31 files, 109.2KiB (25.3KiB compressed)
+   Verifying rill-runtime-protocol v1.10.0 (/workspace/rill-ml-nsdjxtmt/crates/rill-runtime-protocol)
+warning: patch `rill-runtime-protocol v1.10.0 (/workspace/rill-ml-nsdjxtmt/crates/rill-runtime-protocol)` was not used in the crate graph
+  |
+  = help: perhaps you meant one of the following:
+          	/workspace/rill-ml-nsdjxtmt/target/package/rill-runtime-protocol-1.10.0
+warning: patch `rill-handler-api v1.10.0 (/workspace/rill-ml-nsdjxtmt/crates/rill-handler-api)` was not used in the crate graph
+warning: patch `rill-intelligence v1.10.0 (/workspace/rill-ml-nsdjxtmt/crates/rill-intelligence)` was not used in the crate graph
+warning: patch `rill-ml v1.10.0 (/workspace/rill-ml-nsdjxtmt)` was not used in the crate graph
+warning: patch `rill-runtime v1.10.0 (/workspace/rill-ml-nsdjxtmt/crates/rill-runtime)` was not used in the crate graph
+help: Check that the patched package version and available features are compatible
+      with the dependency requirements. If the patch has a different version from
+      what is locked in the Cargo.lock file, run `cargo update` to use the new
+      version. This may also occur with an optional dependency that is not enabled.
+   Compiling rill-runtime-protocol v1.10.0 (/workspace/rill-ml-nsdjxtmt/target/package/rill-runtime-protocol-1.10.0)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.09s
+===== cargo package -p rill-ml =====
+   Packaging rill-ml v1.10.0 (/workspace/rill-ml-nsdjxtmt)
+warning: patch `rill-handler-api v1.10.0 (/workspace/rill-ml-nsdjxtmt/crates/rill-handler-api)` was not used in the crate graph
+warning: patch `rill-intelligence v1.10.0 (/workspace/rill-ml-nsdjxtmt/crates/rill-intelligence)` was not used in the crate graph
+warning: patch `rill-runtime v1.10.0 (/workspace/rill-ml-nsdjxtmt/crates/rill-runtime)` was not used in the crate graph
+warning: patch `rill-runtime-protocol v1.10.0 (/workspace/rill-ml-nsdjxtmt/crates/rill-runtime-protocol)` was not used in the crate graph
+help: Check that the patched package version and available features are compatible
+      with the dependency requirements. If the patch has a different version from
+      what is locked in the Cargo.lock file, run `cargo update` to use the new
+      version. This may also occur with an optional dependency that is not enabled.
+    Updating crates.io index
+    Packaged 204 files, 1.6MiB (416.2KiB compressed)
+   Verifying rill-ml v1.10.0 (/workspace/rill-ml-nsdjxtmt)
+warning: patch `rill-ml v1.10.0 (/workspace/rill-ml-nsdjxtmt)` was not used in the crate graph
+  |
+  = help: perhaps you meant one of the following:
+          	/workspace/rill-ml-nsdjxtmt/target/package/rill-ml-1.10.0
+warning: patch `rill-handler-api v1.10.0 (/workspace/rill-ml-nsdjxtmt/crates/rill-handler-api)` was not used in the crate graph
+warning: patch `rill-intelligence v1.10.0 (/workspace/rill-ml-nsdjxtmt/crates/rill-intelligence)` was not used in the crate graph
+warning: patch `rill-runtime v1.10.0 (/workspace/rill-ml-nsdjxtmt/crates/rill-runtime)` was not used in the crate graph
+warning: patch `rill-runtime-protocol v1.10.0 (/workspace/rill-ml-nsdjxtmt/crates/rill-runtime-protocol)` was not used in the crate graph
+help: Check that the patched package version and available features are compatible
+      with the dependency requirements. If the patch has a different version from
+      what is locked in the Cargo.lock file, run `cargo update` to use the new
+      version. This may also occur with an optional dependency that is not enabled.
+   Compiling libc v0.2.189
+   Compiling syn v2.0.119
+   Compiling serde_json v1.0.157
+   Compiling serde v1.0.230
+   Compiling thiserror-impl v1.0.69
+   Compiling getrandom v0.2.17
+   Compiling rand_core v0.6.4
+   Compiling thiserror v1.0.69
+   Compiling rand_chacha v0.3.1
+   Compiling rand v0.8.8
+   Compiling rill-ml v1.10.0 (/workspace/rill-ml-nsdjxtmt/target/package/rill-ml-1.10.0)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 15.87s
+===== cargo package -p rill-intelligence =====
+   Packaging rill-intelligence v1.10.0 (/workspace/rill-ml-nsdjxtmt/crates/rill-intelligence)
+warning: patch `rill-handler-api v1.10.0 (/workspace/rill-ml-nsdjxtmt/crates/rill-handler-api)` was not used in the crate graph
+warning: patch `rill-ml v1.10.0 (/workspace/rill-ml-nsdjxtmt)` was not used in the crate graph
+warning: patch `rill-runtime v1.10.0 (/workspace/rill-ml-nsdjxtmt/crates/rill-runtime)` was not used in the crate graph
+warning: patch `rill-runtime-protocol v1.10.0 (/workspace/rill-ml-nsdjxtmt/crates/rill-runtime-protocol)` was not used in the crate graph
+help: Check that the patched package version and available features are compatible
+      with the dependency requirements. If the patch has a different version from
+      what is locked in the Cargo.lock file, run `cargo update` to use the new
+      version. This may also occur with an optional dependency that is not enabled.
+    Updating crates.io index
+    Packaged 17 files, 217.1KiB (47.2KiB compressed)
+   Verifying rill-intelligence v1.10.0 (/workspace/rill-ml-nsdjxtmt/crates/rill-intelligence)
+warning: patch `rill-intelligence v1.10.0 (/workspace/rill-ml-nsdjxtmt/crates/rill-intelligence)` was not used in the crate graph
+  |
+  = help: perhaps you meant one of the following:
+          	/workspace/rill-ml-nsdjxtmt/target/package/rill-intelligence-1.10.0
+warning: patch `rill-handler-api v1.10.0 (/workspace/rill-ml-nsdjxtmt/crates/rill-handler-api)` was not used in the crate graph
+warning: patch `rill-ml v1.10.0 (/workspace/rill-ml-nsdjxtmt)` was not used in the crate graph
+warning: patch `rill-runtime v1.10.0 (/workspace/rill-ml-nsdjxtmt/crates/rill-runtime)` was not used in the crate graph
+warning: patch `rill-runtime-protocol v1.10.0 (/workspace/rill-ml-nsdjxtmt/crates/rill-runtime-protocol)` was not used in the crate graph
+help: Check that the patched package version and available features are compatible
+      with the dependency requirements. If the patch has a different version from
+      what is locked in the Cargo.lock file, run `cargo update` to use the new
+      version. This may also occur with an optional dependency that is not enabled.
+   Compiling rill-intelligence v1.10.0 (/workspace/rill-ml-nsdjxtmt/target/package/rill-intelligence-1.10.0)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.19s
+===== cargo package -p rill-runtime =====
+   Packaging rill-runtime v1.10.0 (/workspace/rill-ml-nsdjxtmt/crates/rill-runtime)
+    Updating crates.io index
+    Packaged 30 files, 590.6KiB (127.8KiB compressed)
+   Verifying rill-runtime v1.10.0 (/workspace/rill-ml-nsdjxtmt/crates/rill-runtime)
+    Updating crates.io index
+warning: patch `rill-runtime v1.10.0 (/workspace/rill-ml-nsdjxtmt/crates/rill-runtime)` was not used in the crate graph
+  |
+  = help: perhaps you meant one of the following:
+          	/workspace/rill-ml-nsdjxtmt/target/package/rill-runtime-1.10.0
+   Compiling rill-runtime v1.10.0 (/workspace/rill-ml-nsdjxtmt/target/package/rill-runtime-1.10.0)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 16.24s
+===== cargo publish --locked --dry-run -p rill-ml --features serde =====
+    Updating crates.io index
+   Packaging rill-ml v1.10.0 (/workspace/rill-ml-nsdjxtmt)
+    Updating crates.io index
+    Packaged 204 files, 1.6MiB (416.2KiB compressed)
+   Verifying rill-ml v1.10.0 (/workspace/rill-ml-nsdjxtmt)
+   Compiling rill-ml v1.10.0 (/workspace/rill-ml-nsdjxtmt/target/package/rill-ml-1.10.0)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 7.51s
+   Uploading rill-ml v1.10.0 (/workspace/rill-ml-nsdjxtmt)
+warning: aborting upload due to dry run
+PACKAGE-CHECK: PASS
