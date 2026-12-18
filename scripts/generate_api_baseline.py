@@ -38,6 +38,7 @@ STABLE_CRATES = [
     "rill-ml",
     "rill-runtime-protocol",
     "rill-handler-api",
+    "rill-intelligence",
     "rill-runtime",
 ]
 

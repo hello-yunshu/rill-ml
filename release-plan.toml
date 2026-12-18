@@ -11,6 +11,14 @@ crates = [
   "rill-handler-api",
   "rill-runtime-protocol",
   "rill-ml",
+  # `rill-intelligence` is a Stable-group dependency crate: `rill-runtime`'s
+  # frozen public API names `rill_intelligence::bandit::BanditConfig`, so the
+  # crate must exist on crates.io before `rill-runtime` can be packaged or
+  # published. It therefore sits in the Stable group and is listed before its
+  # consumer (this list is the publish order). 1.10.0 is its first release, so
+  # it has no historical baseline to compare against; the reviewed
+  # `api-baseline/rill-intelligence.txt` is its admission record.
+  "rill-intelligence",
   "rill-runtime",
 ]
 

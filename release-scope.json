@@ -6,6 +6,7 @@
     "rill-handler-api",
     "rill-runtime-protocol",
     "rill-ml",
+    "rill-intelligence",
     "rill-runtime"
   ],
   "adaptive": {
@@ -164,6 +165,11 @@
       "github_release": false
     },
     {
+      "path": "crates/rill-intelligence-1.10.0.crate",
+      "asset_id": "crate:rill-intelligence",
+      "github_release": false
+    },
+    {
       "path": "crates/rill-runtime-1.10.0.crate",
       "asset_id": "crate:rill-runtime",
       "github_release": false
@@ -309,7 +315,7 @@
     ]
   },
   "excluded": [
-    "rill-intelligence and unpublished adaptive runtime entries",
+    "unpublished adaptive runtime entries",
     "new neural model weights and training claims",
     "research artifacts, private data, release tooling caches and Zig public binaries"
   ]

@@ -113,7 +113,7 @@ def generate(version: str) -> dict:
             "conditional": ["openwrt-feed-notification"],
         },
         "excluded": [
-            "rill-intelligence and unpublished adaptive runtime entries",
+            "unpublished adaptive runtime entries",
             "new neural model weights and training claims",
             "research artifacts, private data, release tooling caches and Zig public binaries",
         ],

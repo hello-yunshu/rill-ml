@@ -1,0 +1,836 @@
+pub mod rill_intelligence
+pub mod rill_intelligence::bandit
+pub struct rill_intelligence::bandit::BanditConfig
+pub rill_intelligence::bandit::BanditConfig::lambda: f64
+pub rill_intelligence::bandit::BanditConfig::prior_weights: [f64; 25]
+pub rill_intelligence::bandit::BanditConfig::rho: f64
+pub rill_intelligence::bandit::BanditConfig::time_unit_ms: u64
+impl rill_intelligence::bandit::BanditConfig
+pub fn rill_intelligence::bandit::BanditConfig::validate(&self) -> core::result::Result<(), alloc::string::String>
+impl core::default::Default for rill_intelligence::bandit::BanditConfig
+pub fn rill_intelligence::bandit::BanditConfig::default() -> Self
+pub struct rill_intelligence::bandit::BanditPrediction
+pub rill_intelligence::bandit::BanditPrediction::mean: f64
+pub rill_intelligence::bandit::BanditPrediction::prior: f64
+pub rill_intelligence::bandit::BanditPrediction::residual_mean: f64
+pub rill_intelligence::bandit::BanditPrediction::sigma: f64
+pub struct rill_intelligence::bandit::BanditStateSummary
+pub rill_intelligence::bandit::BanditStateSummary::canonical_bytes: usize
+pub rill_intelligence::bandit::BanditStateSummary::clock_ms: core::option::Option<u64>
+pub rill_intelligence::bandit::BanditStateSummary::state_sha256: alloc::string::String
+pub rill_intelligence::bandit::BanditStateSummary::updates: u64
+pub rill_intelligence::bandit::BanditStateSummary::version: u16
+pub struct rill_intelligence::bandit::BanditUpdateReport
+pub rill_intelligence::bandit::BanditUpdateReport::accepted: bool
+pub rill_intelligence::bandit::BanditUpdateReport::age_ms: u64
+pub rill_intelligence::bandit::BanditUpdateReport::weight: f64
+pub struct rill_intelligence::bandit::DiscountedLinUcb
+impl rill_intelligence::bandit::DiscountedLinUcb
+pub fn rill_intelligence::bandit::DiscountedLinUcb::a_matrix(&self) -> &[alloc::vec::Vec<f64>]
+pub fn rill_intelligence::bandit::DiscountedLinUcb::b_matrix(&self) -> &[alloc::vec::Vec<f64>]
+pub fn rill_intelligence::bandit::DiscountedLinUcb::b_vector(&self) -> &[f64]
+pub fn rill_intelligence::bandit::DiscountedLinUcb::canonical_json(&self) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
+pub fn rill_intelligence::bandit::DiscountedLinUcb::canonical_json_string(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::bandit::DiscountedLinUcb::canonical_sha256(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub const fn rill_intelligence::bandit::DiscountedLinUcb::clock_ms(&self) -> core::option::Option<u64>
+pub const fn rill_intelligence::bandit::DiscountedLinUcb::config(&self) -> &rill_intelligence::bandit::BanditConfig
+pub const fn rill_intelligence::bandit::DiscountedLinUcb::dimension(&self) -> usize
+pub const fn rill_intelligence::bandit::DiscountedLinUcb::last_event_time_ms(&self) -> core::option::Option<u64>
+pub fn rill_intelligence::bandit::DiscountedLinUcb::new(rill_intelligence::bandit::BanditConfig) -> core::result::Result<Self, alloc::string::String>
+pub fn rill_intelligence::bandit::DiscountedLinUcb::predict(&self, &[f64]) -> core::result::Result<rill_intelligence::bandit::BanditPrediction, alloc::string::String>
+pub fn rill_intelligence::bandit::DiscountedLinUcb::predict_at(&self, &[f64], u64) -> core::result::Result<rill_intelligence::bandit::BanditPrediction, alloc::string::String>
+pub fn rill_intelligence::bandit::DiscountedLinUcb::predict_with_prior(&self, &[f64], f64) -> core::result::Result<rill_intelligence::bandit::BanditPrediction, alloc::string::String>
+pub fn rill_intelligence::bandit::DiscountedLinUcb::predict_with_prior_at(&self, &[f64], f64, u64) -> core::result::Result<rill_intelligence::bandit::BanditPrediction, alloc::string::String>
+pub fn rill_intelligence::bandit::DiscountedLinUcb::response_vector(&self) -> &[f64]
+pub fn rill_intelligence::bandit::DiscountedLinUcb::second_moment_matrix(&self) -> &[alloc::vec::Vec<f64>]
+pub const fn rill_intelligence::bandit::DiscountedLinUcb::state_f64_count() -> usize
+pub fn rill_intelligence::bandit::DiscountedLinUcb::summary(&self) -> core::result::Result<rill_intelligence::bandit::BanditStateSummary, alloc::string::String>
+pub fn rill_intelligence::bandit::DiscountedLinUcb::update(&mut self, &[f64], f64, u64, u64) -> core::result::Result<rill_intelligence::bandit::BanditUpdateReport, alloc::string::String>
+pub fn rill_intelligence::bandit::DiscountedLinUcb::update_with_prior(&mut self, &[f64], f64, f64, u64, u64) -> core::result::Result<rill_intelligence::bandit::BanditUpdateReport, alloc::string::String>
+pub const fn rill_intelligence::bandit::DiscountedLinUcb::updates(&self) -> u64
+pub fn rill_intelligence::bandit::DiscountedLinUcb::validate(&self) -> core::result::Result<(), alloc::string::String>
+impl core::default::Default for rill_intelligence::bandit::DiscountedLinUcb
+pub fn rill_intelligence::bandit::DiscountedLinUcb::default() -> Self
+impl<'de> serde_core::de::Deserialize<'de> for rill_intelligence::bandit::DiscountedLinUcb
+pub fn rill_intelligence::bandit::DiscountedLinUcb::deserialize<D>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error> where D: serde_core::de::Deserializer<'de>
+pub const rill_intelligence::bandit::CONTEXT_FEATURES: usize
+pub const rill_intelligence::bandit::MODEL_DIM: usize
+pub const rill_intelligence::bandit::STATE_VERSION: u16
+pub mod rill_intelligence::memory
+pub enum rill_intelligence::memory::MemoryScale
+pub rill_intelligence::memory::MemoryScale::Long
+pub rill_intelligence::memory::MemoryScale::Short
+pub enum rill_intelligence::memory::MemoryUpdateStatus
+pub rill_intelligence::memory::MemoryUpdateStatus::Applied
+pub rill_intelligence::memory::MemoryUpdateStatus::StaleOrder
+pub rill_intelligence::memory::MemoryUpdateStatus::ZeroWeight
+pub struct rill_intelligence::memory::MemoryBucket
+pub rill_intelligence::memory::MemoryBucket::key: rill_intelligence::memory::MemoryKey
+pub rill_intelligence::memory::MemoryBucket::last_epoch: u64
+pub rill_intelligence::memory::MemoryBucket::last_event_time_ms: u64
+pub rill_intelligence::memory::MemoryBucket::last_sequence: u64
+pub rill_intelligence::memory::MemoryBucket::long: rill_intelligence::memory::MemoryScaleState
+pub rill_intelligence::memory::MemoryBucket::observations: u64
+pub rill_intelligence::memory::MemoryBucket::short: rill_intelligence::memory::MemoryScaleState
+pub struct rill_intelligence::memory::MemoryConfig
+pub rill_intelligence::memory::MemoryConfig::long_half_life_ms: u64
+pub rill_intelligence::memory::MemoryConfig::max_buckets: usize
+pub rill_intelligence::memory::MemoryConfig::prior_strength_k: f64
+pub rill_intelligence::memory::MemoryConfig::short_half_life_ms: u64
+impl rill_intelligence::memory::MemoryConfig
+pub fn rill_intelligence::memory::MemoryConfig::validate(&self) -> core::result::Result<(), alloc::string::String>
+impl core::default::Default for rill_intelligence::memory::MemoryConfig
+pub fn rill_intelligence::memory::MemoryConfig::default() -> Self
+pub struct rill_intelligence::memory::MemoryKey
+pub rill_intelligence::memory::MemoryKey::action_id: alloc::string::String
+pub rill_intelligence::memory::MemoryKey::context: u8
+pub struct rill_intelligence::memory::MemoryObservation
+pub rill_intelligence::memory::MemoryObservation::epoch: u64
+pub rill_intelligence::memory::MemoryObservation::event_time_ms: u64
+pub rill_intelligence::memory::MemoryObservation::reward: f64
+pub rill_intelligence::memory::MemoryObservation::sequence: u64
+pub rill_intelligence::memory::MemoryObservation::weight: f64
+impl rill_intelligence::memory::MemoryObservation
+pub fn rill_intelligence::memory::MemoryObservation::new(f64, u64, u64, u64) -> Self
+pub struct rill_intelligence::memory::MemoryPrediction
+pub rill_intelligence::memory::MemoryPrediction::long: rill_intelligence::memory::ScaleEstimate
+pub rill_intelligence::memory::MemoryPrediction::prior: f64
+pub rill_intelligence::memory::MemoryPrediction::short: rill_intelligence::memory::ScaleEstimate
+pub rill_intelligence::memory::MemoryPrediction::value: f64
+pub struct rill_intelligence::memory::MemoryScaleState
+pub rill_intelligence::memory::MemoryScaleState::mean: f64
+pub rill_intelligence::memory::MemoryScaleState::n_eff: f64
+pub struct rill_intelligence::memory::MemoryStateSummary
+pub rill_intelligence::memory::MemoryStateSummary::approximate_memory_bytes: usize
+pub rill_intelligence::memory::MemoryStateSummary::buckets: usize
+pub rill_intelligence::memory::MemoryStateSummary::canonical_bytes: usize
+pub rill_intelligence::memory::MemoryStateSummary::evictions: u64
+pub rill_intelligence::memory::MemoryStateSummary::max_buckets: usize
+pub rill_intelligence::memory::MemoryStateSummary::state_sha256: alloc::string::String
+pub rill_intelligence::memory::MemoryStateSummary::updates: u64
+pub rill_intelligence::memory::MemoryStateSummary::version: u16
+pub struct rill_intelligence::memory::MemoryUpdateReport
+pub rill_intelligence::memory::MemoryUpdateReport::accepted: bool
+pub rill_intelligence::memory::MemoryUpdateReport::evicted: core::option::Option<rill_intelligence::memory::MemoryKey>
+pub rill_intelligence::memory::MemoryUpdateReport::long_n_eff: f64
+pub rill_intelligence::memory::MemoryUpdateReport::short_n_eff: f64
+pub rill_intelligence::memory::MemoryUpdateReport::status: rill_intelligence::memory::MemoryUpdateStatus
+pub struct rill_intelligence::memory::MultiScaleMemory
+impl rill_intelligence::memory::MultiScaleMemory
+pub fn rill_intelligence::memory::MultiScaleMemory::approximate_memory_bytes(&self) -> usize
+pub fn rill_intelligence::memory::MultiScaleMemory::blend_scale(&self, &str, u8, rill_intelligence::memory::MemoryScale, f64, u64) -> core::result::Result<rill_intelligence::memory::ScaleEstimate, alloc::string::String>
+pub fn rill_intelligence::memory::MultiScaleMemory::buckets(&self) -> &[rill_intelligence::memory::MemoryBucket]
+pub fn rill_intelligence::memory::MultiScaleMemory::canonical_json(&self) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
+pub fn rill_intelligence::memory::MultiScaleMemory::canonical_json_string(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::memory::MultiScaleMemory::canonical_sha256(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub const fn rill_intelligence::memory::MultiScaleMemory::config(&self) -> &rill_intelligence::memory::MemoryConfig
+pub const fn rill_intelligence::memory::MultiScaleMemory::evictions(&self) -> u64
+pub fn rill_intelligence::memory::MultiScaleMemory::fused_mean(&self, &str, u8, f64, u64) -> core::result::Result<f64, alloc::string::String>
+pub fn rill_intelligence::memory::MultiScaleMemory::get(&self, &str, u8) -> core::option::Option<&rill_intelligence::memory::MemoryBucket>
+pub fn rill_intelligence::memory::MultiScaleMemory::is_empty(&self) -> bool
+pub fn rill_intelligence::memory::MultiScaleMemory::len(&self) -> usize
+pub fn rill_intelligence::memory::MultiScaleMemory::new(rill_intelligence::memory::MemoryConfig) -> core::result::Result<Self, alloc::string::String>
+pub fn rill_intelligence::memory::MultiScaleMemory::observe(&mut self, &str, u8, rill_intelligence::memory::MemoryObservation) -> core::result::Result<rill_intelligence::memory::MemoryUpdateReport, alloc::string::String>
+pub fn rill_intelligence::memory::MultiScaleMemory::predict(&self, &str, u8, f64, u64) -> core::result::Result<rill_intelligence::memory::MemoryPrediction, alloc::string::String>
+pub fn rill_intelligence::memory::MultiScaleMemory::state_f64_count(&self) -> usize
+pub fn rill_intelligence::memory::MultiScaleMemory::summary(&self) -> core::result::Result<rill_intelligence::memory::MemoryStateSummary, alloc::string::String>
+pub fn rill_intelligence::memory::MultiScaleMemory::update(&mut self, &str, u8, f64, u64, u64, u64) -> core::result::Result<rill_intelligence::memory::MemoryUpdateReport, alloc::string::String>
+pub const fn rill_intelligence::memory::MultiScaleMemory::updates(&self) -> u64
+pub fn rill_intelligence::memory::MultiScaleMemory::validate(&self) -> core::result::Result<(), alloc::string::String>
+impl core::default::Default for rill_intelligence::memory::MultiScaleMemory
+pub fn rill_intelligence::memory::MultiScaleMemory::default() -> Self
+impl<'de> serde_core::de::Deserialize<'de> for rill_intelligence::memory::MultiScaleMemory
+pub fn rill_intelligence::memory::MultiScaleMemory::deserialize<D>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error> where D: serde_core::de::Deserializer<'de>
+pub struct rill_intelligence::memory::ScaleEstimate
+pub rill_intelligence::memory::ScaleEstimate::local_mean: core::option::Option<f64>
+pub rill_intelligence::memory::ScaleEstimate::n_eff: f64
+pub rill_intelligence::memory::ScaleEstimate::rho: f64
+pub rill_intelligence::memory::ScaleEstimate::scale: rill_intelligence::memory::MemoryScale
+pub rill_intelligence::memory::ScaleEstimate::value: f64
+pub rill_intelligence::memory::ScaleEstimate::weight: f64
+pub const rill_intelligence::memory::MAX_ACTION_ID_BYTES: usize
+pub const rill_intelligence::memory::MAX_BUCKETS: usize
+pub const rill_intelligence::memory::STATE_VERSION: u16
+pub mod rill_intelligence::neural
+pub mod rill_intelligence::neural::canonical
+pub fn rill_intelligence::neural::canonical::canonical_json<T: serde_core::ser::Serialize + ?core::marker::Sized>(&T) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
+pub fn rill_intelligence::neural::canonical::canonical_json_string<T: serde_core::ser::Serialize + ?core::marker::Sized>(&T) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::canonical::sha256_hex(&[u8]) -> alloc::string::String
+pub mod rill_intelligence::neural::common
+pub enum rill_intelligence::neural::common::UpdateOutcome
+pub rill_intelligence::neural::common::UpdateOutcome::Accepted
+pub rill_intelligence::neural::common::UpdateOutcome::Accepted::effective_weight: f64
+pub rill_intelligence::neural::common::UpdateOutcome::Accepted::step: u64
+pub rill_intelligence::neural::common::UpdateOutcome::NoTarget
+pub rill_intelligence::neural::common::UpdateOutcome::ZeroWeight
+pub struct rill_intelligence::neural::common::AdaGrad
+pub rill_intelligence::neural::common::AdaGrad::accepted_steps: u64
+pub rill_intelligence::neural::common::AdaGrad::accumulators: alloc::vec::Vec<f64>
+impl rill_intelligence::neural::common::AdaGrad
+pub fn rill_intelligence::neural::common::AdaGrad::digest(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::common::AdaGrad::new(usize) -> Self
+pub fn rill_intelligence::neural::common::AdaGrad::step(&mut self, &mut [f64], &[f64], &rill_intelligence::neural::common::OptimizerConfig) -> core::result::Result<u64, alloc::string::String>
+pub fn rill_intelligence::neural::common::AdaGrad::validate_len(&self, usize) -> core::result::Result<(), alloc::string::String>
+pub struct rill_intelligence::neural::common::OptimizerConfig
+pub rill_intelligence::neural::common::OptimizerConfig::epsilon: f64
+pub rill_intelligence::neural::common::OptimizerConfig::global_clip_norm: f64
+pub rill_intelligence::neural::common::OptimizerConfig::huber_delta: f64
+pub rill_intelligence::neural::common::OptimizerConfig::learning_rate: f64
+impl rill_intelligence::neural::common::OptimizerConfig
+pub fn rill_intelligence::neural::common::OptimizerConfig::validate(&self) -> core::result::Result<(), alloc::string::String>
+impl core::default::Default for rill_intelligence::neural::common::OptimizerConfig
+pub fn rill_intelligence::neural::common::OptimizerConfig::default() -> Self
+pub struct rill_intelligence::neural::common::TrainEpochReport
+pub rill_intelligence::neural::common::TrainEpochReport::accepted_samples: usize
+pub rill_intelligence::neural::common::TrainEpochReport::accepted_steps: u64
+pub rill_intelligence::neural::common::TrainEpochReport::mean_loss: f64
+pub rill_intelligence::neural::common::TrainEpochReport::no_target_samples: usize
+pub rill_intelligence::neural::common::TrainEpochReport::rejected_samples: usize
+pub rill_intelligence::neural::common::TrainEpochReport::samples: usize
+pub rill_intelligence::neural::common::TrainEpochReport::steps_this_epoch: u64
+pub rill_intelligence::neural::common::TrainEpochReport::zero_weight_samples: usize
+pub const rill_intelligence::neural::common::INPUT_DIM: usize
+pub fn rill_intelligence::neural::common::huber(f64, f64) -> f64
+pub fn rill_intelligence::neural::common::huber_derivative(f64, f64) -> f64
+pub fn rill_intelligence::neural::common::require_finite_slice(&[f64], &str) -> core::result::Result<(), alloc::string::String>
+pub fn rill_intelligence::neural::common::sigmoid(f64) -> f64
+pub mod rill_intelligence::neural::history
+pub enum rill_intelligence::neural::history::TimeEncoding
+pub rill_intelligence::neural::history::TimeEncoding::Linear
+pub rill_intelligence::neural::history::TimeEncoding::Log65
+pub struct rill_intelligence::neural::history::HistoryEvent
+pub rill_intelligence::neural::history::HistoryEvent::arrival_lag_ms: u64
+pub rill_intelligence::neural::history::HistoryEvent::candidate_id: core::option::Option<alloc::string::String>
+pub rill_intelligence::neural::history::HistoryEvent::features: [f64; 24]
+pub rill_intelligence::neural::history::HistoryEvent::outcome: core::option::Option<rill_intelligence::neural::history::HistoryOutcome>
+pub rill_intelligence::neural::history::HistoryEvent::probe: bool
+pub rill_intelligence::neural::history::HistoryEvent::serial: u64
+pub rill_intelligence::neural::history::HistoryEvent::time_ms: u64
+impl rill_intelligence::neural::history::HistoryEvent
+pub fn rill_intelligence::neural::history::HistoryEvent::is_feedback(&self) -> bool
+pub struct rill_intelligence::neural::history::HistoryOutcome
+pub rill_intelligence::neural::history::HistoryOutcome::cost: f64
+pub rill_intelligence::neural::history::HistoryOutcome::latency: f64
+pub rill_intelligence::neural::history::HistoryOutcome::quality: f64
+pub rill_intelligence::neural::history::HistoryOutcome::sla_timeout: bool
+pub rill_intelligence::neural::history::HistoryOutcome::utility: f64
+impl rill_intelligence::neural::history::HistoryOutcome
+pub fn rill_intelligence::neural::history::HistoryOutcome::validate(&self) -> core::result::Result<(), alloc::string::String>
+pub struct rill_intelligence::neural::history::HistorySelection
+impl rill_intelligence::neural::history::HistorySelection
+pub fn rill_intelligence::neural::history::HistorySelection::digest(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::history::HistorySelection::history_revision(&self) -> u64
+pub fn rill_intelligence::neural::history::HistorySelection::new() -> Self
+pub fn rill_intelligence::neural::history::HistorySelection::observed_len(&self) -> usize
+pub fn rill_intelligence::neural::history::HistorySelection::recent_len(&self) -> usize
+pub fn rill_intelligence::neural::history::HistorySelection::record_decision(&mut self, u64, core::option::Option<&str>, &[f64], bool) -> core::result::Result<u64, alloc::string::String>
+pub fn rill_intelligence::neural::history::HistorySelection::record_feedback(&mut self, u64, u64, core::option::Option<&str>, &[f64], bool, rill_intelligence::neural::history::HistoryOutcome) -> core::result::Result<u64, alloc::string::String>
+pub fn rill_intelligence::neural::history::HistorySelection::select_events(&self, core::option::Option<&str>, &[f64], bool) -> core::result::Result<alloc::vec::Vec<rill_intelligence::neural::history::HistoryEvent>, alloc::string::String>
+pub fn rill_intelligence::neural::history::HistorySelection::tokens(&self, u64, u64, core::option::Option<&str>, &[f64]) -> core::result::Result<alloc::vec::Vec<rill_intelligence::neural::history::Token>, alloc::string::String>
+pub fn rill_intelligence::neural::history::HistorySelection::tokens_with_mode(&self, u64, u64, core::option::Option<&str>, &[f64], bool) -> core::result::Result<alloc::vec::Vec<rill_intelligence::neural::history::Token>, alloc::string::String>
+pub fn rill_intelligence::neural::history::HistorySelection::validate(&self) -> core::result::Result<(), alloc::string::String>
+pub fn rill_intelligence::neural::history::HistorySelection::with_time_encoding(self, rill_intelligence::neural::history::TimeEncoding) -> Self
+impl core::default::Default for rill_intelligence::neural::history::HistorySelection
+pub fn rill_intelligence::neural::history::HistorySelection::default() -> Self
+pub struct rill_intelligence::neural::history::Token(pub [f64; 36])
+impl rill_intelligence::neural::history::Token
+pub fn rill_intelligence::neural::history::Token::as_slice(&self) -> &[f64]
+pub fn rill_intelligence::neural::history::Token::from_slice(&[f64]) -> core::result::Result<Self, alloc::string::String>
+pub fn rill_intelligence::neural::history::Token::from_vec(alloc::vec::Vec<f64>) -> core::result::Result<Self, alloc::string::String>
+pub fn rill_intelligence::neural::history::Token::query(u64, core::option::Option<&str>, &[f64]) -> core::result::Result<Self, alloc::string::String>
+pub fn rill_intelligence::neural::history::Token::to_vec(&self) -> alloc::vec::Vec<f64>
+pub fn rill_intelligence::neural::history::Token::zeros() -> Self
+impl core::convert::AsRef<[f64]> for rill_intelligence::neural::history::Token
+pub fn rill_intelligence::neural::history::Token::as_ref(&self) -> &[f64]
+impl core::convert::From<rill_intelligence::neural::history::Token> for alloc::vec::Vec<f64>
+pub fn alloc::vec::Vec<f64>::from(rill_intelligence::neural::history::Token) -> Self
+impl core::convert::TryFrom<alloc::vec::Vec<f64>> for rill_intelligence::neural::history::Token
+pub type rill_intelligence::neural::history::Token::Error = alloc::string::String
+pub fn rill_intelligence::neural::history::Token::try_from(alloc::vec::Vec<f64>) -> core::result::Result<Self, Self::Error>
+pub const rill_intelligence::neural::history::EXTRA_OBSERVATION_LIMIT: usize
+pub const rill_intelligence::neural::history::MAX_HISTORY_TOKENS: usize
+pub const rill_intelligence::neural::history::MAX_TOKENS_WITH_QUERY: usize
+pub const rill_intelligence::neural::history::OBSERVED_LIMIT: usize
+pub const rill_intelligence::neural::history::RECENT_LIMIT: usize
+pub const rill_intelligence::neural::history::TOKEN_DIM: usize
+pub type rill_intelligence::neural::history::HistoryTokenBuilder = rill_intelligence::neural::history::HistorySelection
+pub mod rill_intelligence::neural::mlp
+pub struct rill_intelligence::neural::mlp::MultiHeadMlp
+impl rill_intelligence::neural::mlp::MultiHeadMlp
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::accepted_steps(&self) -> u64
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::load_vec(&mut self, &[f64]) -> core::result::Result<(), alloc::string::String>
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::model_digest(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::model_json(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::new(u64) -> core::result::Result<Self, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::optimizer(&self) -> &rill_intelligence::neural::common::AdaGrad
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::optimizer_digest(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::optimizer_json(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::parameter_count(&self) -> usize
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::parameters_digest(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::parameters_json(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::predict(&self, &[f64]) -> core::result::Result<rill_intelligence::neural::mlp::MultiHeadPrediction, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::state_digest(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::to_vec(&self) -> alloc::vec::Vec<f64>
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::train_epoch(&mut self, &[rill_intelligence::neural::mlp::MultiHeadSample]) -> core::result::Result<rill_intelligence::neural::common::TrainEpochReport, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::train_one(&mut self, &[f64], &rill_intelligence::neural::mlp::MultiHeadTargets, f64) -> core::result::Result<rill_intelligence::neural::common::UpdateOutcome, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::validate(&self) -> core::result::Result<(), alloc::string::String>
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::with_config(u64, rill_intelligence::neural::common::OptimizerConfig) -> core::result::Result<Self, alloc::string::String>
+pub struct rill_intelligence::neural::mlp::MultiHeadPrediction
+pub rill_intelligence::neural::mlp::MultiHeadPrediction::cost: f64
+pub rill_intelligence::neural::mlp::MultiHeadPrediction::latency: f64
+pub rill_intelligence::neural::mlp::MultiHeadPrediction::quality: f64
+pub rill_intelligence::neural::mlp::MultiHeadPrediction::timeout: f64
+pub struct rill_intelligence::neural::mlp::MultiHeadSample
+pub rill_intelligence::neural::mlp::MultiHeadSample::features: alloc::vec::Vec<f64>
+pub rill_intelligence::neural::mlp::MultiHeadSample::targets: rill_intelligence::neural::mlp::MultiHeadTargets
+pub rill_intelligence::neural::mlp::MultiHeadSample::weight: f64
+pub struct rill_intelligence::neural::mlp::MultiHeadTargets
+pub rill_intelligence::neural::mlp::MultiHeadTargets::cost: core::option::Option<f64>
+pub rill_intelligence::neural::mlp::MultiHeadTargets::latency: core::option::Option<f64>
+pub rill_intelligence::neural::mlp::MultiHeadTargets::quality: core::option::Option<f64>
+pub rill_intelligence::neural::mlp::MultiHeadTargets::timeout: core::option::Option<bool>
+impl rill_intelligence::neural::mlp::MultiHeadTargets
+pub const fn rill_intelligence::neural::mlp::MultiHeadTargets::new(core::option::Option<f64>, core::option::Option<f64>, core::option::Option<f64>, core::option::Option<bool>) -> Self
+pub const fn rill_intelligence::neural::mlp::MultiHeadTargets::none() -> Self
+impl core::default::Default for rill_intelligence::neural::mlp::MultiHeadTargets
+pub fn rill_intelligence::neural::mlp::MultiHeadTargets::default() -> Self
+pub struct rill_intelligence::neural::mlp::ResidualSample
+pub rill_intelligence::neural::mlp::ResidualSample::features: alloc::vec::Vec<f64>
+pub rill_intelligence::neural::mlp::ResidualSample::residual_target: f64
+pub rill_intelligence::neural::mlp::ResidualSample::weight: f64
+pub struct rill_intelligence::neural::mlp::ScalarSample
+pub rill_intelligence::neural::mlp::ScalarSample::features: alloc::vec::Vec<f64>
+pub rill_intelligence::neural::mlp::ScalarSample::target: f64
+pub rill_intelligence::neural::mlp::ScalarSample::weight: f64
+pub struct rill_intelligence::neural::mlp::TinyMlp
+impl rill_intelligence::neural::mlp::TinyMlp
+pub fn rill_intelligence::neural::mlp::TinyMlp::accepted_steps(&self) -> u64
+pub fn rill_intelligence::neural::mlp::TinyMlp::config(&self) -> &rill_intelligence::neural::common::OptimizerConfig
+pub fn rill_intelligence::neural::mlp::TinyMlp::hidden(&self) -> usize
+pub fn rill_intelligence::neural::mlp::TinyMlp::load_vec(&mut self, &[f64]) -> core::result::Result<(), alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::model_digest(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::model_json(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::new(usize, u64) -> core::result::Result<Self, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::optimizer(&self) -> &rill_intelligence::neural::common::AdaGrad
+pub fn rill_intelligence::neural::mlp::TinyMlp::optimizer_digest(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::optimizer_json(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::parameter_count(&self) -> usize
+pub fn rill_intelligence::neural::mlp::TinyMlp::parameters_digest(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::parameters_json(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::predict(&self, &[f64]) -> core::result::Result<f64, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::set_output_limit(&mut self, f64) -> core::result::Result<(), alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::state_digest(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::to_vec(&self) -> alloc::vec::Vec<f64>
+pub fn rill_intelligence::neural::mlp::TinyMlp::train_batch(&mut self, &[rill_intelligence::neural::mlp::ScalarSample]) -> core::result::Result<rill_intelligence::neural::common::TrainEpochReport, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::train_epoch(&mut self, &[rill_intelligence::neural::mlp::ScalarSample]) -> core::result::Result<rill_intelligence::neural::common::TrainEpochReport, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::train_one(&mut self, &[f64], f64, f64) -> core::result::Result<rill_intelligence::neural::common::UpdateOutcome, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::train_residual_epoch(&mut self, &[rill_intelligence::neural::mlp::ResidualSample]) -> core::result::Result<rill_intelligence::neural::common::TrainEpochReport, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::train_residual_one(&mut self, &[f64], f64, f64) -> core::result::Result<rill_intelligence::neural::common::UpdateOutcome, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::validate(&self) -> core::result::Result<(), alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::with_config(usize, u64, rill_intelligence::neural::common::OptimizerConfig) -> core::result::Result<Self, alloc::string::String>
+pub const rill_intelligence::neural::mlp::MULTI_HEAD_LOSS_WEIGHTS: [f64; 4]
+pub const rill_intelligence::neural::mlp::TINY_OUTPUT_LIMIT: f64
+pub mod rill_intelligence::neural::pending
+pub struct rill_intelligence::neural::pending::PendingDecision
+pub rill_intelligence::neural::pending::PendingDecision::encoder_digest: alloc::string::String
+pub rill_intelligence::neural::pending::PendingDecision::latent: rill_intelligence::neural::temporal::DecisionLatent
+pub rill_intelligence::neural::pending::PendingDecision::receipt_id: alloc::string::String
+pub struct rill_intelligence::neural::pending::PendingLatentCache
+impl rill_intelligence::neural::pending::PendingLatentCache
+pub fn rill_intelligence::neural::pending::PendingLatentCache::capacity(&self) -> usize
+pub fn rill_intelligence::neural::pending::PendingLatentCache::complete_reward(&mut self, &str, f64, f64, &str, &mut rill_intelligence::neural::temporal::OnlineHead) -> core::result::Result<rill_intelligence::neural::common::UpdateOutcome, alloc::string::String>
+pub fn rill_intelligence::neural::pending::PendingLatentCache::contains(&self, &str) -> bool
+pub fn rill_intelligence::neural::pending::PendingLatentCache::digest(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::pending::PendingLatentCache::get(&self, &str) -> core::option::Option<&rill_intelligence::neural::pending::PendingDecision>
+pub fn rill_intelligence::neural::pending::PendingLatentCache::insert(&mut self, &str, rill_intelligence::neural::temporal::DecisionLatent, impl core::convert::Into<alloc::string::String>) -> core::result::Result<(), alloc::string::String>
+pub fn rill_intelligence::neural::pending::PendingLatentCache::is_empty(&self) -> bool
+pub fn rill_intelligence::neural::pending::PendingLatentCache::len(&self) -> usize
+pub fn rill_intelligence::neural::pending::PendingLatentCache::new(usize) -> core::result::Result<Self, alloc::string::String>
+pub fn rill_intelligence::neural::pending::PendingLatentCache::remove(&mut self, &str) -> core::result::Result<rill_intelligence::neural::pending::PendingDecision, alloc::string::String>
+pub fn rill_intelligence::neural::pending::PendingLatentCache::validate(&self) -> core::result::Result<(), alloc::string::String>
+impl core::default::Default for rill_intelligence::neural::pending::PendingLatentCache
+pub fn rill_intelligence::neural::pending::PendingLatentCache::default() -> Self
+pub const rill_intelligence::neural::pending::DEFAULT_MAX_PENDING: usize
+pub mod rill_intelligence::neural::temporal
+pub enum rill_intelligence::neural::temporal::PoolMode
+pub rill_intelligence::neural::temporal::PoolMode::LastHistory
+pub rill_intelligence::neural::temporal::PoolMode::Mean
+pub rill_intelligence::neural::temporal::PoolMode::Query
+pub struct rill_intelligence::neural::temporal::DecisionLatent
+pub rill_intelligence::neural::temporal::DecisionLatent::prior: f64
+pub rill_intelligence::neural::temporal::DecisionLatent::values: [f64; 16]
+impl rill_intelligence::neural::temporal::DecisionLatent
+pub fn rill_intelligence::neural::temporal::DecisionLatent::new([f64; 16], f64) -> core::result::Result<Self, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::DecisionLatent::validate(&self) -> core::result::Result<(), alloc::string::String>
+pub struct rill_intelligence::neural::temporal::OnlineHead
+impl rill_intelligence::neural::temporal::OnlineHead
+pub fn rill_intelligence::neural::temporal::OnlineHead::accepted_steps(&self) -> u64
+pub fn rill_intelligence::neural::temporal::OnlineHead::new(u64, rill_intelligence::neural::common::OptimizerConfig) -> core::result::Result<Self, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::OnlineHead::optimizer(&self) -> &rill_intelligence::neural::common::AdaGrad
+pub fn rill_intelligence::neural::temporal::OnlineHead::optimizer_json(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::OnlineHead::parameter_count(&self) -> usize
+pub fn rill_intelligence::neural::temporal::OnlineHead::parameters_json(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::OnlineHead::predict(&self, &rill_intelligence::neural::temporal::DecisionLatent) -> core::result::Result<f64, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::OnlineHead::predict_reward(&self, &rill_intelligence::neural::temporal::DecisionLatent) -> core::result::Result<f64, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::OnlineHead::state_digest(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::OnlineHead::train_residual_one(&mut self, &rill_intelligence::neural::temporal::DecisionLatent, f64, f64) -> core::result::Result<rill_intelligence::neural::common::UpdateOutcome, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::OnlineHead::train_reward_one(&mut self, &rill_intelligence::neural::temporal::DecisionLatent, f64, f64) -> core::result::Result<rill_intelligence::neural::common::UpdateOutcome, alloc::string::String>
+pub struct rill_intelligence::neural::temporal::TemporalConfig
+pub rill_intelligence::neural::temporal::TemporalConfig::layer_norm_epsilon: f64
+pub rill_intelligence::neural::temporal::TemporalConfig::optimizer: rill_intelligence::neural::common::OptimizerConfig
+pub rill_intelligence::neural::temporal::TemporalConfig::output_limit: f64
+pub rill_intelligence::neural::temporal::TemporalConfig::use_fixed_positions: bool
+impl rill_intelligence::neural::temporal::TemporalConfig
+pub fn rill_intelligence::neural::temporal::TemporalConfig::validate(&self) -> core::result::Result<(), alloc::string::String>
+impl core::default::Default for rill_intelligence::neural::temporal::TemporalConfig
+pub fn rill_intelligence::neural::temporal::TemporalConfig::default() -> Self
+pub struct rill_intelligence::neural::temporal::TemporalEncoding
+pub rill_intelligence::neural::temporal::TemporalEncoding::last_history: [f64; 16]
+pub rill_intelligence::neural::temporal::TemporalEncoding::mean: [f64; 16]
+pub rill_intelligence::neural::temporal::TemporalEncoding::query: [f64; 16]
+pub struct rill_intelligence::neural::temporal::TemporalSample
+pub rill_intelligence::neural::temporal::TemporalSample::target: f64
+pub rill_intelligence::neural::temporal::TemporalSample::tokens: alloc::vec::Vec<alloc::vec::Vec<f64>>
+pub rill_intelligence::neural::temporal::TemporalSample::weight: f64
+pub struct rill_intelligence::neural::temporal::TemporalTinyTransformer
+impl rill_intelligence::neural::temporal::TemporalTinyTransformer
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::accepted_steps(&self) -> u64
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::config(&self) -> &rill_intelligence::neural::temporal::TemporalConfig
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::decision_latent<T: core::convert::AsRef<[f64]>>(&self, &[T], f64) -> core::result::Result<rill_intelligence::neural::temporal::DecisionLatent, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::encode<T: core::convert::AsRef<[f64]>>(&self, &[T]) -> core::result::Result<rill_intelligence::neural::temporal::TemporalEncoding, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::encode_all<T: core::convert::AsRef<[f64]>>(&self, &[T]) -> core::result::Result<alloc::vec::Vec<[f64; 16]>, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::encoder_digest(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::encoder_parameter_count(&self) -> usize
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::load_parameters(&mut self, &[f64]) -> core::result::Result<(), alloc::string::String>
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::model_json(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::new(u64) -> core::result::Result<Self, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::online_head(&self) -> core::result::Result<rill_intelligence::neural::temporal::OnlineHead, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::optimizer(&self) -> &rill_intelligence::neural::common::AdaGrad
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::optimizer_digest(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::optimizer_json(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::parameter_count(&self) -> usize
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::parameters(&self) -> &[f64]
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::parameters_digest(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::parameters_json(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::pooled_latent<T: core::convert::AsRef<[f64]>>(&self, &[T], rill_intelligence::neural::temporal::PoolMode) -> core::result::Result<[f64; 16], alloc::string::String>
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::predict<T: core::convert::AsRef<[f64]>>(&self, &[T]) -> core::result::Result<f64, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::predict_tokens(&self, &[rill_intelligence::neural::history::Token]) -> core::result::Result<f64, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::state_digest(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::train_epoch(&mut self, &[rill_intelligence::neural::temporal::TemporalSample]) -> core::result::Result<rill_intelligence::neural::common::TrainEpochReport, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::train_one<T: core::convert::AsRef<[f64]>>(&mut self, &[T], f64, f64) -> core::result::Result<rill_intelligence::neural::common::UpdateOutcome, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::train_residual_one<T: core::convert::AsRef<[f64]>>(&mut self, &[T], f64, f64) -> core::result::Result<rill_intelligence::neural::common::UpdateOutcome, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::validate(&self) -> core::result::Result<(), alloc::string::String>
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::with_config(u64, rill_intelligence::neural::temporal::TemporalConfig) -> core::result::Result<Self, alloc::string::String>
+pub const rill_intelligence::neural::temporal::ENCODER_PARAMETER_COUNT: usize
+pub const rill_intelligence::neural::temporal::FFN_DIM: usize
+pub const rill_intelligence::neural::temporal::HEADS: usize
+pub const rill_intelligence::neural::temporal::HEAD_DIM: usize
+pub const rill_intelligence::neural::temporal::HEAD_PARAMETER_COUNT: usize
+pub const rill_intelligence::neural::temporal::MAX_SEQ_LEN: usize
+pub const rill_intelligence::neural::temporal::MODEL_DIM: usize
+pub const rill_intelligence::neural::temporal::PARAMETER_COUNT: usize
+pub type rill_intelligence::neural::temporal::SslParameters = (alloc::vec::Vec<f64>, alloc::vec::Vec<f64>, alloc::vec::Vec<f64>)
+pub enum rill_intelligence::neural::PoolMode
+pub rill_intelligence::neural::PoolMode::LastHistory
+pub rill_intelligence::neural::PoolMode::Mean
+pub rill_intelligence::neural::PoolMode::Query
+pub enum rill_intelligence::neural::UpdateOutcome
+pub rill_intelligence::neural::UpdateOutcome::Accepted
+pub rill_intelligence::neural::UpdateOutcome::Accepted::effective_weight: f64
+pub rill_intelligence::neural::UpdateOutcome::Accepted::step: u64
+pub rill_intelligence::neural::UpdateOutcome::NoTarget
+pub rill_intelligence::neural::UpdateOutcome::ZeroWeight
+pub struct rill_intelligence::neural::AdaGrad
+pub rill_intelligence::neural::AdaGrad::accepted_steps: u64
+pub rill_intelligence::neural::AdaGrad::accumulators: alloc::vec::Vec<f64>
+impl rill_intelligence::neural::common::AdaGrad
+pub fn rill_intelligence::neural::common::AdaGrad::digest(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::common::AdaGrad::new(usize) -> Self
+pub fn rill_intelligence::neural::common::AdaGrad::step(&mut self, &mut [f64], &[f64], &rill_intelligence::neural::common::OptimizerConfig) -> core::result::Result<u64, alloc::string::String>
+pub fn rill_intelligence::neural::common::AdaGrad::validate_len(&self, usize) -> core::result::Result<(), alloc::string::String>
+pub struct rill_intelligence::neural::DecisionLatent
+pub rill_intelligence::neural::DecisionLatent::prior: f64
+pub rill_intelligence::neural::DecisionLatent::values: [f64; 16]
+impl rill_intelligence::neural::temporal::DecisionLatent
+pub fn rill_intelligence::neural::temporal::DecisionLatent::new([f64; 16], f64) -> core::result::Result<Self, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::DecisionLatent::validate(&self) -> core::result::Result<(), alloc::string::String>
+pub struct rill_intelligence::neural::HistoryEvent
+pub rill_intelligence::neural::HistoryEvent::arrival_lag_ms: u64
+pub rill_intelligence::neural::HistoryEvent::candidate_id: core::option::Option<alloc::string::String>
+pub rill_intelligence::neural::HistoryEvent::features: [f64; 24]
+pub rill_intelligence::neural::HistoryEvent::outcome: core::option::Option<rill_intelligence::neural::history::HistoryOutcome>
+pub rill_intelligence::neural::HistoryEvent::probe: bool
+pub rill_intelligence::neural::HistoryEvent::serial: u64
+pub rill_intelligence::neural::HistoryEvent::time_ms: u64
+impl rill_intelligence::neural::history::HistoryEvent
+pub fn rill_intelligence::neural::history::HistoryEvent::is_feedback(&self) -> bool
+pub struct rill_intelligence::neural::HistoryOutcome
+pub rill_intelligence::neural::HistoryOutcome::cost: f64
+pub rill_intelligence::neural::HistoryOutcome::latency: f64
+pub rill_intelligence::neural::HistoryOutcome::quality: f64
+pub rill_intelligence::neural::HistoryOutcome::sla_timeout: bool
+pub rill_intelligence::neural::HistoryOutcome::utility: f64
+impl rill_intelligence::neural::history::HistoryOutcome
+pub fn rill_intelligence::neural::history::HistoryOutcome::validate(&self) -> core::result::Result<(), alloc::string::String>
+pub struct rill_intelligence::neural::HistorySelection
+impl rill_intelligence::neural::history::HistorySelection
+pub fn rill_intelligence::neural::history::HistorySelection::digest(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::history::HistorySelection::history_revision(&self) -> u64
+pub fn rill_intelligence::neural::history::HistorySelection::new() -> Self
+pub fn rill_intelligence::neural::history::HistorySelection::observed_len(&self) -> usize
+pub fn rill_intelligence::neural::history::HistorySelection::recent_len(&self) -> usize
+pub fn rill_intelligence::neural::history::HistorySelection::record_decision(&mut self, u64, core::option::Option<&str>, &[f64], bool) -> core::result::Result<u64, alloc::string::String>
+pub fn rill_intelligence::neural::history::HistorySelection::record_feedback(&mut self, u64, u64, core::option::Option<&str>, &[f64], bool, rill_intelligence::neural::history::HistoryOutcome) -> core::result::Result<u64, alloc::string::String>
+pub fn rill_intelligence::neural::history::HistorySelection::select_events(&self, core::option::Option<&str>, &[f64], bool) -> core::result::Result<alloc::vec::Vec<rill_intelligence::neural::history::HistoryEvent>, alloc::string::String>
+pub fn rill_intelligence::neural::history::HistorySelection::tokens(&self, u64, u64, core::option::Option<&str>, &[f64]) -> core::result::Result<alloc::vec::Vec<rill_intelligence::neural::history::Token>, alloc::string::String>
+pub fn rill_intelligence::neural::history::HistorySelection::tokens_with_mode(&self, u64, u64, core::option::Option<&str>, &[f64], bool) -> core::result::Result<alloc::vec::Vec<rill_intelligence::neural::history::Token>, alloc::string::String>
+pub fn rill_intelligence::neural::history::HistorySelection::validate(&self) -> core::result::Result<(), alloc::string::String>
+pub fn rill_intelligence::neural::history::HistorySelection::with_time_encoding(self, rill_intelligence::neural::history::TimeEncoding) -> Self
+impl core::default::Default for rill_intelligence::neural::history::HistorySelection
+pub fn rill_intelligence::neural::history::HistorySelection::default() -> Self
+pub struct rill_intelligence::neural::MultiHeadMlp
+impl rill_intelligence::neural::mlp::MultiHeadMlp
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::accepted_steps(&self) -> u64
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::load_vec(&mut self, &[f64]) -> core::result::Result<(), alloc::string::String>
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::model_digest(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::model_json(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::new(u64) -> core::result::Result<Self, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::optimizer(&self) -> &rill_intelligence::neural::common::AdaGrad
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::optimizer_digest(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::optimizer_json(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::parameter_count(&self) -> usize
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::parameters_digest(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::parameters_json(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::predict(&self, &[f64]) -> core::result::Result<rill_intelligence::neural::mlp::MultiHeadPrediction, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::state_digest(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::to_vec(&self) -> alloc::vec::Vec<f64>
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::train_epoch(&mut self, &[rill_intelligence::neural::mlp::MultiHeadSample]) -> core::result::Result<rill_intelligence::neural::common::TrainEpochReport, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::train_one(&mut self, &[f64], &rill_intelligence::neural::mlp::MultiHeadTargets, f64) -> core::result::Result<rill_intelligence::neural::common::UpdateOutcome, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::validate(&self) -> core::result::Result<(), alloc::string::String>
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::with_config(u64, rill_intelligence::neural::common::OptimizerConfig) -> core::result::Result<Self, alloc::string::String>
+pub struct rill_intelligence::neural::MultiHeadPrediction
+pub rill_intelligence::neural::MultiHeadPrediction::cost: f64
+pub rill_intelligence::neural::MultiHeadPrediction::latency: f64
+pub rill_intelligence::neural::MultiHeadPrediction::quality: f64
+pub rill_intelligence::neural::MultiHeadPrediction::timeout: f64
+pub struct rill_intelligence::neural::MultiHeadTargets
+pub rill_intelligence::neural::MultiHeadTargets::cost: core::option::Option<f64>
+pub rill_intelligence::neural::MultiHeadTargets::latency: core::option::Option<f64>
+pub rill_intelligence::neural::MultiHeadTargets::quality: core::option::Option<f64>
+pub rill_intelligence::neural::MultiHeadTargets::timeout: core::option::Option<bool>
+impl rill_intelligence::neural::mlp::MultiHeadTargets
+pub const fn rill_intelligence::neural::mlp::MultiHeadTargets::new(core::option::Option<f64>, core::option::Option<f64>, core::option::Option<f64>, core::option::Option<bool>) -> Self
+pub const fn rill_intelligence::neural::mlp::MultiHeadTargets::none() -> Self
+impl core::default::Default for rill_intelligence::neural::mlp::MultiHeadTargets
+pub fn rill_intelligence::neural::mlp::MultiHeadTargets::default() -> Self
+pub struct rill_intelligence::neural::OnlineHead
+impl rill_intelligence::neural::temporal::OnlineHead
+pub fn rill_intelligence::neural::temporal::OnlineHead::accepted_steps(&self) -> u64
+pub fn rill_intelligence::neural::temporal::OnlineHead::new(u64, rill_intelligence::neural::common::OptimizerConfig) -> core::result::Result<Self, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::OnlineHead::optimizer(&self) -> &rill_intelligence::neural::common::AdaGrad
+pub fn rill_intelligence::neural::temporal::OnlineHead::optimizer_json(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::OnlineHead::parameter_count(&self) -> usize
+pub fn rill_intelligence::neural::temporal::OnlineHead::parameters_json(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::OnlineHead::predict(&self, &rill_intelligence::neural::temporal::DecisionLatent) -> core::result::Result<f64, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::OnlineHead::predict_reward(&self, &rill_intelligence::neural::temporal::DecisionLatent) -> core::result::Result<f64, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::OnlineHead::state_digest(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::OnlineHead::train_residual_one(&mut self, &rill_intelligence::neural::temporal::DecisionLatent, f64, f64) -> core::result::Result<rill_intelligence::neural::common::UpdateOutcome, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::OnlineHead::train_reward_one(&mut self, &rill_intelligence::neural::temporal::DecisionLatent, f64, f64) -> core::result::Result<rill_intelligence::neural::common::UpdateOutcome, alloc::string::String>
+pub struct rill_intelligence::neural::OptimizerConfig
+pub rill_intelligence::neural::OptimizerConfig::epsilon: f64
+pub rill_intelligence::neural::OptimizerConfig::global_clip_norm: f64
+pub rill_intelligence::neural::OptimizerConfig::huber_delta: f64
+pub rill_intelligence::neural::OptimizerConfig::learning_rate: f64
+impl rill_intelligence::neural::common::OptimizerConfig
+pub fn rill_intelligence::neural::common::OptimizerConfig::validate(&self) -> core::result::Result<(), alloc::string::String>
+impl core::default::Default for rill_intelligence::neural::common::OptimizerConfig
+pub fn rill_intelligence::neural::common::OptimizerConfig::default() -> Self
+pub struct rill_intelligence::neural::PendingDecision
+pub rill_intelligence::neural::PendingDecision::encoder_digest: alloc::string::String
+pub rill_intelligence::neural::PendingDecision::latent: rill_intelligence::neural::temporal::DecisionLatent
+pub rill_intelligence::neural::PendingDecision::receipt_id: alloc::string::String
+pub struct rill_intelligence::neural::PendingLatentCache
+impl rill_intelligence::neural::pending::PendingLatentCache
+pub fn rill_intelligence::neural::pending::PendingLatentCache::capacity(&self) -> usize
+pub fn rill_intelligence::neural::pending::PendingLatentCache::complete_reward(&mut self, &str, f64, f64, &str, &mut rill_intelligence::neural::temporal::OnlineHead) -> core::result::Result<rill_intelligence::neural::common::UpdateOutcome, alloc::string::String>
+pub fn rill_intelligence::neural::pending::PendingLatentCache::contains(&self, &str) -> bool
+pub fn rill_intelligence::neural::pending::PendingLatentCache::digest(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::pending::PendingLatentCache::get(&self, &str) -> core::option::Option<&rill_intelligence::neural::pending::PendingDecision>
+pub fn rill_intelligence::neural::pending::PendingLatentCache::insert(&mut self, &str, rill_intelligence::neural::temporal::DecisionLatent, impl core::convert::Into<alloc::string::String>) -> core::result::Result<(), alloc::string::String>
+pub fn rill_intelligence::neural::pending::PendingLatentCache::is_empty(&self) -> bool
+pub fn rill_intelligence::neural::pending::PendingLatentCache::len(&self) -> usize
+pub fn rill_intelligence::neural::pending::PendingLatentCache::new(usize) -> core::result::Result<Self, alloc::string::String>
+pub fn rill_intelligence::neural::pending::PendingLatentCache::remove(&mut self, &str) -> core::result::Result<rill_intelligence::neural::pending::PendingDecision, alloc::string::String>
+pub fn rill_intelligence::neural::pending::PendingLatentCache::validate(&self) -> core::result::Result<(), alloc::string::String>
+impl core::default::Default for rill_intelligence::neural::pending::PendingLatentCache
+pub fn rill_intelligence::neural::pending::PendingLatentCache::default() -> Self
+pub struct rill_intelligence::neural::ScalarSample
+pub rill_intelligence::neural::ScalarSample::features: alloc::vec::Vec<f64>
+pub rill_intelligence::neural::ScalarSample::target: f64
+pub rill_intelligence::neural::ScalarSample::weight: f64
+pub struct rill_intelligence::neural::TemporalConfig
+pub rill_intelligence::neural::TemporalConfig::layer_norm_epsilon: f64
+pub rill_intelligence::neural::TemporalConfig::optimizer: rill_intelligence::neural::common::OptimizerConfig
+pub rill_intelligence::neural::TemporalConfig::output_limit: f64
+pub rill_intelligence::neural::TemporalConfig::use_fixed_positions: bool
+impl rill_intelligence::neural::temporal::TemporalConfig
+pub fn rill_intelligence::neural::temporal::TemporalConfig::validate(&self) -> core::result::Result<(), alloc::string::String>
+impl core::default::Default for rill_intelligence::neural::temporal::TemporalConfig
+pub fn rill_intelligence::neural::temporal::TemporalConfig::default() -> Self
+pub struct rill_intelligence::neural::TemporalEncoding
+pub rill_intelligence::neural::TemporalEncoding::last_history: [f64; 16]
+pub rill_intelligence::neural::TemporalEncoding::mean: [f64; 16]
+pub rill_intelligence::neural::TemporalEncoding::query: [f64; 16]
+pub struct rill_intelligence::neural::TemporalSample
+pub rill_intelligence::neural::TemporalSample::target: f64
+pub rill_intelligence::neural::TemporalSample::tokens: alloc::vec::Vec<alloc::vec::Vec<f64>>
+pub rill_intelligence::neural::TemporalSample::weight: f64
+pub struct rill_intelligence::neural::TemporalTinyTransformer
+impl rill_intelligence::neural::temporal::TemporalTinyTransformer
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::accepted_steps(&self) -> u64
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::config(&self) -> &rill_intelligence::neural::temporal::TemporalConfig
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::decision_latent<T: core::convert::AsRef<[f64]>>(&self, &[T], f64) -> core::result::Result<rill_intelligence::neural::temporal::DecisionLatent, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::encode<T: core::convert::AsRef<[f64]>>(&self, &[T]) -> core::result::Result<rill_intelligence::neural::temporal::TemporalEncoding, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::encode_all<T: core::convert::AsRef<[f64]>>(&self, &[T]) -> core::result::Result<alloc::vec::Vec<[f64; 16]>, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::encoder_digest(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::encoder_parameter_count(&self) -> usize
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::load_parameters(&mut self, &[f64]) -> core::result::Result<(), alloc::string::String>
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::model_json(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::new(u64) -> core::result::Result<Self, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::online_head(&self) -> core::result::Result<rill_intelligence::neural::temporal::OnlineHead, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::optimizer(&self) -> &rill_intelligence::neural::common::AdaGrad
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::optimizer_digest(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::optimizer_json(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::parameter_count(&self) -> usize
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::parameters(&self) -> &[f64]
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::parameters_digest(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::parameters_json(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::pooled_latent<T: core::convert::AsRef<[f64]>>(&self, &[T], rill_intelligence::neural::temporal::PoolMode) -> core::result::Result<[f64; 16], alloc::string::String>
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::predict<T: core::convert::AsRef<[f64]>>(&self, &[T]) -> core::result::Result<f64, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::predict_tokens(&self, &[rill_intelligence::neural::history::Token]) -> core::result::Result<f64, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::state_digest(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::train_epoch(&mut self, &[rill_intelligence::neural::temporal::TemporalSample]) -> core::result::Result<rill_intelligence::neural::common::TrainEpochReport, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::train_one<T: core::convert::AsRef<[f64]>>(&mut self, &[T], f64, f64) -> core::result::Result<rill_intelligence::neural::common::UpdateOutcome, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::train_residual_one<T: core::convert::AsRef<[f64]>>(&mut self, &[T], f64, f64) -> core::result::Result<rill_intelligence::neural::common::UpdateOutcome, alloc::string::String>
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::validate(&self) -> core::result::Result<(), alloc::string::String>
+pub fn rill_intelligence::neural::temporal::TemporalTinyTransformer::with_config(u64, rill_intelligence::neural::temporal::TemporalConfig) -> core::result::Result<Self, alloc::string::String>
+pub struct rill_intelligence::neural::TinyMlp
+impl rill_intelligence::neural::mlp::TinyMlp
+pub fn rill_intelligence::neural::mlp::TinyMlp::accepted_steps(&self) -> u64
+pub fn rill_intelligence::neural::mlp::TinyMlp::config(&self) -> &rill_intelligence::neural::common::OptimizerConfig
+pub fn rill_intelligence::neural::mlp::TinyMlp::hidden(&self) -> usize
+pub fn rill_intelligence::neural::mlp::TinyMlp::load_vec(&mut self, &[f64]) -> core::result::Result<(), alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::model_digest(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::model_json(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::new(usize, u64) -> core::result::Result<Self, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::optimizer(&self) -> &rill_intelligence::neural::common::AdaGrad
+pub fn rill_intelligence::neural::mlp::TinyMlp::optimizer_digest(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::optimizer_json(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::parameter_count(&self) -> usize
+pub fn rill_intelligence::neural::mlp::TinyMlp::parameters_digest(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::parameters_json(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::predict(&self, &[f64]) -> core::result::Result<f64, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::set_output_limit(&mut self, f64) -> core::result::Result<(), alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::state_digest(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::to_vec(&self) -> alloc::vec::Vec<f64>
+pub fn rill_intelligence::neural::mlp::TinyMlp::train_batch(&mut self, &[rill_intelligence::neural::mlp::ScalarSample]) -> core::result::Result<rill_intelligence::neural::common::TrainEpochReport, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::train_epoch(&mut self, &[rill_intelligence::neural::mlp::ScalarSample]) -> core::result::Result<rill_intelligence::neural::common::TrainEpochReport, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::train_one(&mut self, &[f64], f64, f64) -> core::result::Result<rill_intelligence::neural::common::UpdateOutcome, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::train_residual_epoch(&mut self, &[rill_intelligence::neural::mlp::ResidualSample]) -> core::result::Result<rill_intelligence::neural::common::TrainEpochReport, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::train_residual_one(&mut self, &[f64], f64, f64) -> core::result::Result<rill_intelligence::neural::common::UpdateOutcome, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::validate(&self) -> core::result::Result<(), alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::with_config(usize, u64, rill_intelligence::neural::common::OptimizerConfig) -> core::result::Result<Self, alloc::string::String>
+pub struct rill_intelligence::neural::Token(pub [f64; 36])
+impl rill_intelligence::neural::history::Token
+pub fn rill_intelligence::neural::history::Token::as_slice(&self) -> &[f64]
+pub fn rill_intelligence::neural::history::Token::from_slice(&[f64]) -> core::result::Result<Self, alloc::string::String>
+pub fn rill_intelligence::neural::history::Token::from_vec(alloc::vec::Vec<f64>) -> core::result::Result<Self, alloc::string::String>
+pub fn rill_intelligence::neural::history::Token::query(u64, core::option::Option<&str>, &[f64]) -> core::result::Result<Self, alloc::string::String>
+pub fn rill_intelligence::neural::history::Token::to_vec(&self) -> alloc::vec::Vec<f64>
+pub fn rill_intelligence::neural::history::Token::zeros() -> Self
+impl core::convert::AsRef<[f64]> for rill_intelligence::neural::history::Token
+pub fn rill_intelligence::neural::history::Token::as_ref(&self) -> &[f64]
+impl core::convert::From<rill_intelligence::neural::history::Token> for alloc::vec::Vec<f64>
+pub fn alloc::vec::Vec<f64>::from(rill_intelligence::neural::history::Token) -> Self
+impl core::convert::TryFrom<alloc::vec::Vec<f64>> for rill_intelligence::neural::history::Token
+pub type rill_intelligence::neural::history::Token::Error = alloc::string::String
+pub fn rill_intelligence::neural::history::Token::try_from(alloc::vec::Vec<f64>) -> core::result::Result<Self, Self::Error>
+pub struct rill_intelligence::neural::TrainEpochReport
+pub rill_intelligence::neural::TrainEpochReport::accepted_samples: usize
+pub rill_intelligence::neural::TrainEpochReport::accepted_steps: u64
+pub rill_intelligence::neural::TrainEpochReport::mean_loss: f64
+pub rill_intelligence::neural::TrainEpochReport::no_target_samples: usize
+pub rill_intelligence::neural::TrainEpochReport::rejected_samples: usize
+pub rill_intelligence::neural::TrainEpochReport::samples: usize
+pub rill_intelligence::neural::TrainEpochReport::steps_this_epoch: u64
+pub rill_intelligence::neural::TrainEpochReport::zero_weight_samples: usize
+pub const rill_intelligence::neural::DEFAULT_MAX_PENDING: usize
+pub const rill_intelligence::neural::INPUT_DIM: usize
+pub const rill_intelligence::neural::TEMPORAL_MAX_SEQ_LEN: usize
+pub const rill_intelligence::neural::TEMPORAL_PARAMETER_COUNT: usize
+pub const rill_intelligence::neural::TOKEN_DIM: usize
+pub fn rill_intelligence::neural::canonical_json<T: serde_core::ser::Serialize + ?core::marker::Sized>(&T) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
+pub fn rill_intelligence::neural::canonical_json_string<T: serde_core::ser::Serialize + ?core::marker::Sized>(&T) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::sha256_hex(&[u8]) -> alloc::string::String
+pub type rill_intelligence::neural::HistoryTokenBuilder = rill_intelligence::neural::history::HistorySelection
+pub mod rill_intelligence::residual
+pub enum rill_intelligence::residual::ResidualMode
+pub rill_intelligence::residual::ResidualMode::Direct
+pub rill_intelligence::residual::ResidualMode::Residual
+impl rill_intelligence::residual::ResidualMode
+pub fn rill_intelligence::residual::ResidualMode::as_str(self) -> &'static str
+pub fn rill_intelligence::residual::ResidualMode::parse(&str) -> core::result::Result<Self, alloc::string::String>
+pub struct rill_intelligence::residual::BaselineExport
+pub rill_intelligence::residual::BaselineExport::inverse: core::option::Option<alloc::vec::Vec<[[f64; 19]; 19]>>
+pub rill_intelligence::residual::BaselineExport::updates: u64
+pub rill_intelligence::residual::BaselineExport::weights: alloc::vec::Vec<[f64; 19]>
+pub struct rill_intelligence::residual::BaselineRls
+pub rill_intelligence::residual::BaselineRls::inverse: alloc::vec::Vec<[[f64; 19]; 19]>
+pub rill_intelligence::residual::BaselineRls::updates: u64
+pub rill_intelligence::residual::BaselineRls::weights: alloc::vec::Vec<[f64; 19]>
+impl rill_intelligence::residual::BaselineRls
+pub fn rill_intelligence::residual::BaselineRls::features(&[f64; 24]) -> [f64; 19]
+pub fn rill_intelligence::residual::BaselineRls::new() -> Self
+pub fn rill_intelligence::residual::BaselineRls::predict(&self, usize, &[f64; 19]) -> f64
+pub fn rill_intelligence::residual::BaselineRls::score(&self, &[f64; 24]) -> [f64; 6]
+pub fn rill_intelligence::residual::BaselineRls::update(&mut self, usize, &[f64; 19], f64)
+pub fn rill_intelligence::residual::BaselineRls::validate(&self) -> core::result::Result<(), alloc::string::String>
+impl core::default::Default for rill_intelligence::residual::BaselineRls
+pub fn rill_intelligence::residual::BaselineRls::default() -> Self
+pub struct rill_intelligence::residual::ResidualExport
+pub rill_intelligence::residual::ResidualExport::baseline: rill_intelligence::residual::BaselineExport
+pub rill_intelligence::residual::ResidualExport::config_sha256: alloc::string::String
+pub rill_intelligence::residual::ResidualExport::hidden: usize
+pub rill_intelligence::residual::ResidualExport::kind: alloc::string::String
+pub rill_intelligence::residual::ResidualExport::mode: alloc::string::String
+pub rill_intelligence::residual::ResidualExport::parameter_count: usize
+pub rill_intelligence::residual::ResidualExport::parameters: alloc::vec::Vec<f64>
+pub rill_intelligence::residual::ResidualExport::schema: alloc::string::String
+pub rill_intelligence::residual::ResidualExport::schema_version: u32
+pub rill_intelligence::residual::ResidualExport::updates: u64
+pub struct rill_intelligence::residual::ResidualPolicy
+pub rill_intelligence::residual::ResidualPolicy::baseline: rill_intelligence::residual::BaselineRls
+pub rill_intelligence::residual::ResidualPolicy::max_parameter_norm: f64
+pub rill_intelligence::residual::ResidualPolicy::mode: rill_intelligence::residual::ResidualMode
+pub rill_intelligence::residual::ResidualPolicy::model: rill_intelligence::neural::mlp::TinyMlp
+pub rill_intelligence::residual::ResidualPolicy::updates: u64
+impl rill_intelligence::residual::ResidualPolicy
+pub fn rill_intelligence::residual::ResidualPolicy::action_index(&[f64; 24]) -> core::result::Result<usize, alloc::string::String>
+pub fn rill_intelligence::residual::ResidualPolicy::baseline_score(&self, &[f64; 24]) -> [f64; 6]
+pub fn rill_intelligence::residual::ResidualPolicy::config_sha256(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::residual::ResidualPolicy::from_bytes(&[u8]) -> core::result::Result<Self, alloc::string::String>
+pub fn rill_intelligence::residual::ResidualPolicy::from_export(&rill_intelligence::residual::ResidualExport) -> core::result::Result<Self, alloc::string::String>
+pub fn rill_intelligence::residual::ResidualPolicy::new(rill_intelligence::residual::ResidualMode, usize, u64, f64, f64) -> core::result::Result<Self, alloc::string::String>
+pub fn rill_intelligence::residual::ResidualPolicy::score(&self, &[f64; 24]) -> core::result::Result<[f64; 6], alloc::string::String>
+pub fn rill_intelligence::residual::ResidualPolicy::to_export(&self) -> core::result::Result<rill_intelligence::residual::ResidualExport, alloc::string::String>
+pub fn rill_intelligence::residual::ResidualPolicy::to_export_bytes(&self) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
+pub fn rill_intelligence::residual::ResidualPolicy::update(&mut self, &[f64; 24], f64, &[f64; 6]) -> core::result::Result<rill_intelligence::neural::common::UpdateOutcome, alloc::string::String>
+pub fn rill_intelligence::residual::ResidualPolicy::validate(&self) -> core::result::Result<(), alloc::string::String>
+pub const rill_intelligence::residual::ACTIONS: usize
+pub const rill_intelligence::residual::ACTION_SLOT: usize
+pub const rill_intelligence::residual::BASELINE_FORGETTING: f64
+pub const rill_intelligence::residual::CONTEXT_DIM: usize
+pub const rill_intelligence::residual::EXPORT_SCHEMA: &str
+pub const rill_intelligence::residual::EXPORT_VERSION: u32
+pub const rill_intelligence::residual::FEATURES: usize
+pub const rill_intelligence::residual::LINEAR_DIM: usize
+pub mod rill_intelligence::tensor
+pub struct rill_intelligence::tensor::Tensor
+pub rill_intelligence::tensor::Tensor::cols: usize
+pub rill_intelligence::tensor::Tensor::data: alloc::vec::Vec<f64>
+pub rill_intelligence::tensor::Tensor::rows: usize
+impl rill_intelligence::tensor::Tensor
+pub fn rill_intelligence::tensor::Tensor::check_finite(&self) -> core::result::Result<(), alloc::string::String>
+pub fn rill_intelligence::tensor::Tensor::from_data(usize, usize, alloc::vec::Vec<f64>) -> core::result::Result<Self, alloc::string::String>
+pub fn rill_intelligence::tensor::Tensor::get(&self, usize, usize) -> f64
+pub fn rill_intelligence::tensor::Tensor::set(&mut self, usize, usize, f64)
+pub fn rill_intelligence::tensor::Tensor::zeros(usize, usize) -> Self
+pub fn rill_intelligence::tensor::cholesky(&[alloc::vec::Vec<f64>], f64) -> core::result::Result<alloc::vec::Vec<alloc::vec::Vec<f64>>, alloc::string::String>
+pub fn rill_intelligence::tensor::cholesky_solve(&[alloc::vec::Vec<f64>], &[f64]) -> core::result::Result<alloc::vec::Vec<f64>, alloc::string::String>
+pub fn rill_intelligence::tensor::dot(&[f64], &[f64]) -> core::result::Result<f64, alloc::string::String>
+pub fn rill_intelligence::tensor::hex_encode(&[u8]) -> alloc::string::String
+pub fn rill_intelligence::tensor::sha256_hex(&[u8]) -> alloc::string::String
+pub fn rill_intelligence::tensor::xavier(usize, usize, u64) -> core::result::Result<rill_intelligence::tensor::Tensor, alloc::string::String>
+pub enum rill_intelligence::ResidualMode
+pub rill_intelligence::ResidualMode::Direct
+pub rill_intelligence::ResidualMode::Residual
+impl rill_intelligence::residual::ResidualMode
+pub fn rill_intelligence::residual::ResidualMode::as_str(self) -> &'static str
+pub fn rill_intelligence::residual::ResidualMode::parse(&str) -> core::result::Result<Self, alloc::string::String>
+pub struct rill_intelligence::BaselineRls
+pub rill_intelligence::BaselineRls::inverse: alloc::vec::Vec<[[f64; 19]; 19]>
+pub rill_intelligence::BaselineRls::updates: u64
+pub rill_intelligence::BaselineRls::weights: alloc::vec::Vec<[f64; 19]>
+impl rill_intelligence::residual::BaselineRls
+pub fn rill_intelligence::residual::BaselineRls::features(&[f64; 24]) -> [f64; 19]
+pub fn rill_intelligence::residual::BaselineRls::new() -> Self
+pub fn rill_intelligence::residual::BaselineRls::predict(&self, usize, &[f64; 19]) -> f64
+pub fn rill_intelligence::residual::BaselineRls::score(&self, &[f64; 24]) -> [f64; 6]
+pub fn rill_intelligence::residual::BaselineRls::update(&mut self, usize, &[f64; 19], f64)
+pub fn rill_intelligence::residual::BaselineRls::validate(&self) -> core::result::Result<(), alloc::string::String>
+impl core::default::Default for rill_intelligence::residual::BaselineRls
+pub fn rill_intelligence::residual::BaselineRls::default() -> Self
+pub struct rill_intelligence::MultiHeadMlp
+impl rill_intelligence::neural::mlp::MultiHeadMlp
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::accepted_steps(&self) -> u64
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::load_vec(&mut self, &[f64]) -> core::result::Result<(), alloc::string::String>
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::model_digest(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::model_json(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::new(u64) -> core::result::Result<Self, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::optimizer(&self) -> &rill_intelligence::neural::common::AdaGrad
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::optimizer_digest(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::optimizer_json(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::parameter_count(&self) -> usize
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::parameters_digest(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::parameters_json(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::predict(&self, &[f64]) -> core::result::Result<rill_intelligence::neural::mlp::MultiHeadPrediction, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::state_digest(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::to_vec(&self) -> alloc::vec::Vec<f64>
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::train_epoch(&mut self, &[rill_intelligence::neural::mlp::MultiHeadSample]) -> core::result::Result<rill_intelligence::neural::common::TrainEpochReport, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::train_one(&mut self, &[f64], &rill_intelligence::neural::mlp::MultiHeadTargets, f64) -> core::result::Result<rill_intelligence::neural::common::UpdateOutcome, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::validate(&self) -> core::result::Result<(), alloc::string::String>
+pub fn rill_intelligence::neural::mlp::MultiHeadMlp::with_config(u64, rill_intelligence::neural::common::OptimizerConfig) -> core::result::Result<Self, alloc::string::String>
+pub struct rill_intelligence::ResidualPolicy
+pub rill_intelligence::ResidualPolicy::baseline: rill_intelligence::residual::BaselineRls
+pub rill_intelligence::ResidualPolicy::max_parameter_norm: f64
+pub rill_intelligence::ResidualPolicy::mode: rill_intelligence::residual::ResidualMode
+pub rill_intelligence::ResidualPolicy::model: rill_intelligence::neural::mlp::TinyMlp
+pub rill_intelligence::ResidualPolicy::updates: u64
+impl rill_intelligence::residual::ResidualPolicy
+pub fn rill_intelligence::residual::ResidualPolicy::action_index(&[f64; 24]) -> core::result::Result<usize, alloc::string::String>
+pub fn rill_intelligence::residual::ResidualPolicy::baseline_score(&self, &[f64; 24]) -> [f64; 6]
+pub fn rill_intelligence::residual::ResidualPolicy::config_sha256(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::residual::ResidualPolicy::from_bytes(&[u8]) -> core::result::Result<Self, alloc::string::String>
+pub fn rill_intelligence::residual::ResidualPolicy::from_export(&rill_intelligence::residual::ResidualExport) -> core::result::Result<Self, alloc::string::String>
+pub fn rill_intelligence::residual::ResidualPolicy::new(rill_intelligence::residual::ResidualMode, usize, u64, f64, f64) -> core::result::Result<Self, alloc::string::String>
+pub fn rill_intelligence::residual::ResidualPolicy::score(&self, &[f64; 24]) -> core::result::Result<[f64; 6], alloc::string::String>
+pub fn rill_intelligence::residual::ResidualPolicy::to_export(&self) -> core::result::Result<rill_intelligence::residual::ResidualExport, alloc::string::String>
+pub fn rill_intelligence::residual::ResidualPolicy::to_export_bytes(&self) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
+pub fn rill_intelligence::residual::ResidualPolicy::update(&mut self, &[f64; 24], f64, &[f64; 6]) -> core::result::Result<rill_intelligence::neural::common::UpdateOutcome, alloc::string::String>
+pub fn rill_intelligence::residual::ResidualPolicy::validate(&self) -> core::result::Result<(), alloc::string::String>
+pub struct rill_intelligence::TinyMlp
+impl rill_intelligence::neural::mlp::TinyMlp
+pub fn rill_intelligence::neural::mlp::TinyMlp::accepted_steps(&self) -> u64
+pub fn rill_intelligence::neural::mlp::TinyMlp::config(&self) -> &rill_intelligence::neural::common::OptimizerConfig
+pub fn rill_intelligence::neural::mlp::TinyMlp::hidden(&self) -> usize
+pub fn rill_intelligence::neural::mlp::TinyMlp::load_vec(&mut self, &[f64]) -> core::result::Result<(), alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::model_digest(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::model_json(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::new(usize, u64) -> core::result::Result<Self, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::optimizer(&self) -> &rill_intelligence::neural::common::AdaGrad
+pub fn rill_intelligence::neural::mlp::TinyMlp::optimizer_digest(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::optimizer_json(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::parameter_count(&self) -> usize
+pub fn rill_intelligence::neural::mlp::TinyMlp::parameters_digest(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::parameters_json(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::predict(&self, &[f64]) -> core::result::Result<f64, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::set_output_limit(&mut self, f64) -> core::result::Result<(), alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::state_digest(&self) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::to_vec(&self) -> alloc::vec::Vec<f64>
+pub fn rill_intelligence::neural::mlp::TinyMlp::train_batch(&mut self, &[rill_intelligence::neural::mlp::ScalarSample]) -> core::result::Result<rill_intelligence::neural::common::TrainEpochReport, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::train_epoch(&mut self, &[rill_intelligence::neural::mlp::ScalarSample]) -> core::result::Result<rill_intelligence::neural::common::TrainEpochReport, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::train_one(&mut self, &[f64], f64, f64) -> core::result::Result<rill_intelligence::neural::common::UpdateOutcome, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::train_residual_epoch(&mut self, &[rill_intelligence::neural::mlp::ResidualSample]) -> core::result::Result<rill_intelligence::neural::common::TrainEpochReport, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::train_residual_one(&mut self, &[f64], f64, f64) -> core::result::Result<rill_intelligence::neural::common::UpdateOutcome, alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::validate(&self) -> core::result::Result<(), alloc::string::String>
+pub fn rill_intelligence::neural::mlp::TinyMlp::with_config(usize, u64, rill_intelligence::neural::common::OptimizerConfig) -> core::result::Result<Self, alloc::string::String>
