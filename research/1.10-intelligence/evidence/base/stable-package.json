@@ -19,9 +19,9 @@
       "sha256": "ae0b0359cfc2c43ac1ddd19d96690824eb33808b3cb3d6cf4d1760ac3cf34f24"
     },
     {
-      "bytes": 875,
+      "bytes": 1418,
       "path": "release-plan.toml",
-      "sha256": "2c12ec5fdcfc3d5094170f71992e483d78d7c0cddd0d40e9c60903b8a15473a9"
+      "sha256": "d2583b8d81515f796f977aea061a04d276f9c0216fc5150d65ffda499fa2b5b8"
     }
   ],
   "files_scanned": 4,
@@ -32,12 +32,13 @@
     "residual-weights.dat"
   ],
   "runtime_binary": {
-    "build_sha256": "0c22040e44388566875110ee0fb8050d166ced1ac1b94e295f4a21b96c8873aa",
-    "note": "identity only: the runtime binary embeds policy identifiers, so only data files are scanned for shipped weights; the build digest is the generation host's artifact, not a release asset",
+    "build_sha256": "dfb2a48d18210ae01a131d964bd4295c4d4122cdbb03d9c22091dd92f277752b",
+    "note": "identity only: the experimental opt-in binary is not a release asset (release-scope.json packages rill-runtime only); the build digest is the generation host's artifact",
     "path": "target/debug/rill-intelligence-runtime",
     "present": false,
+    "release_asset": false,
     "sha256": null
   },
   "schema": "rillml-stable-package-v1",
-  "source_sha": "3763bbdb5972f92a37d023e514ee7086da5d4425"
+  "source_sha": "ac5b8b88787e82cb5a2c165295ae6fba4fbb2b58"
 }

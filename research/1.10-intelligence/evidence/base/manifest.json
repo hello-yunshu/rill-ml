@@ -3,21 +3,21 @@
     "id": "base",
     "status": "PASS",
     "path": "BASE.json",
-    "sha256": "7d38f58f42ff4c6aa34e4b2cbe357eb0b098d63638b6c9cbe87c121a3cea535b",
+    "sha256": "0f88a6b506d82e761ee9074f87b02d2aba6e0fe907435d9285d75c82b65b3902",
     "evidence": {
       "schema": "rillml-base-acceptance-v3",
       "gate": "base",
       "status": "PASS",
-      "generated_at": "2026-12-18T11:29:28Z",
+      "generated_at": "2026-12-18T13:23:06Z",
       "provenance": {
-        "source_sha": "3763bbdb5972f92a37d023e514ee7086da5d4425",
-        "build_id": "base-3763bbdb5972-20261218T112928Z",
+        "source_sha": "ac5b8b88787e82cb5a2c165295ae6fba4fbb2b58",
+        "build_id": "base-ac5b8b88787e-20261218T132306Z",
         "toolchain": "rustc 1.96.0 (ac68faa20 2026-05-25)",
         "platform": "x86_64-unknown-linux-gnu",
-        "generated_at": "2026-12-18T11:29:28Z",
+        "generated_at": "2026-12-18T13:23:06Z",
         "package": "research/1.10-intelligence/evidence/base/stable-package.json",
-        "package_sha256": "fd5fb001beea62acfa2ce9df0de8d7a18d9323a842b96fd83b4658e50ac38420",
-        "code_tree_sha256": "4cf37130d1e2208a9d19581aef92e51a2496636beaa25745d907d609b2f69643"
+        "package_sha256": "c24587b6973fb018dae96652d5ea3a82f0845ad0e8fb2183d200f8c5ea1bd2e8",
+        "code_tree_sha256": "cf16c13e42f4af9055eaa1e942c8570bdc01b52be1b6d5fda7fc62f575203ea3"
       },
       "checks": [
         {
@@ -26,7 +26,7 @@
           "arguments_complete": true,
           "state_written": false,
           "exit_code": 2,
-          "command": "/workspace/rill-ml-nsdjxtmt/target/debug/rill-intelligence-runtime --model /workspace/rill-ml-nsdjxtmt/models/example-default/model.json --model-sha256 755bf4f7f248ba38d9397a0223b338471c13afca08aaa77caee80c9c7bdbd472 --state-dir /tmp/tmpqqsze_64/state",
+          "command": "target/debug/rill-intelligence-runtime --model models/example-default/model.json --model-sha256 755bf4f7f248ba38d9397a0223b338471c13afca08aaa77caee80c9c7bdbd472 --state-dir <tmp>/tmpl9tyizrp/state",
           "message": "error: intelligence runtime requires --enabled (explicit opt-in)"
         },
         {
@@ -179,7 +179,7 @@
             "resources": true
           },
           "path": "research/1.10-intelligence/evidence/base/preflight.json",
-          "sha256": "5bc2bfd7102c845380389392b2754ca5bb4bf8f302e41d6ac7c2a7bcde9f439b",
+          "sha256": "b3fc35c42a9e213c2e62cbf596879fb71f8badd3b54bb4930b0e550d1b296d9c",
           "reproduce": "tools/rillml-intelligence-suite/target/release/rillml-intelligence-suite reliability --protocol research/1.10-intelligence/protocol/protocol.json --out research/1.10-intelligence/evidence/base/preflight.json",
           "verifiable_without_private_inputs": true,
           "inputs": {
@@ -191,7 +191,7 @@
           "name": "no_experimental_model_shipped",
           "passed": true,
           "package": "research/1.10-intelligence/evidence/base/stable-package.json",
-          "package_sha256": "fd5fb001beea62acfa2ce9df0de8d7a18d9323a842b96fd83b4658e50ac38420",
+          "package_sha256": "c24587b6973fb018dae96652d5ea3a82f0845ad0e8fb2183d200f8c5ea1bd2e8",
           "files_scanned": 4,
           "experimental_weights": [],
           "default_model_present": true,
