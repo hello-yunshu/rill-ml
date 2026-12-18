@@ -182,7 +182,7 @@ def sync_workspace_deps(cargo_toml: pathlib.Path, version: str) -> int:
     text = cargo_toml.read_text(encoding="utf-8")
     # Only touch lines that declare an internal crate (rill-*) with a version.
     pattern = re.compile(
-        r'(?m)^((?:rill-handler-api|rill-ml|rill-runtime-protocol)\s*=\s*\{[^}]*?version\s*=\s*")[^"]+(")'
+        r'(?m)^((?:rill-handler-api|rill-intelligence|rill-ml|rill-runtime-protocol)\s*=\s*\{[^}]*?version\s*=\s*")[^"]+(")'
     )
     new_text, count = _replace(pattern, rf'\g<1>{version}\g<2>', text)
     if count:
@@ -442,6 +442,7 @@ def main() -> int:
             "rill-handler-api",
             "rill-runtime-protocol",
             "rill-ml",
+            "rill-intelligence",
             "rill-runtime",
         )
     )
