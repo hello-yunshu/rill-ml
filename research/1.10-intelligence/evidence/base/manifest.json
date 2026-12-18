@@ -3,21 +3,21 @@
     "id": "base",
     "status": "PASS",
     "path": "BASE.json",
-    "sha256": "d45e33ad809fdac4ad7f7f632836d9d6069c85e5e0a9b5dbd3638c79af32a645",
+    "sha256": "e874f4185bbd96a68ce75b08adf5e5e968dfd670204d0f500f5552498a824f5b",
     "evidence": {
       "schema": "rillml-base-acceptance-v3",
       "gate": "base",
       "status": "PASS",
-      "generated_at": "2026-12-18T15:33:13Z",
+      "generated_at": "2026-12-18T15:35:48Z",
       "provenance": {
-        "source_sha": "8e46c34c28da747ce657724d75e0d5a308778b29",
-        "build_id": "base-8e46c34c28da-20261218T153313Z",
+        "source_sha": "6d01b5d182cd802863ed5ee9178a950b80de5353",
+        "build_id": "base-6d01b5d182cd-20261218T153548Z",
         "toolchain": "rustc 1.96.0 (ac68faa20 2026-05-25)",
         "platform": "x86_64-unknown-linux-gnu",
-        "generated_at": "2026-12-18T15:33:13Z",
+        "generated_at": "2026-12-18T15:35:48Z",
         "package": "research/1.10-intelligence/evidence/base/stable-package.json",
-        "package_sha256": "b0233bf729e459e7c1e6e382cc9c0e21a841b7a904e65232f05aa2f807d59d54",
-        "code_tree_sha256": "35f72945820d4321e070ebfdbc72a85f5484d4efb3d626712429942aa10aa5bf"
+        "package_sha256": "21b23ace97d5844bd68a2ce48abda88c9ca2a67920f471d1db282ef654f739b9",
+        "code_tree_sha256": "78e775641aa523160bb63695e4bcac44b339847ee3a0dd2b8a25de8bf68fb29e"
       },
       "checks": [
         {
@@ -26,7 +26,7 @@
           "arguments_complete": true,
           "state_written": false,
           "exit_code": 2,
-          "command": "target/debug/rill-intelligence-runtime --model models/example-default/model.json --model-sha256 755bf4f7f248ba38d9397a0223b338471c13afca08aaa77caee80c9c7bdbd472 --state-dir <tmp>/tmp26b1jp86/state",
+          "command": "target/debug/rill-intelligence-runtime --model models/example-default/model.json --model-sha256 755bf4f7f248ba38d9397a0223b338471c13afca08aaa77caee80c9c7bdbd472 --state-dir <tmp>/tmpbkenld7y/state",
           "message": "error: intelligence runtime requires --enabled (explicit opt-in)"
         },
         {
@@ -179,7 +179,7 @@
             "resources": true
           },
           "path": "research/1.10-intelligence/evidence/base/preflight.json",
-          "sha256": "476f6b8b3282858307cb447ad0524e191b5894d1943a2c7ef004cc0d51737467",
+          "sha256": "36cbe3abd14bc2d16ae08ef148d203d5698145a2800e1d6dcedd9e7935fc4966",
           "reproduce": "tools/rillml-intelligence-suite/target/release/rillml-intelligence-suite reliability --protocol research/1.10-intelligence/protocol/protocol.json --out research/1.10-intelligence/evidence/base/preflight.json",
           "verifiable_without_private_inputs": true,
           "inputs": {
@@ -191,7 +191,7 @@
           "name": "no_experimental_model_shipped",
           "passed": true,
           "package": "research/1.10-intelligence/evidence/base/stable-package.json",
-          "package_sha256": "b0233bf729e459e7c1e6e382cc9c0e21a841b7a904e65232f05aa2f807d59d54",
+          "package_sha256": "21b23ace97d5844bd68a2ce48abda88c9ca2a67920f471d1db282ef654f739b9",
           "files_scanned": 4,
           "experimental_weights": [],
           "default_model_present": true,
