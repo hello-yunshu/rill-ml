@@ -199,12 +199,13 @@ target/release/rill-intelligence-runtime --enabled \
 训练端与 Runtime 的一致性由固定序列对照保证：
 
 ```bash
-RILLML_RESIDUAL_MODEL=<export.json> RILLML_RESIDUAL_CONFORMANCE=<conformance.json> \
+RILLML_RESIDUAL_MODEL=$PWD/conformance/residual-replay.export.json \
+RILLML_RESIDUAL_CONFORMANCE=$PWD/conformance/residual-replay.conformance.json \
   cargo test -p rill-runtime --test intelligence_runtime \
   residual_runtime_matches_training_conformance -- --ignored --exact
 ```
 
-该测试默认 `#[ignore]`（没有导出模型时不会「静默通过」），只有显式 `--ignored` 且给出模型与轨迹才运行。
+该测试默认 `#[ignore]`（没有导出模型时不会「静默通过」），只有显式 `--ignored` 且给出模型与轨迹才运行。两个变量必须是绝对路径：`cargo test` 以 crate 目录（`crates/rill-runtime`）为工作目录运行测试二进制，相对路径会读不到夹具。
 
 由授权方用真实任务驱动该进程并记录配对结果，写回 `evidence/REAL_CONFIRM.json`
 （要求 `real_environment=true`、`tasks>0`）。

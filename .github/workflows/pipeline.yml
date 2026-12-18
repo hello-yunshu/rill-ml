@@ -145,8 +145,10 @@ jobs:
       - name: residual conformance replay (committed fixture)
         if: matrix.os == 'ubuntu-latest'
         env:
-          RILLML_RESIDUAL_MODEL: conformance/residual-replay.export.json
-          RILLML_RESIDUAL_CONFORMANCE: conformance/residual-replay.conformance.json
+          # cargo runs integration tests with the package directory as the
+          # working directory, so the fixture paths must be absolute.
+          RILLML_RESIDUAL_MODEL: ${{ github.workspace }}/conformance/residual-replay.export.json
+          RILLML_RESIDUAL_CONFORMANCE: ${{ github.workspace }}/conformance/residual-replay.conformance.json
         run: |
           cargo test --locked -p rill-runtime --test intelligence_runtime \
             residual_runtime_matches_training_conformance -- --ignored --exact
