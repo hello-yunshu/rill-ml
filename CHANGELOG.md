@@ -107,6 +107,12 @@ start without `--enabled`.
 
 ### Security
 
+- Update the WASM Handler sandbox dependency `wasmtime` from 48.0.11 to 48.0.12
+  (and its matching `wasmtime-*` internals) for RUSTSEC-2026-0691,
+  RUSTSEC-2026-0692 and RUSTSEC-2026-0693, which were published after the
+  1.10.0 candidate build and are patched in 48.0.12. No crate source, feature or
+  ABI changed; `cargo check --locked -p rill-runtime --all-features` passes and
+  the advisory database is clean again.
 - Rotate the release publisher signing key used by PREPARE/PUBLISH. New
   signatures use publisher key id `rillml-examples-2026-002` with the new
   Ed25519 public key
