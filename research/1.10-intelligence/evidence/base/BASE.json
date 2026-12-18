@@ -2,7 +2,7 @@
   "checks": [
     {
       "arguments_complete": true,
-      "command": "/workspace/rill-ml-nsdjxtmt/target/debug/rill-intelligence-runtime --model /workspace/rill-ml-nsdjxtmt/models/example-default/model.json --model-sha256 755bf4f7f248ba38d9397a0223b338471c13afca08aaa77caee80c9c7bdbd472 --state-dir /tmp/tmp1afdyqhv/state",
+      "command": "/workspace/rill-ml-nsdjxtmt/target/debug/rill-intelligence-runtime --model /workspace/rill-ml-nsdjxtmt/models/example-default/model.json --model-sha256 755bf4f7f248ba38d9397a0223b338471c13afca08aaa77caee80c9c7bdbd472 --state-dir /tmp/tmp149nlpos/state",
       "exit_code": 2,
       "message": "error: intelligence runtime requires --enabled (explicit opt-in)",
       "name": "default_off",
@@ -134,7 +134,7 @@
         "lifecycle": true,
         "resources": true
       },
-      "sha256": "c765962c4e5a6b16f5f25b8ecc87b973077bb79132913034eb233d9b544ef0f0",
+      "sha256": "41fd4572668af3a8a6963f6a66294d0815a886f1ec9da3c137084ed1d083cf7c",
       "verifiable_without_private_inputs": true
     },
     {
@@ -144,7 +144,7 @@
       "files_scanned": 4,
       "name": "no_experimental_model_shipped",
       "package": "research/1.10-intelligence/evidence/base/stable-package.json",
-      "package_sha256": "67022f2386efa3851d43f058f255b0e2113175498fc6ac90575eb79979f1156b",
+      "package_sha256": "08e94c06ee15b7d2a73a782c35cfef67d43650207cda926ebbfd521b8c5ee4c6",
       "passed": true,
       "renamed_copy_rejected": true
     },
@@ -164,15 +164,15 @@
     }
   ],
   "gate": "base",
-  "generated_at": "2026-12-18T09:10:58Z",
+  "generated_at": "2026-12-18T09:13:23Z",
   "provenance": {
-    "build_id": "base-b3f46b84455b-20261218T091058Z",
+    "build_id": "base-13ee06136ce0-20261218T091323Z",
     "code_tree_sha256": "484c332a97f1d42ae896b37f7992a9bf6be25ce8c9cd9074dca37a15eb675d4a",
-    "generated_at": "2026-12-18T09:10:58Z",
+    "generated_at": "2026-12-18T09:13:23Z",
     "package": "research/1.10-intelligence/evidence/base/stable-package.json",
-    "package_sha256": "67022f2386efa3851d43f058f255b0e2113175498fc6ac90575eb79979f1156b",
+    "package_sha256": "08e94c06ee15b7d2a73a782c35cfef67d43650207cda926ebbfd521b8c5ee4c6",
     "platform": "x86_64-unknown-linux-gnu",
-    "source_sha": "b3f46b84455b416a7e155282a4f240e11cb40089",
+    "source_sha": "13ee06136ce0b573c1b14b0312bc33c2fe365fc9",
     "toolchain": "rustc 1.96.0 (ac68faa20 2026-05-25)"
   },
   "schema": "rillml-base-acceptance-v2",

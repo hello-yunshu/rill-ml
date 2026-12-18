@@ -31,6 +31,12 @@
   "negative_renamed_hits": [
     "residual-weights.dat"
   ],
+  "runtime_binary": {
+    "note": "identity only: the runtime binary embeds policy identifiers, so only data files are scanned for shipped weights",
+    "path": "target/debug/rill-intelligence-runtime",
+    "present": true,
+    "sha256": "c1413cbd49b2c21d7e378b398781fbb39579eff30ca4b78e90156b9ebe7d17bd"
+  },
   "schema": "rillml-stable-package-v1",
-  "source_sha": "b3f46b84455b416a7e155282a4f240e11cb40089"
+  "source_sha": "13ee06136ce0b573c1b14b0312bc33c2fe365fc9"
 }

@@ -348,6 +348,13 @@ def package_isolation(repo: Path, out_dir: Path) -> dict:
             "build_profile": "debug",
             "files": files,
             "files_scanned": len(files),
+            "runtime_binary": {
+                "path": str(RUNTIME),
+                "present": (repo / RUNTIME).is_file(),
+                "sha256": sha(repo / RUNTIME) if (repo / RUNTIME).is_file() else None,
+                "note": "identity only: the runtime binary embeds policy identifiers, "
+                "so only data files are scanned for shipped weights",
+            },
             "experimental_weights": clean_hits,
             "default_model_present": default_model,
             "negative_renamed_hits": renamed_hits,
