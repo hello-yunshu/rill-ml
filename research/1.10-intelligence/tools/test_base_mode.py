@@ -82,6 +82,7 @@ class BaseModeTest(unittest.TestCase):
                         "path": "target/debug/rill-intelligence-runtime",
                         "present": False,
                         "sha256": None,
+                        "release_asset": False,
                     },
                 }
             ),
@@ -427,6 +428,36 @@ class BaseModeTest(unittest.TestCase):
         errors = self.errors(record)
         self.assertTrue(
             any("package file digest mismatch" in error for error in errors), errors
+        )
+
+    def test_release_asset_binary_must_be_present(self) -> None:
+        package = self.repo / EVIDENCE / "stable-package.json"
+        payload = json.loads(package.read_text(encoding="utf-8"))
+        payload["runtime_binary"]["release_asset"] = True
+        package.write_text(json.dumps(payload), encoding="utf-8")
+        record = json.loads(json.dumps(self.payload))
+        record["provenance"]["package_sha256"] = checker.digest(package)
+        self.check_named(record, "no_experimental_model_shipped")[
+            "package_sha256"
+        ] = checker.digest(package)
+        errors = self.errors(record)
+        self.assertTrue(
+            any("release-asset binary must be present" in error for error in errors), errors
+        )
+
+    def test_runtime_binary_must_declare_release_asset(self) -> None:
+        package = self.repo / EVIDENCE / "stable-package.json"
+        payload = json.loads(package.read_text(encoding="utf-8"))
+        payload["runtime_binary"].pop("release_asset")
+        package.write_text(json.dumps(payload), encoding="utf-8")
+        record = json.loads(json.dumps(self.payload))
+        record["provenance"]["package_sha256"] = checker.digest(package)
+        self.check_named(record, "no_experimental_model_shipped")[
+            "package_sha256"
+        ] = checker.digest(package)
+        errors = self.errors(record)
+        self.assertTrue(
+            any("does not declare release_asset" in error for error in errors), errors
         )
 
     def test_absent_runtime_binary_with_digest_is_rejected(self) -> None:

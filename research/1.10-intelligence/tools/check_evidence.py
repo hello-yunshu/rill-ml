@@ -1184,6 +1184,13 @@ def check_base_package(item: dict[str, Any], repo: Path) -> dict[str, str]:
     if not isinstance(runtime, dict):
         raise EvidenceError("staged package does not describe its runtime binary")
     runtime_path = repo / str(runtime.get("path") or "")
+    release_asset = runtime.get("release_asset")
+    if not isinstance(release_asset, bool):
+        raise EvidenceError("staged package runtime binary does not declare release_asset")
+    if release_asset and runtime.get("present") is not True:
+        raise EvidenceError("a declared release-asset binary must be present in the package")
+    if not release_asset and runtime.get("present") is not False:
+        raise EvidenceError("a non-release binary must not claim package presence")
     if runtime.get("present") is True:
         if not runtime_path.is_file():
             raise EvidenceError("staged package claims a runtime binary that is absent")

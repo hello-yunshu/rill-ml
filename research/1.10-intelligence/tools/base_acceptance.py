@@ -203,6 +203,21 @@ def runtime_digest(path: Path) -> str:
     return check_evidence.raw_digest(path)
 
 
+def display_command(command: list[str], repo: Path) -> str:
+    """Record a command without the generation host's absolute paths."""
+    root = str(repo.resolve())
+    temporary = str(Path(tempfile.gettempdir()).resolve())
+    shown: list[str] = []
+    for token in command:
+        text = str(token)
+        if text == root or text.startswith(root + os.sep):
+            text = Path(text).relative_to(root).as_posix()
+        elif text.startswith(temporary + os.sep):
+            text = "<tmp>" + text[len(temporary) :]
+        shown.append(text)
+    return " ".join(shown)
+
+
 def default_off(repo: Path) -> dict:
     binary = repo / RUNTIME
     model = repo / "models" / "example-default" / "model.json"
@@ -231,7 +246,7 @@ def default_off(repo: Path) -> dict:
         "arguments_complete": True,
         "state_written": written,
         "exit_code": result["exit_code"],
-        "command": " ".join(command),
+        "command": display_command(command, repo),
         "message": message,
     }
 
@@ -358,12 +373,17 @@ def package_isolation(repo: Path, out_dir: Path) -> dict:
                 # the binary is really shipped, otherwise record build identity.
                 "present": False,
                 "sha256": None,
+                # `rill-intelligence-runtime` is the experimental opt-in binary.
+                # release-scope.json ships only the `rill-runtime` assets, so this
+                # binary is deliberately not a release asset; the manifest says so
+                # instead of leaving the flag unexplained.
+                "release_asset": False,
                 "build_sha256": (
                     runtime_digest(repo / RUNTIME) if (repo / RUNTIME).is_file() else None
                 ),
-                "note": "identity only: the runtime binary embeds policy identifiers, "
-                "so only data files are scanned for shipped weights; the build digest "
-                "is the generation host's artifact, not a release asset",
+                "note": "identity only: the experimental opt-in binary is not a "
+                "release asset (release-scope.json packages rill-runtime only); the "
+                "build digest is the generation host's artifact",
             },
             "experimental_weights": clean_hits,
             "default_model_present": default_model,

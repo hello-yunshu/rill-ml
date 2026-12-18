@@ -65,7 +65,10 @@ rill-runtime serve \
 ### 实验开关（1.10.0）
 
 神经增强运行时 `rill-intelligence-runtime` 在 1.10.0 是**默认关闭的实验能力**，稳定安装包不
-包含实验权重：
+包含实验权重。该二进制**不在 Release 资产列表**里（`release-scope.json` 只打包
+`rill-runtime` 的二进制），需要时从源码构建：`cargo build --release -p rill-runtime
+--bin rill-intelligence-runtime`。`research/1.10-intelligence/evidence/base/stable-package.json`
+的 `runtime_binary` 因此显式记录 `release_asset: false` 与构建摘要，而不是声称已随包发行。
 
 ```bash
 rill-intelligence-runtime \
@@ -206,8 +209,9 @@ export RILL_SIGNING_KEY_HEX='<32-byte Ed25519 seed as hex>'
 4. 创建单个 GitHub Release，包含平台二进制、`.rillpack`、`.rillhandler`
    和 `stable-index.json`；OHOS 资产使用单独的 release-only 索引，不进入
    Stable Runtime 选择；
-5. 将 `rill-handler-api`、`rill-runtime-protocol`、`rill-ml`、`rill-runtime`
-   等 Stable crate 发布到 crates.io。
+5. 将 `rill-handler-api`、`rill-runtime-protocol`、`rill-ml`、`rill-intelligence`、
+   `rill-runtime` 等 Stable crate 按依赖顺序发布到 crates.io（`rill-intelligence`
+   是 `rill-runtime` 的公开类型依赖，先于它发布）。
 
 工作流允许在部分发布失败后安全重跑：已经发布的 crate 会跳过，已经存在的版本 Release 会复用其不可变资产，并继续修复 `local-ai-stable` 索引指针。已发布的版本标签不得移动或覆盖。
 

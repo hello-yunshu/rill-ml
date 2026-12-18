@@ -251,6 +251,7 @@ for (features, target) in samples {
 | `rill-runtime` | 加载签名模型包与签名 handler 的独立可执行 runtime | Stable | `cargo install rill-runtime` |
 | `rill-runtime-protocol` | 稳定、严格、带版本的 JSON IPC 类型 | Stable | `cargo add rill-runtime-protocol` |
 | `rill-handler-api` | 版本化 WIT handler ABI 契约（handler 作者使用） | Stable | `cargo add rill-handler-api` |
+| `rill-intelligence` | Runtime 实验智能策略的内部基础 crate（`rill-runtime` 的公开类型引用它） | Stable 依赖 | `cargo add rill-intelligence` |
 
 完整的运行时产品边界、IPC 版本、CLI 与发布契约详见 [`RUNTIME.md`](RUNTIME.md)。
 

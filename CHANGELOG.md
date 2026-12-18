@@ -8,7 +8,8 @@ with the Rust-specific convention that 0.x releases may break the public API.
 
 > **Status: 1.x Stable.**
 > The Stable crates (`rill-ml`, `rill-runtime`, `rill-runtime-protocol`,
-> `rill-handler-api`) are released under the 1.x compatibility freeze. Preview
+> `rill-handler-api`, plus the Stable-group dependency crate
+> `rill-intelligence`) are released under the 1.x compatibility freeze. Preview
 > crates (`rill-ml-python`, `rill-ml-wasm`, `rill-ml-tokio`, `rill-ml-arrow`,
 > `rill-ml-polars`, `rillml-inspect`, `rill-ml-ffi`) remain at `0.x`. Final releases update
 > `local-ai-stable` only after their immutable public assets pass the
@@ -93,11 +94,25 @@ start without `--enabled`.
   concurrency, timeout and killed-writer regressions. The public API baseline
   is regenerated and `cargo semver-checks` passes for all stable crates against
   every historical baseline.
-- CI wording is now literal: the pull request's commit-level status is 44
-  required check runs across the six merged workflows, while the run-level view
-  of run 50251114022 is 21 success / 20 skipped. Skipped jobs (including the
-  scheduled extended fuzz and the protected release jobs) are not passes and are
-  never counted as release evidence.
+- `rill-intelligence` is published as a Stable-group dependency crate at the
+  shared `1.10.0` version, listed before `rill-runtime` in
+  `release-plan.toml` (the list is the publish order). `rill-runtime`'s frozen
+  public API names `rill_intelligence::bandit::BanditConfig` and its manifest
+  requires the crate from crates.io, so an unpublished `publish = false` crate
+  made `cargo package -p rill-runtime`, PREPARE's package check and PUBLISH all
+  fail with `no matching package named rill-intelligence`. `1.10.0` is its
+  first release, so admission is the reviewed
+  `api-baseline/rill-intelligence.txt` rather than a historical comparison.
+  The experimental `rill-intelligence-runtime` binary remains out of the
+  release asset list (`release-scope.json` ships the `rill-runtime` binaries
+  only); it is built from source and `stable-package.json` says so explicitly.
+- CI evidence is read from the run for the exact SHA under review, in two
+  views: the commit-level status aggregates the six merged workflows' check runs
+  (44 success / 21 skipped for `32d373c`), while the single `CI / Release` run
+  for that SHA reports 21 success / 9 skipped at job level. Skipped jobs
+  (including the scheduled extended fuzz and the protected release jobs) are not
+  passes and are never counted as release evidence; the run id is therefore
+  never quoted without its SHA.
 - Private real-data replay is not part of this repository. The Mira and OpenWrt
   diagnostics ran in a private workspace and no measured error value, model or
   record from that data is published here; only the generic method is

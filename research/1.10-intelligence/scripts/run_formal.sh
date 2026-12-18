@@ -415,17 +415,22 @@ cmd_product() {
     status=1
   fi
   python3 - "$A/product/integration.json" "$status" "$LOGS/product-integration.log" \
-    "$A/preflight.json" "$model" "$trace" <<'PY'
-import hashlib, json, re, sys
+    "$A/preflight.json" "$model" "$trace" \
+    "$ROOT/research/1.10-intelligence/tools" <<'PY'
+import json, os, re, sys
+
+sys.path.insert(0, sys.argv[7])
+import content_digest
 
 out, status, log, preflight, model_path, trace_path = sys.argv[1:7]
 status = int(status)
 text = open(log, encoding="utf-8", errors="replace").read()
 tests = sorted(set(re.findall(r"test (\w+) \.\.\. ok", text)))
 
+
 def digest(path):
     try:
-        return hashlib.sha256(open(path, "rb").read()).hexdigest()
+        return content_digest.file(path)
     except OSError:
         return None
 
@@ -455,7 +460,7 @@ payload = {
     "tests": tests,
     "command": "cargo test -p rill-runtime --test intelligence_runtime",
     "exit_code": status,
-    "log_sha256": hashlib.sha256(open(log, "rb").read()).hexdigest(),
+    "log_sha256": content_digest.file(log),
 }
 open(out, "w").write(json.dumps(payload, indent=2, sort_keys=True) + "\n")
 print("product:", "PASS" if payload["passed"] else "FAIL", f"({len(tests)} tests)")

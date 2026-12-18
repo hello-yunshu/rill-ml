@@ -258,6 +258,7 @@ for (features, target) in samples {
 | `rill-runtime` | Standalone executable runtime that loads signed model and handler packs | Stable | `cargo install rill-runtime` |
 | `rill-runtime-protocol` | Stable, strict, versioned JSON IPC types | Stable | `cargo add rill-runtime-protocol` |
 | `rill-handler-api` | Versioned WIT handler ABI contract (for handler authors) | Stable | `cargo add rill-handler-api` |
+| `rill-intelligence` | Internal base crate for the runtime's experimental intelligence policies (referenced by `rill-runtime`'s public types) | Stable dependency | `cargo add rill-intelligence` |
 
 The complete runtime product boundary, IPC versions, CLI, and release contract are documented in [`RUNTIME.md`](RUNTIME.md).
 

@@ -207,6 +207,8 @@ RILLML_RESIDUAL_CONFORMANCE=$PWD/conformance/residual-replay.conformance.json \
 
 该测试默认 `#[ignore]`（没有导出模型时不会「静默通过」），只有显式 `--ignored` 且给出模型与轨迹才运行。两个变量必须是绝对路径：`cargo test` 以 crate 目录（`crates/rill-runtime`）为工作目录运行测试二进制，相对路径会读不到夹具。
 
+覆盖缺口：CI 只在 `ubuntu-latest` 上带这两个夹具显式跑 `--ignored`（`residual conformance replay (committed fixture)` 步骤）；Windows / macOS 的 `test` 矩阵不跑回放（跳过而非通过）。回放验证的是训练端与 Runtime 的数值一致性，与换行规范化无关，因此这个缺口是平台覆盖缺口，不是通过证据；需要全平台覆盖时在本地按上面的命令在目标平台复跑。
+
 由授权方用真实任务驱动该进程并记录配对结果，写回 `evidence/REAL_CONFIRM.json`
 （要求 `real_environment=true`、`tasks>0`）。
 
@@ -217,8 +219,10 @@ PREPARE/PUBLISH/PUBLIC/CLOSURE 需要受保护审批与签名密钥；本仓库�
 ## 边界
 
 - 研究工具 `tools/rillml-intelligence-suite` 是独立 workspace，`publish = false`；主
-  workspace 只新增内部基础 crate `crates/rill-intelligence`（`publish = false`），未扩大
-  公开 crate 面。
+  workspace 的 `crates/rill-intelligence` 是 `rill-runtime` 的 Stable 组依赖 crate
+  （`rill-runtime` 的公开类型引用它，因此随 1.10.0 一起发布到 crates.io），它的公开
+  API 由 `api-baseline/rill-intelligence.txt` 固定；实验能力本身仍默认关闭、不随发行资产
+  提供二进制。
 - Oracle / latent 只写入 `oracle/` 独立分片，`training_visible_oracle = false`。
 - 所有候选的探索预算、动作集、历史窗口和反馈权限一致；延迟反馈使用决策时快照。
 - 本目录不含签名资产、不含真实设备凭据、不包含 Holdout 数据。
