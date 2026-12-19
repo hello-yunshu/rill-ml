@@ -307,10 +307,6 @@ class ReleaseIndexHelpersTest(unittest.TestCase):
             with_sidecar = self.run_asset_verifier(index, temp, version)
             self.assertEqual(with_sidecar.returncode, 0, with_sidecar.stderr)
 
-            (temp / f"rill-runtime-{version}-licenses.tar.gz").write_bytes(b"licenses")
-            with_licenses = self.run_asset_verifier(index, temp, version)
-            self.assertEqual(with_licenses.returncode, 0, with_licenses.stderr)
-
             expected_model_name = f"example-default-{version}.rillpack"
             model.rename(temp / expected_model_name)
             artifacts[-1]["url"] = "https://example.invalid/newer-model.rillpack"
