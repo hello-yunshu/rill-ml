@@ -12,6 +12,14 @@ from urllib.parse import urlparse
 from platform_support import load_platforms
 
 
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--index", type=Path, required=True)
@@ -40,6 +48,7 @@ def main() -> None:
     # publication metadata for the runtime asset, not a signed-index artifact.
     allowed_unindexed = {
         f"example-default-{args.version}.rillpack",
+        f"rill-runtime-{args.version}-licenses.tar.gz",
         f"rill-runtime-{args.version}-macos-aarch64.unsigned.json",
     }
     root = Path(__file__).resolve().parents[1]
@@ -63,9 +72,7 @@ def main() -> None:
             # The version's example model can be superseded in the stable index;
             # rill-pack verifies its own signature separately before publication.
             continue
-        content = path.read_bytes()
-        digest = hashlib.sha256(content).hexdigest()
-        if len(content) != item["size"] or digest != item["sha256"]:
+        if path.stat().st_size != item["size"] or sha256_file(path) != item["sha256"]:
             raise SystemExit(f"{name} differs from the signed immutable asset")
 
 

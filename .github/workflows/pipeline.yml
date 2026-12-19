@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Target version (v1.9.0); PUBLISH requires the existing immutable tag
+        description: Target version (e.g. v1.10.0); PUBLISH requires the existing immutable tag
         required: true
         type: string
       release_phase:
@@ -979,11 +979,11 @@ jobs:
         if: matrix.target_os == 'macos'
         shell: bash
         run: |
-          echo "macOS aarch64 follows the frozen 1.9.0 unsigned/notarized=false policy; no Apple secret is read by this unprotected build job."
+          echo "macOS aarch64 follows the frozen unsigned/notarized=false policy; no Apple secret is read by this unprotected build job."
       - name: Build runtime (with wasm feature for handler support)
         run: cargo build --locked --release --target ${{ matrix.rust_target }} -p rill-runtime --bin rill-runtime --features wasm
       - name: Mark unsigned macOS asset
-        # The 1.9.0 frozen scope contains the unsigned sidecar. Apple signing
+        # The frozen release scope contains the unsigned sidecar. Apple signing
         # would be a new asset identity/scope and must not depend on whether a
         # repository secret happens to be visible to this unprotected job.
         if: matrix.target_os == 'macos'
@@ -1651,7 +1651,7 @@ jobs:
           run_json="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/$PREPARE_RUN_ID")"
           test "$(jq -r '.status' <<<"$run_json")" = completed
           test "$(jq -r '.conclusion' <<<"$run_json")" = success
-          # Run ``name`` is the run-name ("Prepare v1.9.0"), not the workflow
+          # Run ``name`` is the run-name ("Prepare v1.10.0"), not the workflow
           # name, so identify the workflow by its path instead.
           test "$(jq -r '.path' <<<"$run_json")" = ".github/workflows/pipeline.yml"
           test "$(jq -r '.event' <<<"$run_json")" = workflow_dispatch
@@ -1886,7 +1886,7 @@ jobs:
           if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release create "$RELEASE_TAG" "${assets[@]}" --verify-tag \
               --title "Rill ML ${RELEASE_TAG#v}" --generate-notes \
-              --notes "macOS aarch64 runtime is unsigned under the frozen 1.9.0 policy; signed model, handler and release-index assets are independently verified." \
+              --notes "macOS aarch64 runtime is unsigned under the frozen unsigned policy; signed model, handler and release-index assets are independently verified." \
               "${prerelease_args[@]}"
           fi
           # Existing assets are never replaced. A controlled partial-failure
