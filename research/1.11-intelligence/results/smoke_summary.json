@@ -1,0 +1,60 @@
+{
+  "code_hash": "854f314ee5b79c4d607b948eaa0bae6e0f291962e633388fee9efc5d1acb37b3",
+  "created_at": "2026-12-20T09:21:27Z",
+  "groups": [
+    "B0",
+    "B1",
+    "B2",
+    "B2R",
+    "F",
+    "M",
+    "FM",
+    "FMD"
+  ],
+  "interrupt_resume": {
+    "completed_units_after_resume": 1,
+    "fresh_trace": "67ff4c4a7f434b8747299c119f73c85a951534e6d37dffbf87fa03039e1ebee7",
+    "incomplete_after_kill": true,
+    "interrupted_status": "interrupted",
+    "interrupted_wall_seconds": 0.2524871826171875,
+    "passed": true,
+    "resume_again_status": "skipped_complete",
+    "resume_status": "completed",
+    "resumed_steps": 135168,
+    "resumed_trace": "67ff4c4a7f434b8747299c119f73c85a951534e6d37dffbf87fa03039e1ebee7"
+  },
+  "old_command_compatibility": {
+    "passed": true,
+    "primary_metric": 0.8199880028652824,
+    "steps": 176
+  },
+  "passed": true,
+  "protocol_sha256": "5672c150def917df533b7fbc158149657d37140578ef837ca71249c89f7263c9",
+  "repeat_determinism": {
+    "mismatches": [],
+    "passed": true,
+    "trace_hashes": {
+      "B0:main": "31dfad624827267cd22e29b3923be6a815cc8c295385ca66ab9bff05d415042b",
+      "B0:research": "7da6c288caeeb9df9b2a04a9fd4552baa8c0a2e7624e38e1ba5bbdb23fcb414a",
+      "B1:main": "729cf665ff464d039e65cbf8e75ee898fce6fcb33befacf5d08dd7d9409a3e69",
+      "B1:research": "42d4f04befa1e82ba65094fdcfaf133e707490de09cc13adacdedc4a02855296",
+      "B2:main": "707e35f69777978cc2f2973f4fc2a50dab953d1aa14954536fae06075d8c165c",
+      "B2:research": "93f1ccdd2c2fb60734a1c2a6c617e9e45a7af9781f0442bceea45df6066bfd42",
+      "B2R:main": "53583ae1c63dd4e6c2de5ab2cb3d588de682a08eb090a1d1cccae3f319050a2b",
+      "B2R:research": "69368c1910a0946d093d1ea6decf5d4d14e5cace8f3fa12ebec496e6879d26e3",
+      "F:main": "159e50de3f87870d30fc107fae4e892b76106402ab71250499bb3a7ad3f278d7",
+      "F:research": "be118cbcbb97d65d75546da87fa142cfe75b65dceaf304150f5d9c9b13d0edee",
+      "FM:main": "7870b23ef4c0ba3cd796dba6a7cbf8a817fcae9144b16be502f4c0c0ed4b9ac8",
+      "FM:research": "1cf8ad212b9385189bb6bdfe77a1d03f43561b8b42cf2a023a13f03c8cc190e8",
+      "FMD:main": "01213b64242b089ae38c62088a8924266a4ebf686468cd972d2eed7f582511c3",
+      "FMD:research": "a5b7d474e06a2a24c6e7d8440c3f8e42b94589455473c1ccd9e0956898be02bf",
+      "M:main": "ffc7dff50cb26b487f6a0c609e0184c4b62c41caf9b9247ebb1ad451a08cbf7e",
+      "M:research": "3418b7db60b3ef01bfa88b9891e465c5f3152cf25569cb0eb8bfcba60e767380"
+    },
+    "units_compared": 16
+  },
+  "schema": "rillml-1.11-smoke-v1",
+  "seed": 1101,
+  "steps": 32,
+  "trajectories": 2
+}

@@ -13,6 +13,11 @@ mod quality;
 mod registry;
 mod reliability;
 mod rng;
+mod research_analysis;
+mod research_env;
+mod research_harness;
+mod research_pilot;
+mod research_policy;
 mod stats;
 
 use std::collections::BTreeMap;
@@ -171,6 +176,76 @@ enum Command {
     Fixture {
         #[arg(long)]
         protocol: PathBuf,
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Run one 1.11 research group (B0/B1/B2/B2R/F/M/FM/FMD) with per-trajectory
+    /// temporal-state reset and research-only T0-T3 scenarios.
+    ResearchRun {
+        #[arg(long)]
+        protocol: PathBuf,
+        #[arg(long)]
+        candidate: String,
+        #[arg(long)]
+        stage: String,
+        #[arg(long)]
+        split: String,
+        #[arg(long, value_delimiter = ',')]
+        families: Option<Vec<String>>,
+        #[arg(long, value_delimiter = ',')]
+        research_families: Option<Vec<String>>,
+        #[arg(long)]
+        trajectories: u64,
+        #[arg(long)]
+        steps: u64,
+        #[arg(long, default_value_t = 5)]
+        blocks: u64,
+        #[arg(long, default_value_t = 1.0)]
+        budget_fraction: f64,
+        #[arg(long)]
+        seed: u64,
+        #[arg(long, default_value_t = 0.01)]
+        learning_rate: f64,
+        #[arg(long)]
+        generator: Option<String>,
+        #[arg(long)]
+        freeze_weights: bool,
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Pre-freeze parameter-balance audit and quality diagnostics.
+    ResearchPilot {
+        #[arg(long)]
+        protocol: PathBuf,
+        #[arg(long)]
+        split: String,
+        #[arg(long, value_delimiter = ',')]
+        families: Option<Vec<String>>,
+        #[arg(long, value_delimiter = ',')]
+        research_families: Option<Vec<String>>,
+        #[arg(long, default_value_t = 48)]
+        trajectories: u64,
+        #[arg(long, default_value_t = 384)]
+        steps: u64,
+        #[arg(long)]
+        generator: Option<String>,
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Paired hierarchical analysis over 1.11 research reports.
+    ResearchAnalyze {
+        #[arg(long)]
+        protocol: PathBuf,
+        #[arg(long)]
+        runs: PathBuf,
+        #[arg(long)]
+        baseline: String,
+        #[arg(long, value_delimiter = ',')]
+        families: Option<Vec<String>>,
+        #[arg(long)]
+        split: Option<String>,
+        #[arg(long, default_value_t = 10000)]
+        resamples: usize,
         #[arg(long)]
         out: PathBuf,
     },
@@ -508,6 +583,189 @@ fn main() {
             };
             let manifest = generate::generate(&protocol, &options)?;
             println!("fixture steps={}", manifest.total_steps);
+            Ok(())
+        })(),
+        Command::ResearchRun {
+            protocol,
+            candidate,
+            stage,
+            split,
+            families,
+            research_families,
+            trajectories,
+            steps,
+            blocks,
+            budget_fraction,
+            seed,
+            learning_rate,
+            generator,
+            freeze_weights,
+            out,
+        } => (|| -> Result<(), String> {
+            let protocol = Protocol::load(&protocol)?;
+            let main_families = match &families {
+                Some(values) if values.len() == 1 && values[0] == "none" => Vec::new(),
+                other => parse_families(other)?,
+            };
+            let research = match &research_families {
+                Some(values) if values.len() == 1 && values[0] == "none" => Vec::new(),
+                Some(values) => values
+                    .iter()
+                    .map(|name| {
+                        research_env::ResearchFamily::parse(name)
+                            .ok_or_else(|| format!("unknown research family {name}"))
+                    })
+                    .collect::<Result<Vec<_>, _>>()?,
+                None => Vec::new(),
+            };
+            let generator = generator.unwrap_or_else(|| protocol.dataset.generator.clone());
+            let mut policy = research_policy::make_research_policy(
+                &candidate,
+                seed,
+                learning_rate,
+                protocol.exploration.epsilon,
+                protocol.exploration.temperature,
+            )?;
+            let spec = research_harness::ResearchRunSpec {
+                stage,
+                split,
+                candidate: candidate.clone(),
+                families: main_families,
+                research_families: research,
+                trajectories_per_family: trajectories,
+                steps_per_trajectory: steps,
+                blocks,
+                budget_fraction,
+                model_seed: seed,
+                learn: !freeze_weights,
+                generator,
+                init_source: None,
+            };
+            let report = research_harness::run_research(&protocol, &spec, policy.as_mut())?;
+            let value = serde_json::to_value(&report).map_err(|e| e.to_string())?;
+            write_json(&out, &value)?;
+            println!(
+                "{} steps={} primary={:.4} neural={:.4} decisions/s={:.0} trace={}",
+                candidate,
+                report.steps,
+                report.primary_metric,
+                report.neural_domain_metric,
+                report.steps_per_second,
+                &report.trace_sha256[..12]
+            );
+            Ok(())
+        })(),
+        Command::ResearchPilot {
+            protocol,
+            split,
+            families,
+            research_families,
+            trajectories,
+            steps,
+            generator,
+            out,
+        } => (|| -> Result<(), String> {
+            let protocol = Protocol::load(&protocol)?;
+            let main_families = match &families {
+                Some(values) if values.len() == 1 && values[0] == "none" => Vec::new(),
+                other => parse_families(other)?,
+            };
+            let research = match &research_families {
+                Some(values) if values.len() == 1 && values[0] == "none" => Vec::new(),
+                Some(values) => values
+                    .iter()
+                    .map(|name| {
+                        research_env::ResearchFamily::parse(name)
+                            .ok_or_else(|| format!("unknown research family {name}"))
+                    })
+                    .collect::<Result<Vec<_>, _>>()?,
+                None => vec![
+                    research_env::ResearchFamily::T0,
+                    research_env::ResearchFamily::T1,
+                    research_env::ResearchFamily::T2,
+                    research_env::ResearchFamily::T3,
+                ],
+            };
+            let generator = generator.unwrap_or_else(|| protocol.dataset.generator.clone());
+            let report = research_pilot::pilot_report(
+                &protocol,
+                &main_families,
+                &research,
+                &split,
+                trajectories,
+                steps,
+                &generator,
+            )?;
+            write_json(&out, &report)?;
+            println!(
+                "pilot split={} passed={} families={} fallback={}",
+                split,
+                report["passed"],
+                report["families"].as_array().map(|a| a.len()).unwrap_or(0),
+                report["fallback_count"]
+            );
+            Ok(())
+        })(),
+        Command::ResearchAnalyze {
+            protocol,
+            runs,
+            baseline,
+            families,
+            split,
+            resamples,
+            out,
+        } => (|| -> Result<(), String> {
+            let protocol = Protocol::load(&protocol)?;
+            let mut reports: Vec<research_harness::ResearchRunReport> = Vec::new();
+            let mut stack = vec![runs.clone()];
+            while let Some(path) = stack.pop() {
+                if path.is_dir() {
+                    for entry in fs::read_dir(&path).map_err(|e| e.to_string())? {
+                        stack.push(entry.map_err(|e| e.to_string())?.path());
+                    }
+                } else if path.extension().and_then(|v| v.to_str()) == Some("json") {
+                    if let Ok(bytes) = fs::read(&path)
+                        && let Ok(report) =
+                            serde_json::from_slice::<research_harness::ResearchRunReport>(&bytes)
+                    {
+                        if let Some(filter) = &split
+                            && &report.split != filter
+                        {
+                            continue;
+                        }
+                        reports.push(report);
+                    }
+                }
+            }
+            if reports.is_empty() {
+                return Err("no research reports found".into());
+            }
+            let family_list: Vec<String> = match &families {
+                Some(values) => values.clone(),
+                None => {
+                    let mut set = std::collections::BTreeSet::new();
+                    for report in &reports {
+                        for family in &report.families {
+                            set.insert(family.family.clone());
+                        }
+                    }
+                    set.into_iter().collect()
+                }
+            };
+            let analysis = research_analysis::analyze_reports(
+                &protocol,
+                &reports,
+                &baseline,
+                &family_list,
+                resamples,
+            )?;
+            write_json(&out, &analysis)?;
+            println!(
+                "analyze baseline={} families={} candidates={}",
+                baseline,
+                family_list.len(),
+                analysis["candidates"].as_object().map(|m| m.len()).unwrap_or(0)
+            );
             Ok(())
         })(),
     };

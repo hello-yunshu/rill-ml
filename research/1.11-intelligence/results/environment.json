@@ -1,0 +1,32 @@
+{
+  "schema": "rillml-1.11-environment-v1",
+  "created_at": "2026-12-20T09:20:39Z",
+  "git": {
+    "branch": "research/1.11-intelligence",
+    "head": "9dc3dabb75883d13185e70b8f05d2a22b2c7b5fc",
+    "tag_v1_10_0": "9dc3dabb75883d13185e70b8f05d2a22b2c7b5fc",
+    "main": "e5bfa504b41028d8859021df57711ee4c6f8ef0a",
+    "baseline_diff_stat": "...file_b60-zp4q6jcflc_ZIG_MAINLINE_CONVERGENCE.md | 395 ---------------------\n .github/workflows/pipeline.yml                     |  10 +-\n 2 files changed, 5 insertions(+), 400 deletions(-)"
+  },
+  "machine": "Linux-6.18.5-x86_64-with-glibc2.41 | x86_64 | cpus=5 | loadavg=(0.671875, 0.4033203125, 0.19482421875)",
+  "resources": {
+    "nproc": "5",
+    "cpu_max": "400000 100000",
+    "cpuset": "0,236-239",
+    "memory_max": "8589934592",
+    "free_h": "total        used        free      shared  buff/cache   available\n内存：         9.8Gi       976Mi       7.6Gi        27Mi       1.5Gi       8.9Gi\n交换：            0B          0B          0B",
+    "disk": "Filesystem      Size  Used Avail Use% Mounted on\nnone            1.5T   30G  1.4T   3% /workspace\nnone            1.5T   30G  1.4T   3% /workspace"
+  },
+  "toolchain": {
+    "rustc": "rustc 1.96.0 (ac68faa20 2026-05-25)",
+    "cargo": "cargo 1.96.0 (30a34c682 2026-05-25)",
+    "python": "Python 3.13.5",
+    "cc_wrapper": "/home/trae/bin/cc",
+    "cc_version": "gcc-12 (Debian 12.4.0-5) 12.4.0"
+  },
+  "baseline_notes": {
+    "locked_suite_error": "error: cannot update the lock file .../tools/rillml-intelligence-suite/Cargo.lock because --locked was passed to prevent this (lock has rill-intelligence 0.1.0 vs workspace 1.10.0)",
+    "suite_test_without_locked": "cargo test --offline --manifest-path tools/rillml-intelligence-suite/Cargo.toml -j 1 -> 14 passed baseline, later 24 passed with research tests; Cargo.lock restored before commit",
+    "root_locked_test": "cargo test --locked --offline -p rill-intelligence -j 1 -> 61 passed"
+  }
+}

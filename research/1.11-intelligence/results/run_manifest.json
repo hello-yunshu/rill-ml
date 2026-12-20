@@ -1,0 +1,843 @@
+{
+  "code_hash": "854f314ee5b79c4d607b948eaa0bae6e0f291962e633388fee9efc5d1acb37b3",
+  "completed_this_invocation": 80,
+  "created_at": "2026-12-20T10:08:30Z",
+  "elapsed_seconds": 2771.012452840805,
+  "failed": 0,
+  "meta": {
+    "blocks": 5,
+    "budget_actual": 1584000,
+    "budget_requested": 1584000,
+    "groups": [
+      "B0",
+      "B1",
+      "B2",
+      "B2R",
+      "F",
+      "M",
+      "FM",
+      "FMD"
+    ],
+    "main_trajectories": 375,
+    "research_budget_actual": 576000,
+    "research_budget_requested": 576000,
+    "research_trajectories": 375,
+    "seeds": [
+      1101,
+      2202,
+      3303,
+      4404,
+      5505
+    ],
+    "steps": 384
+  },
+  "pending": [],
+  "protocol_sha256": "5672c150def917df533b7fbc158149657d37140578ef837ca71249c89f7263c9",
+  "records": [
+    {
+      "candidate": "B0",
+      "seed": 1101,
+      "split": "dev11",
+      "stage": "dev11",
+      "status": "completed",
+      "steps": 1584000,
+      "unit": "dev11-dev11-B0-s1101-n1584000-e59d84ff5684",
+      "wall_seconds": 3.8744051456451416
+    },
+    {
+      "candidate": "B0",
+      "seed": 2202,
+      "split": "dev11",
+      "stage": "dev11",
+      "status": "completed",
+      "steps": 1584000,
+      "unit": "dev11-dev11-B0-s2202-n1584000-1971e24001f4",
+      "wall_seconds": 3.8227896690368652
+    },
+    {
+      "candidate": "B0",
+      "seed": 3303,
+      "split": "dev11",
+      "stage": "dev11",
+      "status": "completed",
+      "steps": 1584000,
+      "unit": "dev11-dev11-B0-s3303-n1584000-c57ca660986e",
+      "wall_seconds": 3.8218181133270264
+    },
+    {
+      "candidate": "B0",
+      "seed": 4404,
+      "split": "dev11",
+      "stage": "dev11",
+      "status": "completed",
+      "steps": 1584000,
+      "unit": "dev11-dev11-B0-s4404-n1584000-6b53a7d44620",
+      "wall_seconds": 3.8734984397888184
+    },
+    {
+      "candidate": "B0",
+      "seed": 5505,
+      "split": "dev11",
+      "stage": "dev11",
+      "status": "completed",
+      "steps": 1584000,
+      "unit": "dev11-dev11-B0-s5505-n1584000-ebbb659c0152",
+      "wall_seconds": 3.7718493938446045
+    },
+    {
+      "candidate": "B1",
+      "seed": 1101,
+      "split": "dev11",
+      "stage": "dev11",
+      "status": "completed",
+      "steps": 1584000,
+      "unit": "dev11-dev11-B1-s1101-n1584000-69c644d3555a",
+      "wall_seconds": 4.873980760574341
+    },
+    {
+      "candidate": "B1",
+      "seed": 2202,
+      "split": "dev11",
+      "stage": "dev11",
+      "status": "completed",
+      "steps": 1584000,
+      "unit": "dev11-dev11-B1-s2202-n1584000-f55e552901c3",
+      "wall_seconds": 4.922884941101074
+    },
+    {
+      "candidate": "B1",
+      "seed": 3303,
+      "split": "dev11",
+      "stage": "dev11",
+      "status": "completed",
+      "steps": 1584000,
+      "unit": "dev11-dev11-B1-s3303-n1584000-66a761f3a213",
+      "wall_seconds": 4.822871208190918
+    },
+    {
+      "candidate": "B1",
+      "seed": 4404,
+      "split": "dev11",
+      "stage": "dev11",
+      "status": "completed",
+      "steps": 1584000,
+      "unit": "dev11-dev11-B1-s4404-n1584000-d4191e2d30ea",
+      "wall_seconds": 4.823172569274902
+    },
+    {
+      "candidate": "B1",
+      "seed": 5505,
+      "split": "dev11",
+      "stage": "dev11",
+      "status": "completed",
+      "steps": 1584000,
+      "unit": "dev11-dev11-B1-s5505-n1584000-cb10ff3c7984",
+      "wall_seconds": 4.873393774032593
+    },
+    {
+      "candidate": "B2",
+      "seed": 1101,
+      "split": "dev11",
+      "stage": "dev11",
+      "status": "completed",
+      "steps": 1584000,
+      "unit": "dev11-dev11-B2-s1101-n1584000-88f1be38d43b",
+      "wall_seconds": 39.44010877609253
+    },
+    {
+      "candidate": "B2",
+      "seed": 2202,
+      "split": "dev11",
+      "stage": "dev11",
+      "status": "completed",
+      "steps": 1584000,
+      "unit": "dev11-dev11-B2-s2202-n1584000-540224c8283b",
+      "wall_seconds": 39.385279417037964
+    },
+    {
+      "candidate": "B2",
+      "seed": 3303,
+      "split": "dev11",
+      "stage": "dev11",
+      "status": "completed",
+      "steps": 1584000,
+      "unit": "dev11-dev11-B2-s3303-n1584000-bc4f8c6cf9df",
+      "wall_seconds": 39.639920234680176
+    },
+    {
+      "candidate": "B2",
+      "seed": 4404,
+      "split": "dev11",
+      "stage": "dev11",
+      "status": "completed",
+      "steps": 1584000,
+      "unit": "dev11-dev11-B2-s4404-n1584000-cbe49f5e75ac",
+      "wall_seconds": 38.931329011917114
+    },
+    {
+      "candidate": "B2",
+      "seed": 5505,
+      "split": "dev11",
+      "stage": "dev11",
+      "status": "completed",
+      "steps": 1584000,
+      "unit": "dev11-dev11-B2-s5505-n1584000-81c0283c4d8e",
+      "wall_seconds": 38.83456563949585
+    },
+    {
+      "candidate": "B2R",
+      "seed": 1101,
+      "split": "dev11",
+      "stage": "dev11",
+      "status": "completed",
+      "steps": 1584000,
+      "unit": "dev11-dev11-B2R-s1101-n1584000-548c9ba2e8a7",
+      "wall_seconds": 39.03618907928467
+    },
+    {
+      "candidate": "B2R",
+      "seed": 2202,
+      "split": "dev11",
+      "stage": "dev11",
+      "status": "completed",
+      "steps": 1584000,
+      "unit": "dev11-dev11-B2R-s2202-n1584000-7c4b69f17efa",
+      "wall_seconds": 38.93521809577942
+    },
+    {
+      "candidate": "B2R",
+      "seed": 3303,
+      "split": "dev11",
+      "stage": "dev11",
+      "status": "completed",
+      "steps": 1584000,
+      "unit": "dev11-dev11-B2R-s3303-n1584000-b284a591b451",
+      "wall_seconds": 38.98366045951843
+    },
+    {
+      "candidate": "B2R",
+      "seed": 4404,
+      "split": "dev11",
+      "stage": "dev11",
+      "status": "completed",
+      "steps": 1584000,
+      "unit": "dev11-dev11-B2R-s4404-n1584000-598e391a5eb9",
+      "wall_seconds": 38.98556160926819
+    },
+    {
+      "candidate": "B2R",
+      "seed": 5505,
+      "split": "dev11",
+      "stage": "dev11",
+      "status": "completed",
+      "steps": 1584000,
+      "unit": "dev11-dev11-B2R-s5505-n1584000-149e6dfebc12",
+      "wall_seconds": 38.83211851119995
+    },
+    {
+      "candidate": "F",
+      "seed": 1101,
+      "split": "dev11",
+      "stage": "dev11",
+      "status": "completed",
+      "steps": 1584000,
+      "unit": "dev11-dev11-F-s1101-n1584000-fb077ab06f4b",
+      "wall_seconds": 55.605220556259155
+    },
+    {
+      "candidate": "F",
+      "seed": 2202,
+      "split": "dev11",
+      "stage": "dev11",
+      "status": "completed",
+      "steps": 1584000,
+      "unit": "dev11-dev11-F-s2202-n1584000-160f1980a567",
+      "wall_seconds": 55.558032751083374
+    },
+    {
+      "candidate": "F",
+      "seed": 3303,
+      "split": "dev11",
+      "stage": "dev11",
+      "status": "completed",
+      "steps": 1584000,
+      "unit": "dev11-dev11-F-s3303-n1584000-49abdd4ce333",
+      "wall_seconds": 55.65518045425415
+    },
+    {
+      "candidate": "F",
+      "seed": 4404,
+      "split": "dev11",
+      "stage": "dev11",
+      "status": "completed",
+      "steps": 1584000,
+      "unit": "dev11-dev11-F-s4404-n1584000-45cb90de98b2",
+      "wall_seconds": 55.910616397857666
+    },
+    {
+      "candidate": "F",
+      "seed": 5505,
+      "split": "dev11",
+      "stage": "dev11",
+      "status": "completed",
+      "steps": 1584000,
+      "unit": "dev11-dev11-F-s5505-n1584000-f7b07bc6d237",
+      "wall_seconds": 55.85845971107483
+    },
+    {
+      "candidate": "M",
+      "seed": 1101,
+      "split": "dev11",
+      "stage": "dev11",
+      "status": "completed",
+      "steps": 1584000,
+      "unit": "dev11-dev11-M-s1101-n1584000-92c597b232fe",
+      "wall_seconds": 67.67553281784058
+    },
+    {
+      "candidate": "M",
+      "seed": 2202,
+      "split": "dev11",
+      "stage": "dev11",
+      "status": "completed",
+      "steps": 1584000,
+      "unit": "dev11-dev11-M-s2202-n1584000-02bf1c476416",
+      "wall_seconds": 67.97909140586853
+    },
+    {
+      "candidate": "M",
+      "seed": 3303,
+      "split": "dev11",
+      "stage": "dev11",
+      "status": "completed",
+      "steps": 1584000,
+      "unit": "dev11-dev11-M-s3303-n1584000-e9b6a92ac02e",
+      "wall_seconds": 67.4054856300354
+    },
+    {
+      "candidate": "M",
+      "seed": 4404,
+      "split": "dev11",
+      "stage": "dev11",
+      "status": "completed",
+      "steps": 1584000,
+      "unit": "dev11-dev11-M-s4404-n1584000-eb45b2098d63",
+      "wall_seconds": 68.01136422157288
+    },
+    {
+      "candidate": "M",
+      "seed": 5505,
+      "split": "dev11",
+      "stage": "dev11",
+      "status": "completed",
+      "steps": 1584000,
+      "unit": "dev11-dev11-M-s5505-n1584000-a636168b549d",
+      "wall_seconds": 67.749929189682
+    },
+    {
+      "candidate": "FM",
+      "seed": 1101,
+      "split": "dev11",
+      "stage": "dev11",
+      "status": "completed",
+      "steps": 1584000,
+      "unit": "dev11-dev11-FM-s1101-n1584000-b0e337f016ab",
+      "wall_seconds": 85.50141549110413
+    },
+    {
+      "candidate": "FM",
+      "seed": 2202,
+      "split": "dev11",
+      "stage": "dev11",
+      "status": "completed",
+      "steps": 1584000,
+      "unit": "dev11-dev11-FM-s2202-n1584000-cd79cd79fc9b",
+      "wall_seconds": 85.44815468788147
+    },
+    {
+      "candidate": "FM",
+      "seed": 3303,
+      "split": "dev11",
+      "stage": "dev11",
+      "status": "completed",
+      "steps": 1584000,
+      "unit": "dev11-dev11-FM-s3303-n1584000-00e5439930ee",
+      "wall_seconds": 85.589852809906
+    },
+    {
+      "candidate": "FM",
+      "seed": 4404,
+      "split": "dev11",
+      "stage": "dev11",
+      "status": "completed",
+      "steps": 1584000,
+      "unit": "dev11-dev11-FM-s4404-n1584000-e8c26f60e271",
+      "wall_seconds": 84.49613571166992
+    },
+    {
+      "candidate": "FM",
+      "seed": 5505,
+      "split": "dev11",
+      "stage": "dev11",
+      "status": "completed",
+      "steps": 1584000,
+      "unit": "dev11-dev11-FM-s5505-n1584000-a699eb29ed81",
+      "wall_seconds": 84.61651134490967
+    },
+    {
+      "candidate": "FMD",
+      "seed": 1101,
+      "split": "dev11",
+      "stage": "dev11",
+      "status": "completed",
+      "steps": 1584000,
+      "unit": "dev11-dev11-FMD-s1101-n1584000-6802b17b6911",
+      "wall_seconds": 103.76418256759644
+    },
+    {
+      "candidate": "FMD",
+      "seed": 2202,
+      "split": "dev11",
+      "stage": "dev11",
+      "status": "completed",
+      "steps": 1584000,
+      "unit": "dev11-dev11-FMD-s2202-n1584000-7fb065ab946a",
+      "wall_seconds": 101.09845495223999
+    },
+    {
+      "candidate": "FMD",
+      "seed": 3303,
+      "split": "dev11",
+      "stage": "dev11",
+      "status": "completed",
+      "steps": 1584000,
+      "unit": "dev11-dev11-FMD-s3303-n1584000-95370444414b",
+      "wall_seconds": 105.70545554161072
+    },
+    {
+      "candidate": "FMD",
+      "seed": 4404,
+      "split": "dev11",
+      "stage": "dev11",
+      "status": "completed",
+      "steps": 1584000,
+      "unit": "dev11-dev11-FMD-s4404-n1584000-6f036d8ca096",
+      "wall_seconds": 107.1119031906128
+    },
+    {
+      "candidate": "FMD",
+      "seed": 5505,
+      "split": "dev11",
+      "stage": "dev11",
+      "status": "completed",
+      "steps": 1584000,
+      "unit": "dev11-dev11-FMD-s5505-n1584000-04f47e0e7f16",
+      "wall_seconds": 102.9024269580841
+    },
+    {
+      "candidate": "B0",
+      "seed": 1101,
+      "split": "research-dev11",
+      "stage": "dev11-research",
+      "status": "completed",
+      "steps": 576000,
+      "unit": "dev11-research-research-dev11-B0-s1101-n576000-31cd57602cd5",
+      "wall_seconds": 1.2678172588348389
+    },
+    {
+      "candidate": "B0",
+      "seed": 2202,
+      "split": "research-dev11",
+      "stage": "dev11-research",
+      "status": "completed",
+      "steps": 576000,
+      "unit": "dev11-research-research-dev11-B0-s2202-n576000-9fdc2f5b097e",
+      "wall_seconds": 1.2670671939849854
+    },
+    {
+      "candidate": "B0",
+      "seed": 3303,
+      "split": "research-dev11",
+      "stage": "dev11-research",
+      "status": "completed",
+      "steps": 576000,
+      "unit": "dev11-research-research-dev11-B0-s3303-n576000-3c25b3971240",
+      "wall_seconds": 1.3177988529205322
+    },
+    {
+      "candidate": "B0",
+      "seed": 4404,
+      "split": "research-dev11",
+      "stage": "dev11-research",
+      "status": "completed",
+      "steps": 576000,
+      "unit": "dev11-research-research-dev11-B0-s4404-n576000-4ffff9a3f65d",
+      "wall_seconds": 1.3172740936279297
+    },
+    {
+      "candidate": "B0",
+      "seed": 5505,
+      "split": "research-dev11",
+      "stage": "dev11-research",
+      "status": "completed",
+      "steps": 576000,
+      "unit": "dev11-research-research-dev11-B0-s5505-n576000-0f0dd16802d0",
+      "wall_seconds": 1.3180992603302002
+    },
+    {
+      "candidate": "B1",
+      "seed": 1101,
+      "split": "research-dev11",
+      "stage": "dev11-research",
+      "status": "completed",
+      "steps": 576000,
+      "unit": "dev11-research-research-dev11-B1-s1101-n576000-34d5fc4ab6f2",
+      "wall_seconds": 1.7182977199554443
+    },
+    {
+      "candidate": "B1",
+      "seed": 2202,
+      "split": "research-dev11",
+      "stage": "dev11-research",
+      "status": "completed",
+      "steps": 576000,
+      "unit": "dev11-research-research-dev11-B1-s2202-n576000-aec413c5d9bd",
+      "wall_seconds": 1.7676806449890137
+    },
+    {
+      "candidate": "B1",
+      "seed": 3303,
+      "split": "research-dev11",
+      "stage": "dev11-research",
+      "status": "completed",
+      "steps": 576000,
+      "unit": "dev11-research-research-dev11-B1-s3303-n576000-98e2de509500",
+      "wall_seconds": 1.671229600906372
+    },
+    {
+      "candidate": "B1",
+      "seed": 4404,
+      "split": "research-dev11",
+      "stage": "dev11-research",
+      "status": "completed",
+      "steps": 576000,
+      "unit": "dev11-research-research-dev11-B1-s4404-n576000-edacdd4251f5",
+      "wall_seconds": 1.718106985092163
+    },
+    {
+      "candidate": "B1",
+      "seed": 5505,
+      "split": "research-dev11",
+      "stage": "dev11-research",
+      "status": "completed",
+      "steps": 576000,
+      "unit": "dev11-research-research-dev11-B1-s5505-n576000-9b8a95ae1939",
+      "wall_seconds": 1.6681694984436035
+    },
+    {
+      "candidate": "B2",
+      "seed": 1101,
+      "split": "research-dev11",
+      "stage": "dev11-research",
+      "status": "completed",
+      "steps": 576000,
+      "unit": "dev11-research-research-dev11-B2-s1101-n576000-004a003b890b",
+      "wall_seconds": 15.191474199295044
+    },
+    {
+      "candidate": "B2",
+      "seed": 2202,
+      "split": "research-dev11",
+      "stage": "dev11-research",
+      "status": "completed",
+      "steps": 576000,
+      "unit": "dev11-research-research-dev11-B2-s2202-n576000-d0fe12a1c247",
+      "wall_seconds": 14.943836212158203
+    },
+    {
+      "candidate": "B2",
+      "seed": 3303,
+      "split": "research-dev11",
+      "stage": "dev11-research",
+      "status": "completed",
+      "steps": 576000,
+      "unit": "dev11-research-research-dev11-B2-s3303-n576000-13a74d14c972",
+      "wall_seconds": 14.894363403320312
+    },
+    {
+      "candidate": "B2",
+      "seed": 4404,
+      "split": "research-dev11",
+      "stage": "dev11-research",
+      "status": "completed",
+      "steps": 576000,
+      "unit": "dev11-research-research-dev11-B2-s4404-n576000-73d353f3e62a",
+      "wall_seconds": 14.942511320114136
+    },
+    {
+      "candidate": "B2",
+      "seed": 5505,
+      "split": "research-dev11",
+      "stage": "dev11-research",
+      "status": "completed",
+      "steps": 576000,
+      "unit": "dev11-research-research-dev11-B2-s5505-n576000-31a470af6f01",
+      "wall_seconds": 14.843886613845825
+    },
+    {
+      "candidate": "B2R",
+      "seed": 1101,
+      "split": "research-dev11",
+      "stage": "dev11-research",
+      "status": "completed",
+      "steps": 576000,
+      "unit": "dev11-research-research-dev11-B2R-s1101-n576000-6903d6b532ec",
+      "wall_seconds": 14.842743158340454
+    },
+    {
+      "candidate": "B2R",
+      "seed": 2202,
+      "split": "research-dev11",
+      "stage": "dev11-research",
+      "status": "completed",
+      "steps": 576000,
+      "unit": "dev11-research-research-dev11-B2R-s2202-n576000-a485703c9bd5",
+      "wall_seconds": 14.78992748260498
+    },
+    {
+      "candidate": "B2R",
+      "seed": 3303,
+      "split": "research-dev11",
+      "stage": "dev11-research",
+      "status": "completed",
+      "steps": 576000,
+      "unit": "dev11-research-research-dev11-B2R-s3303-n576000-049acc6b8a6e",
+      "wall_seconds": 14.84140396118164
+    },
+    {
+      "candidate": "B2R",
+      "seed": 4404,
+      "split": "research-dev11",
+      "stage": "dev11-research",
+      "status": "completed",
+      "steps": 576000,
+      "unit": "dev11-research-research-dev11-B2R-s4404-n576000-13b604cb2a75",
+      "wall_seconds": 14.839344263076782
+    },
+    {
+      "candidate": "B2R",
+      "seed": 5505,
+      "split": "research-dev11",
+      "stage": "dev11-research",
+      "status": "completed",
+      "steps": 576000,
+      "unit": "dev11-research-research-dev11-B2R-s5505-n576000-3bdaf2650af7",
+      "wall_seconds": 14.789300918579102
+    },
+    {
+      "candidate": "F",
+      "seed": 1101,
+      "split": "research-dev11",
+      "stage": "dev11-research",
+      "status": "completed",
+      "steps": 576000,
+      "unit": "dev11-research-research-dev11-F-s1101-n576000-452df116e3a0",
+      "wall_seconds": 21.10035729408264
+    },
+    {
+      "candidate": "F",
+      "seed": 2202,
+      "split": "research-dev11",
+      "stage": "dev11-research",
+      "status": "completed",
+      "steps": 576000,
+      "unit": "dev11-research-research-dev11-F-s2202-n576000-67ee74bde5eb",
+      "wall_seconds": 21.002531051635742
+    },
+    {
+      "candidate": "F",
+      "seed": 3303,
+      "split": "research-dev11",
+      "stage": "dev11-research",
+      "status": "completed",
+      "steps": 576000,
+      "unit": "dev11-research-research-dev11-F-s3303-n576000-de9b87ae61c4",
+      "wall_seconds": 21.00081968307495
+    },
+    {
+      "candidate": "F",
+      "seed": 4404,
+      "split": "research-dev11",
+      "stage": "dev11-research",
+      "status": "completed",
+      "steps": 576000,
+      "unit": "dev11-research-research-dev11-F-s4404-n576000-d5e76e6c16f0",
+      "wall_seconds": 21.15857172012329
+    },
+    {
+      "candidate": "F",
+      "seed": 5505,
+      "split": "research-dev11",
+      "stage": "dev11-research",
+      "status": "completed",
+      "steps": 576000,
+      "unit": "dev11-research-research-dev11-F-s5505-n576000-a97c384e23b1",
+      "wall_seconds": 21.050942182540894
+    },
+    {
+      "candidate": "M",
+      "seed": 1101,
+      "split": "research-dev11",
+      "stage": "dev11-research",
+      "status": "completed",
+      "steps": 576000,
+      "unit": "dev11-research-research-dev11-M-s1101-n576000-4740270cb19a",
+      "wall_seconds": 25.561511039733887
+    },
+    {
+      "candidate": "M",
+      "seed": 2202,
+      "split": "research-dev11",
+      "stage": "dev11-research",
+      "status": "completed",
+      "steps": 576000,
+      "unit": "dev11-research-research-dev11-M-s2202-n576000-1d239204c5df",
+      "wall_seconds": 25.658854722976685
+    },
+    {
+      "candidate": "M",
+      "seed": 3303,
+      "split": "research-dev11",
+      "stage": "dev11-research",
+      "status": "completed",
+      "steps": 576000,
+      "unit": "dev11-research-research-dev11-M-s3303-n576000-c6fded241f35",
+      "wall_seconds": 25.808473110198975
+    },
+    {
+      "candidate": "M",
+      "seed": 4404,
+      "split": "research-dev11",
+      "stage": "dev11-research",
+      "status": "completed",
+      "steps": 576000,
+      "unit": "dev11-research-research-dev11-M-s4404-n576000-9210242ef92e",
+      "wall_seconds": 25.557161569595337
+    },
+    {
+      "candidate": "M",
+      "seed": 5505,
+      "split": "research-dev11",
+      "stage": "dev11-research",
+      "status": "completed",
+      "steps": 576000,
+      "unit": "dev11-research-research-dev11-M-s5505-n576000-0d8f5fa14abd",
+      "wall_seconds": 25.50920867919922
+    },
+    {
+      "candidate": "FM",
+      "seed": 1101,
+      "split": "research-dev11",
+      "stage": "dev11-research",
+      "status": "completed",
+      "steps": 576000,
+      "unit": "dev11-research-research-dev11-FM-s1101-n576000-a1252c071d64",
+      "wall_seconds": 32.121707916259766
+    },
+    {
+      "candidate": "FM",
+      "seed": 2202,
+      "split": "research-dev11",
+      "stage": "dev11-research",
+      "status": "completed",
+      "steps": 576000,
+      "unit": "dev11-research-research-dev11-FM-s2202-n576000-f8697dccfb26",
+      "wall_seconds": 32.22262358665466
+    },
+    {
+      "candidate": "FM",
+      "seed": 3303,
+      "split": "research-dev11",
+      "stage": "dev11-research",
+      "status": "completed",
+      "steps": 576000,
+      "unit": "dev11-research-research-dev11-FM-s3303-n576000-e3608234004d",
+      "wall_seconds": 32.22539687156677
+    },
+    {
+      "candidate": "FM",
+      "seed": 4404,
+      "split": "research-dev11",
+      "stage": "dev11-research",
+      "status": "completed",
+      "steps": 576000,
+      "unit": "dev11-research-research-dev11-FM-s4404-n576000-d0a6cd0f9ecd",
+      "wall_seconds": 32.17938852310181
+    },
+    {
+      "candidate": "FM",
+      "seed": 5505,
+      "split": "research-dev11",
+      "stage": "dev11-research",
+      "status": "completed",
+      "steps": 576000,
+      "unit": "dev11-research-research-dev11-FM-s5505-n576000-6c06f4571465",
+      "wall_seconds": 32.171616315841675
+    },
+    {
+      "candidate": "FMD",
+      "seed": 1101,
+      "split": "research-dev11",
+      "stage": "dev11-research",
+      "status": "completed",
+      "steps": 576000,
+      "unit": "dev11-research-research-dev11-FMD-s1101-n576000-cfab4d8ba4fc",
+      "wall_seconds": 43.14876341819763
+    },
+    {
+      "candidate": "FMD",
+      "seed": 2202,
+      "split": "research-dev11",
+      "stage": "dev11-research",
+      "status": "completed",
+      "steps": 576000,
+      "unit": "dev11-research-research-dev11-FMD-s2202-n576000-df41e81402c0",
+      "wall_seconds": 42.541396379470825
+    },
+    {
+      "candidate": "FMD",
+      "seed": 3303,
+      "split": "research-dev11",
+      "stage": "dev11-research",
+      "status": "completed",
+      "steps": 576000,
+      "unit": "dev11-research-research-dev11-FMD-s3303-n576000-a12271b614db",
+      "wall_seconds": 41.94677186012268
+    },
+    {
+      "candidate": "FMD",
+      "seed": 4404,
+      "split": "research-dev11",
+      "stage": "dev11-research",
+      "status": "completed",
+      "steps": 576000,
+      "unit": "dev11-research-research-dev11-FMD-s4404-n576000-c9ee84363c4f",
+      "wall_seconds": 44.59941744804382
+    },
+    {
+      "candidate": "FMD",
+      "seed": 5505,
+      "split": "research-dev11",
+      "stage": "dev11-research",
+      "status": "completed",
+      "steps": 576000,
+      "unit": "dev11-research-research-dev11-FMD-s5505-n576000-97d1bddb9c4a",
+      "wall_seconds": 42.09150218963623
+    }
+  ],
+  "resume_command": "python3 research/1.11-intelligence/tools/research_cli.py resume --out-dir /workspace/rillml-1.11-runs --protocol /workspace/rill-ml-ins93326/research/1.11-intelligence/protocol/protocol-dev-v18.json --binary /workspace/rill-ml-ins93326/tools/rillml-intelligence-suite/target/release/rillml-intelligence-suite --groups B0,B1,B2,B2R,F,M,FM,FMD --seeds 1101,2202,3303,4404,5505 --budget 1584000 --research-budget 576000 --steps 384 --blocks 5 --stage dev11 --split dev11 --research-stage dev11-research --research-split research-dev11 --learning-rate 0.01 --max-seconds 7200.0",
+  "resume_mode": false,
+  "schema": "rillml-1.11-screen-manifest-v1",
+  "skipped_complete": 0,
+  "stop_reason": null
+}

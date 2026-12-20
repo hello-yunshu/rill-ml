@@ -6,6 +6,9 @@
 //! action choice into its context stream, so every candidate receives exactly
 //! the same context and feedback-delivery randomness for a given seed.
 
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
+
 use serde::{Deserialize, Serialize};
 
 use crate::rng::{Rng, STREAM_ENV, STREAM_FEEDBACK, derive};
@@ -13,6 +16,31 @@ use crate::rng::{Rng, STREAM_ENV, STREAM_FEEDBACK, derive};
 pub const ACTIONS: usize = 6;
 pub const FEATURES: usize = 24;
 pub const ACTION_SLOT: usize = 18;
+pub const GENERATOR_V13: &str = "rillml-intelligence-generator-v1.3";
+pub const GENERATOR_V14: &str = "rillml-intelligence-generator-v1.4";
+/// Pre-registered v1.4 parameter-balance rejection rule (all families):
+/// reject a draw if the independent pilot stream shows single-action
+/// dominance above 0.70 or a random-to-oracle gap below 0.105. The frozen
+/// quality gates (0.8 and 0.1) are unchanged; these margins keep the pilot
+/// check strictly stronger. At most 64 deterministic attempts are allowed.
+pub const PARAM_AUDIT_CAP: u32 = 64;
+pub const PARAM_AUDIT_DOMINANCE_MAX: f64 = 0.70;
+pub const PARAM_AUDIT_GAP_MIN: f64 = 0.105;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ParamAudit {
+    pub family: String,
+    pub split: String,
+    pub generator: String,
+    pub attempts: u32,
+    pub rejected: u32,
+    pub rejected_dominance: u32,
+    pub rejected_gap: u32,
+    pub cap: u32,
+    pub dominance: f64,
+    pub random_oracle_gap: f64,
+    pub fell_back_to_best: bool,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Family {
@@ -287,6 +315,244 @@ impl Sim {
         let ood = family == Family::D10 && split != "train";
         let params = Self::select_params(family, split, ood, weights);
         Ok(Self::assemble(family, ood, seed, weights, params))
+    }
+
+    /// Versioned constructor for the 1.11 research round. The historical
+    /// `new` path above is unchanged (v1.3). Only the registered v1.4
+    /// generator applies the consistent all-family pilot balance guard.
+    pub fn new_with_audit(
+        family: Family,
+        split: &str,
+        seed: u64,
+        weights: &[f64; 4],
+        generator: &str,
+    ) -> Result<(Self, ParamAudit), String> {
+        if weights.iter().any(|w| !w.is_finite() || *w < 0.0) {
+            return Err("invalid objective weights".into());
+        }
+        let ood = family == Family::D10 && split != "train";
+        let (params, audit) = if generator == GENERATOR_V14 {
+            Self::select_params_v14_cached(family, split, ood, weights)
+        } else {
+            (
+                Self::select_params(family, split, ood, weights),
+                ParamAudit {
+                    family: family.name().into(),
+                    split: split.into(),
+                    generator: GENERATOR_V13.into(),
+                    attempts: 1,
+                    rejected: 0,
+                    rejected_dominance: 0,
+                    rejected_gap: 0,
+                    cap: PARAM_AUDIT_CAP,
+                    dominance: 0.0,
+                    random_oracle_gap: 0.0,
+                    fell_back_to_best: false,
+                },
+            )
+        };
+        Ok((Self::assemble(family, ood, seed, weights, params), audit))
+    }
+
+    /// Return the parameter-balance audit for one `(family, split)` without
+    /// constructing a trajectory. Used by the pre-freeze pilot record.
+    pub fn param_audit(
+        family: Family,
+        split: &str,
+        weights: &[f64; 4],
+        generator: &str,
+    ) -> Result<ParamAudit, String> {
+        if weights.iter().any(|w| !w.is_finite() || *w < 0.0) {
+            return Err("invalid objective weights".into());
+        }
+        let ood = family == Family::D10 && split != "train";
+        if generator == GENERATOR_V14 {
+            Ok(Self::select_params_v14_cached(family, split, ood, weights).1)
+        } else {
+            let _ = Self::select_params(family, split, ood, weights);
+            Ok(ParamAudit {
+                family: family.name().into(),
+                split: split.into(),
+                generator: GENERATOR_V13.into(),
+                attempts: 1,
+                rejected: 0,
+                rejected_dominance: 0,
+                rejected_gap: 0,
+                cap: PARAM_AUDIT_CAP,
+                dominance: 0.0,
+                random_oracle_gap: 0.0,
+                fell_back_to_best: false,
+            })
+        }
+    }
+
+    fn select_params_v14_cached(
+        family: Family,
+        split: &str,
+        ood: bool,
+        weights: &[f64; 4],
+    ) -> (Params, ParamAudit) {
+        #[derive(Hash, Eq, PartialEq)]
+        struct Key {
+            family: u8,
+            split: String,
+            ood: bool,
+            weights: [u64; 4],
+        }
+        static CACHE: OnceLock<Mutex<HashMap<Key, (Params, ParamAudit)>>> = OnceLock::new();
+        let key = Key {
+            family: family as u8,
+            split: split.to_string(),
+            ood,
+            weights: weights.map(f64::to_bits),
+        };
+        let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+        if let Ok(guard) = cache.lock()
+            && let Some(hit) = guard.get(&key)
+        {
+            return hit.clone();
+        }
+        let value = Self::select_params_v14(family, split, ood, weights);
+        if let Ok(mut guard) = cache.lock() {
+            guard.insert(key, value.clone());
+        }
+        value
+    }
+
+    fn select_params_v14(
+        family: Family,
+        split: &str,
+        ood: bool,
+        weights: &[f64; 4],
+    ) -> (Params, ParamAudit) {
+        let salt = 0x9e37 + family as u64;
+        let mut best: Option<(f64, Params, ParamAudit)> = None;
+        let mut rejected_dominance = 0u32;
+        let mut rejected_gap = 0u32;
+        for attempt in 0..PARAM_AUDIT_CAP {
+            let mut param_rng = Rng::new(derive(
+                split_hash(split),
+                STREAM_ENV,
+                salt.wrapping_add((attempt as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15)),
+            ));
+            let params = Params::draw(&mut param_rng, family, ood);
+            let (dominance, gap) = Self::pilot_metrics(family, params.clone(), ood, weights);
+            let dominance_bad = dominance > PARAM_AUDIT_DOMINANCE_MAX;
+            let gap_bad = gap < PARAM_AUDIT_GAP_MIN;
+            if !dominance_bad && !gap_bad {
+                let audit = ParamAudit {
+                    family: family.name().into(),
+                    split: split.into(),
+                    generator: GENERATOR_V14.into(),
+                    attempts: attempt + 1,
+                    rejected: attempt,
+                    rejected_dominance,
+                    rejected_gap,
+                    cap: PARAM_AUDIT_CAP,
+                    dominance,
+                    random_oracle_gap: gap,
+                    fell_back_to_best: false,
+                };
+                return (params, audit);
+            }
+            if dominance_bad {
+                rejected_dominance += 1;
+            }
+            if gap_bad {
+                rejected_gap += 1;
+            }
+            let score = (PARAM_AUDIT_DOMINANCE_MAX - dominance).min(gap - PARAM_AUDIT_GAP_MIN);
+            let better = match &best {
+                Some((value, _, _)) => score > *value,
+                None => true,
+            };
+            if better {
+                best = Some((
+                    score,
+                    params,
+                    ParamAudit {
+                        family: family.name().into(),
+                        split: split.into(),
+                        generator: GENERATOR_V14.into(),
+                        attempts: attempt + 1,
+                        rejected: attempt,
+                        rejected_dominance,
+                        rejected_gap,
+                        cap: PARAM_AUDIT_CAP,
+                        dominance,
+                        random_oracle_gap: gap,
+                        fell_back_to_best: true,
+                    },
+                ));
+            }
+        }
+        match best {
+            Some((_, params, mut audit)) => {
+                audit.rejected = PARAM_AUDIT_CAP;
+                audit.rejected_dominance = rejected_dominance;
+                audit.rejected_gap = rejected_gap;
+                audit.fell_back_to_best = true;
+                (params, audit)
+            }
+            None => {
+                let mut param_rng = Rng::new(derive(split_hash(split), STREAM_ENV, salt));
+                let params = Params::draw(&mut param_rng, family, ood);
+                let (dominance, gap) = Self::pilot_metrics(family, params.clone(), ood, weights);
+                (
+                    params,
+                    ParamAudit {
+                        family: family.name().into(),
+                        split: split.into(),
+                        generator: GENERATOR_V14.into(),
+                        attempts: 1,
+                        rejected: 0,
+                        rejected_dominance: 0,
+                        rejected_gap: 0,
+                        cap: PARAM_AUDIT_CAP,
+                        dominance,
+                        random_oracle_gap: gap,
+                        fell_back_to_best: true,
+                    },
+                )
+            }
+        }
+    }
+
+    /// Independent pilot-stream balance metrics: fixed probe seeds are never
+    /// used by training/evaluation trajectories. Oracle values are used only
+    /// for this pre-registered parameter acceptance check.
+    fn pilot_metrics(
+        family: Family,
+        params: Params,
+        ood: bool,
+        weights: &[f64; 4],
+    ) -> (f64, f64) {
+        let mut counts = [0usize; ACTIONS];
+        let mut steps = 0usize;
+        let mut oracle = 0.0;
+        let mut random = 0.0;
+        for index in 0..96u64 {
+            let mut probe = Self::assemble(
+                family,
+                ood,
+                0x5eed_0000 + index,
+                weights,
+                params.clone(),
+            );
+            for _ in 0..128 {
+                let (action, utility) = probe.oracle_action();
+                counts[action] += 1;
+                steps += 1;
+                oracle += utility;
+                random += probe.random_expected_utility();
+                probe.advance_context();
+            }
+        }
+        let dominance = counts.iter().copied().max().unwrap_or(0) as f64 / steps.max(1) as f64;
+        (
+            dominance,
+            oracle / steps.max(1) as f64 - random / steps.max(1) as f64,
+        )
     }
 
     fn select_params(family: Family, split: &str, ood: bool, weights: &[f64; 4]) -> Params {
@@ -923,6 +1189,44 @@ mod tests {
                 "D09 {split}: random-oracle gap {gap:.4} below the gate"
             );
         }
+    }
+
+    #[test]
+    fn v14_parameter_audit_is_bounded_and_deterministic() {
+        let weights = [0.45, 0.25, 0.15, 0.15];
+        for name in [
+            "D01", "D02", "D03", "D04", "D05", "D06", "D07", "D08", "D09", "D10", "D11",
+        ] {
+            let family = Family::parse(name).unwrap();
+            let first =
+                Sim::param_audit(family, "dev11", &weights, GENERATOR_V14).unwrap();
+            let second =
+                Sim::param_audit(family, "dev11", &weights, GENERATOR_V14).unwrap();
+            assert_eq!(first.attempts, second.attempts);
+            assert_eq!(first.rejected, second.rejected);
+            assert_eq!(first.rejected_dominance, second.rejected_dominance);
+            assert_eq!(first.rejected_gap, second.rejected_gap);
+            assert_eq!(first.dominance.to_bits(), second.dominance.to_bits());
+            assert_eq!(
+                first.random_oracle_gap.to_bits(),
+                second.random_oracle_gap.to_bits()
+            );
+            assert_eq!(first.cap, PARAM_AUDIT_CAP);
+            assert!(first.attempts >= 1 && first.attempts <= PARAM_AUDIT_CAP);
+            assert!(first.rejected <= PARAM_AUDIT_CAP);
+            if !first.fell_back_to_best {
+                assert_eq!(first.rejected, first.attempts - 1);
+                assert!(first.dominance <= PARAM_AUDIT_DOMINANCE_MAX);
+                assert!(first.random_oracle_gap >= PARAM_AUDIT_GAP_MIN);
+            } else {
+                assert_eq!(first.attempts, PARAM_AUDIT_CAP);
+                assert_eq!(first.rejected, PARAM_AUDIT_CAP);
+            }
+        }
+        let legacy =
+            Sim::param_audit(Family::D07, "dev3", &weights, GENERATOR_V13).unwrap();
+        assert_eq!(legacy.generator, GENERATOR_V13);
+        assert_eq!(legacy.attempts, 1);
     }
 
     #[test]

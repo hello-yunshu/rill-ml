@@ -1,0 +1,340 @@
+{
+  "cross_split": {
+    "oracle_hidden_from_training": true,
+    "train_eval_parameter_separation": false
+  },
+  "families": [
+    {
+      "action_coverage": [
+        0.1603732638888889,
+        0.1630859375,
+        0.17198350694444445,
+        0.1628689236111111,
+        0.1685112847222222,
+        0.17317708333333334
+      ],
+      "checks": {
+        "action_coverage": true,
+        "difficulty_range": true,
+        "effective_feedback_rate": true,
+        "near_duplicate_rate": true,
+        "random_oracle_gap": true,
+        "single_action_dominance": true
+      },
+      "context_gain": 0.39446736342358085,
+      "dominant_action_share": 0.6336805555555556,
+      "effective_feedback_rate": 1.0,
+      "family": "D01",
+      "history_gain": 0.0,
+      "mean_oracle_utility": 0.8056757971839805,
+      "mean_random_utility": 0.5408038296401351,
+      "near_duplicate_rate": 0.0,
+      "random_oracle_gap": 0.26487196754384545,
+      "steps": 9216,
+      "trajectories": 24
+    },
+    {
+      "action_coverage": [
+        0.166015625,
+        0.16124131944444445,
+        0.17252604166666666,
+        0.1667751736111111,
+        0.16536458333333334,
+        0.16807725694444445
+      ],
+      "checks": {
+        "action_coverage": true,
+        "context_gain": true,
+        "difficulty_range": true,
+        "effective_feedback_rate": true,
+        "near_duplicate_rate": true,
+        "random_oracle_gap": true,
+        "single_action_dominance": true
+      },
+      "context_gain": 0.2779871703426505,
+      "dominant_action_share": 0.486328125,
+      "effective_feedback_rate": 1.0,
+      "family": "D02",
+      "history_gain": 0.0,
+      "mean_oracle_utility": 0.8479136645726406,
+      "mean_random_utility": 0.6045543313611833,
+      "near_duplicate_rate": 0.0,
+      "random_oracle_gap": 0.2433593332114573,
+      "steps": 9216,
+      "trajectories": 24
+    },
+    {
+      "action_coverage": [
+        0.16221788194444445,
+        0.16883680555555555,
+        0.1644965277777778,
+        0.16710069444444445,
+        0.1713324652777778,
+        0.166015625
+      ],
+      "checks": {
+        "action_coverage": true,
+        "context_gain": true,
+        "difficulty_range": true,
+        "effective_feedback_rate": true,
+        "history_gain": true,
+        "near_duplicate_rate": true,
+        "random_oracle_gap": true,
+        "single_action_dominance": true
+      },
+      "context_gain": 0.2589762561415073,
+      "dominant_action_share": 0.5062934027777778,
+      "effective_feedback_rate": 1.0,
+      "family": "D03",
+      "history_gain": 0.1402414240509644,
+      "mean_oracle_utility": 0.8490265258377667,
+      "mean_random_utility": 0.635670071904435,
+      "near_duplicate_rate": 0.0,
+      "random_oracle_gap": 0.2133564539333317,
+      "steps": 9216,
+      "trajectories": 24
+    },
+    {
+      "action_coverage": [
+        0.1726345486111111,
+        0.15690104166666666,
+        0.16514756944444445,
+        0.17100694444444445,
+        0.16373697916666666,
+        0.17057291666666666
+      ],
+      "checks": {
+        "action_coverage": true,
+        "context_gain": true,
+        "difficulty_range": true,
+        "effective_feedback_rate": true,
+        "near_duplicate_rate": true,
+        "random_oracle_gap": true,
+        "single_action_dominance": true
+      },
+      "context_gain": 0.18547283498162392,
+      "dominant_action_share": 0.4453125,
+      "effective_feedback_rate": 1.0,
+      "family": "D04",
+      "history_gain": 0.0,
+      "mean_oracle_utility": 0.8106841263041034,
+      "mean_random_utility": 0.6522798918250405,
+      "near_duplicate_rate": 0.0,
+      "random_oracle_gap": 0.15840423447906282,
+      "steps": 9216,
+      "trajectories": 24
+    },
+    {
+      "action_coverage": [
+        0.1714409722222222,
+        0.1662326388888889,
+        0.1587456597222222,
+        0.1713324652777778,
+        0.1654730902777778,
+        0.1667751736111111
+      ],
+      "checks": {
+        "action_coverage": true,
+        "difficulty_range": true,
+        "effective_feedback_rate": true,
+        "near_duplicate_rate": true,
+        "random_oracle_gap": true,
+        "single_action_dominance": true
+      },
+      "context_gain": 0.30242696213304454,
+      "dominant_action_share": 0.4019097222222222,
+      "effective_feedback_rate": 1.0,
+      "family": "D05",
+      "history_gain": 0.0,
+      "mean_oracle_utility": 0.7340813056981415,
+      "mean_random_utility": 0.56896356570036,
+      "near_duplicate_rate": 0.0,
+      "random_oracle_gap": 0.16511773999778145,
+      "steps": 9216,
+      "trajectories": 24
+    },
+    {
+      "action_coverage": [
+        0.25390625,
+        0.2495659722222222,
+        0.2529296875,
+        0.14344618055555555,
+        0.052191840277777776,
+        0.04796006944444445
+      ],
+      "checks": {
+        "action_coverage": true,
+        "context_gain": true,
+        "difficulty_range": true,
+        "effective_feedback_rate": true,
+        "near_duplicate_rate": true,
+        "random_oracle_gap": true,
+        "single_action_dominance": true
+      },
+      "context_gain": 0.27586354328935525,
+      "dominant_action_share": 0.4984809027777778,
+      "effective_feedback_rate": 1.0,
+      "family": "D06",
+      "history_gain": -0.02929575433073961,
+      "mean_oracle_utility": 0.8250936832964081,
+      "mean_random_utility": 0.6418258522175211,
+      "near_duplicate_rate": 0.0,
+      "random_oracle_gap": 0.183267831078887,
+      "steps": 9216,
+      "trajectories": 24
+    },
+    {
+      "action_coverage": [
+        0.16514756944444445,
+        0.17100694444444445,
+        0.1681857638888889,
+        0.16026475694444445,
+        0.1684027777777778,
+        0.1669921875
+      ],
+      "checks": {
+        "action_coverage": true,
+        "difficulty_range": true,
+        "effective_feedback_rate": true,
+        "near_duplicate_rate": true,
+        "random_oracle_gap": true,
+        "single_action_dominance": true
+      },
+      "context_gain": 0.3208281456370165,
+      "dominant_action_share": 0.4833984375,
+      "effective_feedback_rate": 0.7990451388888888,
+      "family": "D07",
+      "history_gain": 0.0,
+      "mean_oracle_utility": 0.7207178922742552,
+      "mean_random_utility": 0.5141136550527201,
+      "near_duplicate_rate": 0.0,
+      "random_oracle_gap": 0.2066042372215351,
+      "steps": 9216,
+      "trajectories": 24
+    },
+    {
+      "action_coverage": [
+        0.24088541666666666,
+        0.1787109375,
+        0.1713324652777778,
+        0.14073350694444445,
+        0.1218532986111111,
+        0.146484375
+      ],
+      "checks": {
+        "action_coverage": true,
+        "context_gain": true,
+        "difficulty_range": true,
+        "effective_feedback_rate": true,
+        "near_duplicate_rate": true,
+        "random_oracle_gap": true,
+        "single_action_dominance": true
+      },
+      "context_gain": 0.4625412718503473,
+      "dominant_action_share": 0.7300347222222222,
+      "effective_feedback_rate": 1.0,
+      "family": "D08",
+      "history_gain": -0.03362652716573522,
+      "mean_oracle_utility": 0.7495671668285209,
+      "mean_random_utility": 0.4673572140055049,
+      "near_duplicate_rate": 0.0,
+      "random_oracle_gap": 0.282209952823016,
+      "steps": 9216,
+      "trajectories": 24
+    },
+    {
+      "action_coverage": [
+        0.1708984375,
+        0.1606987847222222,
+        0.1689453125,
+        0.1675347222222222,
+        0.16417100694444445,
+        0.1677517361111111
+      ],
+      "checks": {
+        "action_coverage": true,
+        "context_gain": true,
+        "difficulty_range": true,
+        "effective_feedback_rate": true,
+        "near_duplicate_rate": true,
+        "random_oracle_gap": true,
+        "single_action_dominance": true
+      },
+      "context_gain": 0.16451547608293948,
+      "dominant_action_share": 0.4038628472222222,
+      "effective_feedback_rate": 1.0,
+      "family": "D09",
+      "history_gain": 0.0,
+      "mean_oracle_utility": 0.600596049739192,
+      "mean_random_utility": 0.4697197847832642,
+      "near_duplicate_rate": 0.0,
+      "random_oracle_gap": 0.1308762649559278,
+      "steps": 9216,
+      "trajectories": 24
+    },
+    {
+      "action_coverage": [
+        0.16124131944444445,
+        0.158203125,
+        0.1706814236111111,
+        0.17220052083333334,
+        0.1708984375,
+        0.1667751736111111
+      ],
+      "checks": {
+        "action_coverage": true,
+        "difficulty_range": true,
+        "effective_feedback_rate": true,
+        "near_duplicate_rate": true,
+        "random_oracle_gap": true,
+        "single_action_dominance": true
+      },
+      "context_gain": 0.34861087656237943,
+      "dominant_action_share": 0.5702039930555556,
+      "effective_feedback_rate": 1.0,
+      "family": "D10",
+      "history_gain": 0.0,
+      "mean_oracle_utility": 0.8747580516974283,
+      "mean_random_utility": 0.6303909954557244,
+      "near_duplicate_rate": 0.0,
+      "random_oracle_gap": 0.24436705624170385,
+      "steps": 9216,
+      "trajectories": 24
+    },
+    {
+      "action_coverage": [
+        0.1784939236111111,
+        0.1853298611111111,
+        0.17881944444444445,
+        0.1853298611111111,
+        0.1748046875,
+        0.09722222222222222
+      ],
+      "checks": {
+        "action_coverage": true,
+        "context_gain": true,
+        "difficulty_range": true,
+        "effective_feedback_rate": true,
+        "history_gain": true,
+        "near_duplicate_rate": true,
+        "random_oracle_gap": true,
+        "single_action_dominance": true
+      },
+      "context_gain": 0.2640119848547826,
+      "dominant_action_share": 0.3334418402777778,
+      "effective_feedback_rate": 0.8489583333333334,
+      "family": "D11",
+      "history_gain": 0.13604079839247496,
+      "mean_oracle_utility": 0.8143961510986877,
+      "mean_random_utility": 0.5875736659125109,
+      "near_duplicate_rate": 0.0,
+      "random_oracle_gap": 0.22682248518617676,
+      "steps": 9216,
+      "trajectories": 24
+    }
+  ],
+  "manifest_sha256": "d250fbad1bfc590999bf43c572f3e06abbe5eb58a598bcf5d3ddcfc1707b804c",
+  "passed": true,
+  "schema": "rillml-intelligence-quality-v1",
+  "split": "dev11"
+}

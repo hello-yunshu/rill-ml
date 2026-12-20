@@ -39,6 +39,9 @@ pub struct Decision {
     pub latent: Option<Vec<f64>>,
     /// Multi-objective head predictions for the chosen action.
     pub heads: Option<[f64; 4]>,
+    /// Decision-time residual prediction for the chosen action (research
+    /// diagnostics / drift detectors only).
+    pub predicted: Option<f64>,
 }
 
 impl Decision {
@@ -54,6 +57,7 @@ impl Decision {
             tokens: Vec::new(),
             latent: None,
             heads: None,
+            predicted: None,
         }
     }
 }
@@ -69,6 +73,22 @@ pub trait Policy {
     }
     fn restore(&mut self, _state: &serde_json::Value) -> Result<(), String> {
         Err("snapshot not supported".into())
+    }
+    /// Research harness hook: clear trajectory-scoped temporal state while
+    /// preserving learned parameters across trajectories. Existing 1.10
+    /// policies have no trajectory-scoped state, so the default is a no-op.
+    fn reset_trajectory(&mut self) {}
+    /// Fixed state footprint reported by the research harness.
+    fn state_bytes(&self) -> usize {
+        self.model_bytes()
+    }
+    /// Cumulative drift-detector triggers (zero for non-detector policies).
+    fn drift_events(&self) -> u64 {
+        0
+    }
+    /// Learned network parameter count (excluding lookup/baseline tables).
+    fn network_parameters(&self) -> usize {
+        self.parameter_count()
     }
 }
 

@@ -236,6 +236,10 @@ impl Policy for TinyMlpPolicy {
         self.parameter_count() * 8
     }
 
+    fn network_parameters(&self) -> usize {
+        self.model.parameter_count()
+    }
+
     fn decide(&mut self, observation: &Observation, rng: &mut Rng, _step: u64) -> Decision {
         let baseline = self.baseline.score(&observation.features);
         let gate = self.residual_gate();

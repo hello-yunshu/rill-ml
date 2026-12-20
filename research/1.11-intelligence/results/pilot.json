@@ -1,0 +1,1445 @@
+{
+  "created_at": "2026-12-20T09:19:25Z",
+  "passed": true,
+  "protocol_sha256": "5672c150def917df533b7fbc158149657d37140578ef837ca71249c89f7263c9",
+  "schema": "rillml-1.11-pilot-bundle-v1",
+  "splits": {
+    "dev11-main": {
+      "audit_cap": 64,
+      "audit_cap_ok": true,
+      "fallback_count": 0,
+      "families": [
+        {
+          "checks": {
+            "context_gain": true,
+            "difficulty_range": true,
+            "random_oracle_gap": true,
+            "single_action_dominance": true
+          },
+          "context_gain": 0.39446736342358085,
+          "dominant_action_share": 0.6336805555555556,
+          "family": "D01",
+          "history_gain": 0.0,
+          "kind": "main",
+          "mean_oracle_utility": 0.8056757971839805,
+          "mean_random_utility": 0.5408038296401351,
+          "parameter_audit": {
+            "attempts": 1,
+            "cap": 64,
+            "dominance": 0.6683756510416666,
+            "family": "D01",
+            "fell_back_to_best": false,
+            "generator": "rillml-intelligence-generator-v1.4",
+            "random_oracle_gap": 0.26536618984017946,
+            "rejected": 0,
+            "rejected_dominance": 0,
+            "rejected_gap": 0,
+            "split": "dev11"
+          },
+          "passed": true,
+          "random_oracle_gap": 0.26487196754384545
+        },
+        {
+          "checks": {
+            "context_gain": true,
+            "difficulty_range": true,
+            "random_oracle_gap": true,
+            "single_action_dominance": true
+          },
+          "context_gain": 0.2779871703426505,
+          "dominant_action_share": 0.486328125,
+          "family": "D02",
+          "history_gain": 0.0,
+          "kind": "main",
+          "mean_oracle_utility": 0.8479136645726406,
+          "mean_random_utility": 0.6045543313611833,
+          "parameter_audit": {
+            "attempts": 1,
+            "cap": 64,
+            "dominance": 0.5335286458333334,
+            "family": "D02",
+            "fell_back_to_best": false,
+            "generator": "rillml-intelligence-generator-v1.4",
+            "random_oracle_gap": 0.2512916629800481,
+            "rejected": 0,
+            "rejected_dominance": 0,
+            "rejected_gap": 0,
+            "split": "dev11"
+          },
+          "passed": true,
+          "random_oracle_gap": 0.2433593332114573
+        },
+        {
+          "checks": {
+            "context_gain": true,
+            "difficulty_range": true,
+            "history_gain": true,
+            "random_oracle_gap": true,
+            "single_action_dominance": true
+          },
+          "context_gain": 0.2589762561415073,
+          "dominant_action_share": 0.5062934027777778,
+          "family": "D03",
+          "history_gain": 0.1402414240509644,
+          "kind": "main",
+          "mean_oracle_utility": 0.8490265258377667,
+          "mean_random_utility": 0.635670071904435,
+          "parameter_audit": {
+            "attempts": 1,
+            "cap": 64,
+            "dominance": 0.5123697916666666,
+            "family": "D03",
+            "fell_back_to_best": false,
+            "generator": "rillml-intelligence-generator-v1.4",
+            "random_oracle_gap": 0.21390247412265595,
+            "rejected": 0,
+            "rejected_dominance": 0,
+            "rejected_gap": 0,
+            "split": "dev11"
+          },
+          "passed": true,
+          "random_oracle_gap": 0.2133564539333317
+        },
+        {
+          "checks": {
+            "context_gain": true,
+            "difficulty_range": true,
+            "random_oracle_gap": true,
+            "single_action_dominance": true
+          },
+          "context_gain": 0.18547283498162392,
+          "dominant_action_share": 0.4453125,
+          "family": "D04",
+          "history_gain": 0.0,
+          "kind": "main",
+          "mean_oracle_utility": 0.8106841263041034,
+          "mean_random_utility": 0.6522798918250405,
+          "parameter_audit": {
+            "attempts": 1,
+            "cap": 64,
+            "dominance": 0.4375,
+            "family": "D04",
+            "fell_back_to_best": false,
+            "generator": "rillml-intelligence-generator-v1.4",
+            "random_oracle_gap": 0.1628661001016838,
+            "rejected": 0,
+            "rejected_dominance": 0,
+            "rejected_gap": 0,
+            "split": "dev11"
+          },
+          "passed": true,
+          "random_oracle_gap": 0.15840423447906282
+        },
+        {
+          "checks": {
+            "context_gain": true,
+            "difficulty_range": true,
+            "random_oracle_gap": true,
+            "single_action_dominance": true
+          },
+          "context_gain": 0.30242696213304454,
+          "dominant_action_share": 0.4019097222222222,
+          "family": "D05",
+          "history_gain": 0.0,
+          "kind": "main",
+          "mean_oracle_utility": 0.7340813056981415,
+          "mean_random_utility": 0.56896356570036,
+          "parameter_audit": {
+            "attempts": 1,
+            "cap": 64,
+            "dominance": 0.3274739583333333,
+            "family": "D05",
+            "fell_back_to_best": false,
+            "generator": "rillml-intelligence-generator-v1.4",
+            "random_oracle_gap": 0.17243653656924895,
+            "rejected": 0,
+            "rejected_dominance": 0,
+            "rejected_gap": 0,
+            "split": "dev11"
+          },
+          "passed": true,
+          "random_oracle_gap": 0.16511773999778145
+        },
+        {
+          "checks": {
+            "context_gain": true,
+            "difficulty_range": true,
+            "random_oracle_gap": true,
+            "single_action_dominance": true
+          },
+          "context_gain": 0.27586354328935525,
+          "dominant_action_share": 0.4984809027777778,
+          "family": "D06",
+          "history_gain": -0.02929575433073961,
+          "kind": "main",
+          "mean_oracle_utility": 0.8250936832964081,
+          "mean_random_utility": 0.6418258522175211,
+          "parameter_audit": {
+            "attempts": 1,
+            "cap": 64,
+            "dominance": 0.6206868489583334,
+            "family": "D06",
+            "fell_back_to_best": false,
+            "generator": "rillml-intelligence-generator-v1.4",
+            "random_oracle_gap": 0.15477578997120267,
+            "rejected": 0,
+            "rejected_dominance": 0,
+            "rejected_gap": 0,
+            "split": "dev11"
+          },
+          "passed": true,
+          "random_oracle_gap": 0.183267831078887
+        },
+        {
+          "checks": {
+            "context_gain": true,
+            "difficulty_range": true,
+            "random_oracle_gap": true,
+            "single_action_dominance": true
+          },
+          "context_gain": 0.3208281456370165,
+          "dominant_action_share": 0.4833984375,
+          "family": "D07",
+          "history_gain": 0.0,
+          "kind": "main",
+          "mean_oracle_utility": 0.7207178922742552,
+          "mean_random_utility": 0.5141136550527201,
+          "parameter_audit": {
+            "attempts": 1,
+            "cap": 64,
+            "dominance": 0.491943359375,
+            "family": "D07",
+            "fell_back_to_best": false,
+            "generator": "rillml-intelligence-generator-v1.4",
+            "random_oracle_gap": 0.20565053585937632,
+            "rejected": 0,
+            "rejected_dominance": 0,
+            "rejected_gap": 0,
+            "split": "dev11"
+          },
+          "passed": true,
+          "random_oracle_gap": 0.2066042372215351
+        },
+        {
+          "checks": {
+            "context_gain": true,
+            "difficulty_range": true,
+            "random_oracle_gap": true,
+            "single_action_dominance": true
+          },
+          "context_gain": 0.2587786650932263,
+          "dominant_action_share": 0.3365885416666667,
+          "family": "D08",
+          "history_gain": -0.02392974219515187,
+          "kind": "main",
+          "mean_oracle_utility": 0.7554556336693855,
+          "mean_random_utility": 0.6236277017465712,
+          "parameter_audit": {
+            "attempts": 2,
+            "cap": 64,
+            "dominance": 0.3612467447916667,
+            "family": "D08",
+            "fell_back_to_best": false,
+            "generator": "rillml-intelligence-generator-v1.4",
+            "random_oracle_gap": 0.1288899977720267,
+            "rejected": 1,
+            "rejected_dominance": 1,
+            "rejected_gap": 0,
+            "split": "dev11"
+          },
+          "passed": true,
+          "random_oracle_gap": 0.13182793192281428
+        },
+        {
+          "checks": {
+            "context_gain": true,
+            "difficulty_range": true,
+            "random_oracle_gap": true,
+            "single_action_dominance": true
+          },
+          "context_gain": 0.16451547608293948,
+          "dominant_action_share": 0.4038628472222222,
+          "family": "D09",
+          "history_gain": 0.0,
+          "kind": "main",
+          "mean_oracle_utility": 0.600596049739192,
+          "mean_random_utility": 0.4697197847832642,
+          "parameter_audit": {
+            "attempts": 1,
+            "cap": 64,
+            "dominance": 0.3675130208333333,
+            "family": "D09",
+            "fell_back_to_best": false,
+            "generator": "rillml-intelligence-generator-v1.4",
+            "random_oracle_gap": 0.1306159622994228,
+            "rejected": 0,
+            "rejected_dominance": 0,
+            "rejected_gap": 0,
+            "split": "dev11"
+          },
+          "passed": true,
+          "random_oracle_gap": 0.1308762649559278
+        },
+        {
+          "checks": {
+            "context_gain": true,
+            "difficulty_range": true,
+            "random_oracle_gap": true,
+            "single_action_dominance": true
+          },
+          "context_gain": 0.34861087656237943,
+          "dominant_action_share": 0.5702039930555556,
+          "family": "D10",
+          "history_gain": 0.0,
+          "kind": "main",
+          "mean_oracle_utility": 0.8747580516974283,
+          "mean_random_utility": 0.6303909954557244,
+          "parameter_audit": {
+            "attempts": 1,
+            "cap": 64,
+            "dominance": 0.5224609375,
+            "family": "D10",
+            "fell_back_to_best": false,
+            "generator": "rillml-intelligence-generator-v1.4",
+            "random_oracle_gap": 0.240681353878191,
+            "rejected": 0,
+            "rejected_dominance": 0,
+            "rejected_gap": 0,
+            "split": "dev11"
+          },
+          "passed": true,
+          "random_oracle_gap": 0.24436705624170385
+        },
+        {
+          "checks": {
+            "context_gain": true,
+            "difficulty_range": true,
+            "history_gain": true,
+            "random_oracle_gap": true,
+            "single_action_dominance": true
+          },
+          "context_gain": 0.2640119848547826,
+          "dominant_action_share": 0.3334418402777778,
+          "family": "D11",
+          "history_gain": 0.13604079839247496,
+          "kind": "main",
+          "mean_oracle_utility": 0.8143961510986877,
+          "mean_random_utility": 0.5875736659125109,
+          "parameter_audit": {
+            "attempts": 1,
+            "cap": 64,
+            "dominance": 0.3496907552083333,
+            "family": "D11",
+            "fell_back_to_best": false,
+            "generator": "rillml-intelligence-generator-v1.4",
+            "random_oracle_gap": 0.23815048157477325,
+            "rejected": 0,
+            "rejected_dominance": 0,
+            "rejected_gap": 0,
+            "split": "dev11"
+          },
+          "passed": true,
+          "random_oracle_gap": 0.22682248518617676
+        }
+      ],
+      "generator": "rillml-intelligence-generator-v1.4",
+      "passed": true,
+      "sample_steps_per_trajectory": 384,
+      "sample_trajectories": 24,
+      "schema": "rillml-intelligence-research-pilot-v1",
+      "split": "dev11"
+    },
+    "dev11-pilot-main": {
+      "audit_cap": 64,
+      "audit_cap_ok": true,
+      "fallback_count": 0,
+      "families": [
+        {
+          "checks": {
+            "context_gain": true,
+            "difficulty_range": true,
+            "random_oracle_gap": true,
+            "single_action_dominance": true
+          },
+          "context_gain": 0.28302681300192173,
+          "dominant_action_share": 0.3633897569444444,
+          "family": "D01",
+          "history_gain": 0.0,
+          "kind": "main",
+          "mean_oracle_utility": 0.7240412751816938,
+          "mean_random_utility": 0.5327730844034779,
+          "parameter_audit": {
+            "attempts": 1,
+            "cap": 64,
+            "dominance": 0.333740234375,
+            "family": "D01",
+            "fell_back_to_best": false,
+            "generator": "rillml-intelligence-generator-v1.4",
+            "random_oracle_gap": 0.18956547086935516,
+            "rejected": 0,
+            "rejected_dominance": 0,
+            "rejected_gap": 0,
+            "split": "dev11-pilot"
+          },
+          "passed": true,
+          "random_oracle_gap": 0.19126819077821589
+        },
+        {
+          "checks": {
+            "context_gain": true,
+            "difficulty_range": true,
+            "random_oracle_gap": true,
+            "single_action_dominance": true
+          },
+          "context_gain": 0.285507139289618,
+          "dominant_action_share": 0.3118489583333333,
+          "family": "D02",
+          "history_gain": 0.0,
+          "kind": "main",
+          "mean_oracle_utility": 0.8440310360989415,
+          "mean_random_utility": 0.6031880227149271,
+          "parameter_audit": {
+            "attempts": 1,
+            "cap": 64,
+            "dominance": 0.3138020833333333,
+            "family": "D02",
+            "fell_back_to_best": false,
+            "generator": "rillml-intelligence-generator-v1.4",
+            "random_oracle_gap": 0.23464210607754343,
+            "rejected": 0,
+            "rejected_dominance": 0,
+            "rejected_gap": 0,
+            "split": "dev11-pilot"
+          },
+          "passed": true,
+          "random_oracle_gap": 0.24084301338401437
+        },
+        {
+          "checks": {
+            "context_gain": true,
+            "difficulty_range": true,
+            "history_gain": true,
+            "random_oracle_gap": true,
+            "single_action_dominance": true
+          },
+          "context_gain": 0.2400162288283313,
+          "dominant_action_share": 0.5142144097222222,
+          "family": "D03",
+          "history_gain": 0.16708040955988912,
+          "kind": "main",
+          "mean_oracle_utility": 0.8311797685913979,
+          "mean_random_utility": 0.6257371665762328,
+          "parameter_audit": {
+            "attempts": 1,
+            "cap": 64,
+            "dominance": 0.5123697916666666,
+            "family": "D03",
+            "fell_back_to_best": false,
+            "generator": "rillml-intelligence-generator-v1.4",
+            "random_oracle_gap": 0.20493589095631848,
+            "rejected": 0,
+            "rejected_dominance": 0,
+            "rejected_gap": 0,
+            "split": "dev11-pilot"
+          },
+          "passed": true,
+          "random_oracle_gap": 0.20544260201516507
+        },
+        {
+          "checks": {
+            "context_gain": true,
+            "difficulty_range": true,
+            "random_oracle_gap": true,
+            "single_action_dominance": true
+          },
+          "context_gain": 0.21427594463466992,
+          "dominant_action_share": 0.3359375,
+          "family": "D04",
+          "history_gain": 0.0,
+          "kind": "main",
+          "mean_oracle_utility": 0.8129374078529713,
+          "mean_random_utility": 0.6380911464761613,
+          "parameter_audit": {
+            "attempts": 1,
+            "cap": 64,
+            "dominance": 0.375,
+            "family": "D04",
+            "fell_back_to_best": false,
+            "generator": "rillml-intelligence-generator-v1.4",
+            "random_oracle_gap": 0.1753283992750182,
+            "rejected": 0,
+            "rejected_dominance": 0,
+            "rejected_gap": 0,
+            "split": "dev11-pilot"
+          },
+          "passed": true,
+          "random_oracle_gap": 0.17484626137681003
+        },
+        {
+          "checks": {
+            "context_gain": true,
+            "difficulty_range": true,
+            "random_oracle_gap": true,
+            "single_action_dominance": true
+          },
+          "context_gain": 0.41818807300068295,
+          "dominant_action_share": 0.5656467013888888,
+          "family": "D05",
+          "history_gain": 0.0,
+          "kind": "main",
+          "mean_oracle_utility": 0.7806951745501386,
+          "mean_random_utility": 0.5537654063642393,
+          "parameter_audit": {
+            "attempts": 1,
+            "cap": 64,
+            "dominance": 0.498046875,
+            "family": "D05",
+            "fell_back_to_best": false,
+            "generator": "rillml-intelligence-generator-v1.4",
+            "random_oracle_gap": 0.2214196967283879,
+            "rejected": 0,
+            "rejected_dominance": 0,
+            "rejected_gap": 0,
+            "split": "dev11-pilot"
+          },
+          "passed": true,
+          "random_oracle_gap": 0.22692976818589927
+        },
+        {
+          "checks": {
+            "context_gain": true,
+            "difficulty_range": true,
+            "random_oracle_gap": true,
+            "single_action_dominance": true
+          },
+          "context_gain": 0.26230217636821773,
+          "dominant_action_share": 0.5022786458333334,
+          "family": "D06",
+          "history_gain": -0.023531432123672924,
+          "kind": "main",
+          "mean_oracle_utility": 0.8024930911541694,
+          "mean_random_utility": 0.6318403965615847,
+          "parameter_audit": {
+            "attempts": 1,
+            "cap": 64,
+            "dominance": 0.6314290364583334,
+            "family": "D06",
+            "fell_back_to_best": false,
+            "generator": "rillml-intelligence-generator-v1.4",
+            "random_oracle_gap": 0.14541624145487864,
+            "rejected": 0,
+            "rejected_dominance": 0,
+            "rejected_gap": 0,
+            "split": "dev11-pilot"
+          },
+          "passed": true,
+          "random_oracle_gap": 0.1706526945925847
+        },
+        {
+          "checks": {
+            "context_gain": true,
+            "difficulty_range": true,
+            "random_oracle_gap": true,
+            "single_action_dominance": true
+          },
+          "context_gain": 0.3998349661081024,
+          "dominant_action_share": 0.4799262152777778,
+          "family": "D07",
+          "history_gain": 0.0,
+          "kind": "main",
+          "mean_oracle_utility": 0.8099066811483434,
+          "mean_random_utility": 0.6333795906435332,
+          "parameter_audit": {
+            "attempts": 5,
+            "cap": 64,
+            "dominance": 0.4840494791666667,
+            "family": "D07",
+            "fell_back_to_best": false,
+            "generator": "rillml-intelligence-generator-v1.4",
+            "random_oracle_gap": 0.17804436968516102,
+            "rejected": 4,
+            "rejected_dominance": 4,
+            "rejected_gap": 0,
+            "split": "dev11-pilot"
+          },
+          "passed": true,
+          "random_oracle_gap": 0.1765270905048102
+        },
+        {
+          "checks": {
+            "context_gain": true,
+            "difficulty_range": true,
+            "random_oracle_gap": true,
+            "single_action_dominance": true
+          },
+          "context_gain": 0.35430269650253454,
+          "dominant_action_share": 0.509765625,
+          "family": "D08",
+          "history_gain": -0.026207873752521427,
+          "kind": "main",
+          "mean_oracle_utility": 0.6951653704763678,
+          "mean_random_utility": 0.5121734386312181,
+          "parameter_audit": {
+            "attempts": 2,
+            "cap": 64,
+            "dominance": 0.4774576822916667,
+            "family": "D08",
+            "fell_back_to_best": false,
+            "generator": "rillml-intelligence-generator-v1.4",
+            "random_oracle_gap": 0.16524622423247248,
+            "rejected": 1,
+            "rejected_dominance": 1,
+            "rejected_gap": 0,
+            "split": "dev11-pilot"
+          },
+          "passed": true,
+          "random_oracle_gap": 0.18299193184514972
+        },
+        {
+          "checks": {
+            "context_gain": true,
+            "difficulty_range": true,
+            "random_oracle_gap": true,
+            "single_action_dominance": true
+          },
+          "context_gain": 0.16989003184865742,
+          "dominant_action_share": 0.4154730902777778,
+          "family": "D09",
+          "history_gain": 0.0,
+          "kind": "main",
+          "mean_oracle_utility": 0.5895539060360803,
+          "mean_random_utility": 0.4551943856678913,
+          "parameter_audit": {
+            "attempts": 1,
+            "cap": 64,
+            "dominance": 0.3992513020833333,
+            "family": "D09",
+            "fell_back_to_best": false,
+            "generator": "rillml-intelligence-generator-v1.4",
+            "random_oracle_gap": 0.13529200342938547,
+            "rejected": 0,
+            "rejected_dominance": 0,
+            "rejected_gap": 0,
+            "split": "dev11-pilot"
+          },
+          "passed": true,
+          "random_oracle_gap": 0.134359520368189
+        },
+        {
+          "checks": {
+            "context_gain": true,
+            "difficulty_range": true,
+            "random_oracle_gap": true,
+            "single_action_dominance": true
+          },
+          "context_gain": 0.3630616783267027,
+          "dominant_action_share": 0.4447699652777778,
+          "family": "D10",
+          "history_gain": 0.0,
+          "kind": "main",
+          "mean_oracle_utility": 0.8425186002004076,
+          "mean_random_utility": 0.5905275444007363,
+          "parameter_audit": {
+            "attempts": 1,
+            "cap": 64,
+            "dominance": 0.4673665364583333,
+            "family": "D10",
+            "fell_back_to_best": false,
+            "generator": "rillml-intelligence-generator-v1.4",
+            "random_oracle_gap": 0.2507476084753101,
+            "rejected": 0,
+            "rejected_dominance": 0,
+            "rejected_gap": 0,
+            "split": "dev11-pilot"
+          },
+          "passed": true,
+          "random_oracle_gap": 0.2519910557996713
+        },
+        {
+          "checks": {
+            "context_gain": true,
+            "difficulty_range": true,
+            "history_gain": true,
+            "random_oracle_gap": true,
+            "single_action_dominance": true
+          },
+          "context_gain": 0.3147762283000596,
+          "dominant_action_share": 0.3500434027777778,
+          "family": "D11",
+          "history_gain": 0.07507410943262349,
+          "kind": "main",
+          "mean_oracle_utility": 0.7861429232496494,
+          "mean_random_utility": 0.5544418023287592,
+          "parameter_audit": {
+            "attempts": 1,
+            "cap": 64,
+            "dominance": 0.4318033854166667,
+            "family": "D11",
+            "fell_back_to_best": false,
+            "generator": "rillml-intelligence-generator-v1.4",
+            "random_oracle_gap": 0.22486360657411197,
+            "rejected": 0,
+            "rejected_dominance": 0,
+            "rejected_gap": 0,
+            "split": "dev11-pilot"
+          },
+          "passed": true,
+          "random_oracle_gap": 0.23170112092089024
+        }
+      ],
+      "generator": "rillml-intelligence-generator-v1.4",
+      "passed": true,
+      "sample_steps_per_trajectory": 384,
+      "sample_trajectories": 24,
+      "schema": "rillml-intelligence-research-pilot-v1",
+      "split": "dev11-pilot"
+    },
+    "dev11-validation-main": {
+      "audit_cap": 64,
+      "audit_cap_ok": true,
+      "fallback_count": 0,
+      "families": [
+        {
+          "checks": {
+            "context_gain": true,
+            "difficulty_range": true,
+            "random_oracle_gap": true,
+            "single_action_dominance": true
+          },
+          "context_gain": 0.4199259659844506,
+          "dominant_action_share": 0.6129557291666666,
+          "family": "D01",
+          "history_gain": 0.0,
+          "kind": "main",
+          "mean_oracle_utility": 0.7544459321911937,
+          "mean_random_utility": 0.5056220111113651,
+          "parameter_audit": {
+            "attempts": 1,
+            "cap": 64,
+            "dominance": 0.618896484375,
+            "family": "D01",
+            "fell_back_to_best": false,
+            "generator": "rillml-intelligence-generator-v1.4",
+            "random_oracle_gap": 0.2456058931662104,
+            "rejected": 0,
+            "rejected_dominance": 0,
+            "rejected_gap": 0,
+            "split": "dev11-validation"
+          },
+          "passed": true,
+          "random_oracle_gap": 0.24882392107982865
+        },
+        {
+          "checks": {
+            "context_gain": true,
+            "difficulty_range": true,
+            "random_oracle_gap": true,
+            "single_action_dominance": true
+          },
+          "context_gain": 0.3140545291416341,
+          "dominant_action_share": 0.5031467013888888,
+          "family": "D02",
+          "history_gain": 0.0,
+          "kind": "main",
+          "mean_oracle_utility": 0.8743042392022464,
+          "mean_random_utility": 0.6139420959434224,
+          "parameter_audit": {
+            "attempts": 1,
+            "cap": 64,
+            "dominance": 0.5335286458333334,
+            "family": "D02",
+            "fell_back_to_best": false,
+            "generator": "rillml-intelligence-generator-v1.4",
+            "random_oracle_gap": 0.26172201151534913,
+            "rejected": 0,
+            "rejected_dominance": 0,
+            "rejected_gap": 0,
+            "split": "dev11-validation"
+          },
+          "passed": true,
+          "random_oracle_gap": 0.260362143258824
+        },
+        {
+          "checks": {
+            "context_gain": true,
+            "difficulty_range": true,
+            "history_gain": true,
+            "random_oracle_gap": true,
+            "single_action_dominance": true
+          },
+          "context_gain": 0.225506284401356,
+          "dominant_action_share": 0.5091145833333334,
+          "family": "D03",
+          "history_gain": 0.13276242915193515,
+          "kind": "main",
+          "mean_oracle_utility": 0.8131191314175881,
+          "mean_random_utility": 0.6143223108697543,
+          "parameter_audit": {
+            "attempts": 1,
+            "cap": 64,
+            "dominance": 0.5123697916666666,
+            "family": "D03",
+            "fell_back_to_best": false,
+            "generator": "rillml-intelligence-generator-v1.4",
+            "random_oracle_gap": 0.198846143614419,
+            "rejected": 0,
+            "rejected_dominance": 0,
+            "rejected_gap": 0,
+            "split": "dev11-validation"
+          },
+          "passed": true,
+          "random_oracle_gap": 0.19879682054783376
+        },
+        {
+          "checks": {
+            "context_gain": true,
+            "difficulty_range": true,
+            "random_oracle_gap": true,
+            "single_action_dominance": true
+          },
+          "context_gain": 0.20864737759309104,
+          "dominant_action_share": 0.3880208333333333,
+          "family": "D04",
+          "history_gain": 0.0,
+          "kind": "main",
+          "mean_oracle_utility": 0.7924558711246656,
+          "mean_random_utility": 0.6222586598104479,
+          "parameter_audit": {
+            "attempts": 1,
+            "cap": 64,
+            "dominance": 0.34375,
+            "family": "D04",
+            "fell_back_to_best": false,
+            "generator": "rillml-intelligence-generator-v1.4",
+            "random_oracle_gap": 0.1678808801098165,
+            "rejected": 0,
+            "rejected_dominance": 0,
+            "rejected_gap": 0,
+            "split": "dev11-validation"
+          },
+          "passed": true,
+          "random_oracle_gap": 0.17019721131421772
+        },
+        {
+          "checks": {
+            "context_gain": true,
+            "difficulty_range": true,
+            "random_oracle_gap": true,
+            "single_action_dominance": true
+          },
+          "context_gain": 0.31817816980761954,
+          "dominant_action_share": 0.6056857638888888,
+          "family": "D05",
+          "history_gain": 0.0,
+          "kind": "main",
+          "mean_oracle_utility": 0.7902246070627743,
+          "mean_random_utility": 0.6279030732536564,
+          "parameter_audit": {
+            "attempts": 1,
+            "cap": 64,
+            "dominance": 0.5709635416666666,
+            "family": "D05",
+            "fell_back_to_best": false,
+            "generator": "rillml-intelligence-generator-v1.4",
+            "random_oracle_gap": 0.16580533321300872,
+            "rejected": 0,
+            "rejected_dominance": 0,
+            "rejected_gap": 0,
+            "split": "dev11-validation"
+          },
+          "passed": true,
+          "random_oracle_gap": 0.16232153380911796
+        },
+        {
+          "checks": {
+            "context_gain": true,
+            "difficulty_range": true,
+            "random_oracle_gap": true,
+            "single_action_dominance": true
+          },
+          "context_gain": 0.23792776140600558,
+          "dominant_action_share": 0.3761935763888889,
+          "family": "D06",
+          "history_gain": -0.02017186664019277,
+          "kind": "main",
+          "mean_oracle_utility": 0.7995577990777045,
+          "mean_random_utility": 0.6438320534553841,
+          "parameter_audit": {
+            "attempts": 1,
+            "cap": 64,
+            "dominance": 0.3793131510416667,
+            "family": "D06",
+            "fell_back_to_best": false,
+            "generator": "rillml-intelligence-generator-v1.4",
+            "random_oracle_gap": 0.1339269460360354,
+            "rejected": 0,
+            "rejected_dominance": 0,
+            "rejected_gap": 0,
+            "split": "dev11-validation"
+          },
+          "passed": true,
+          "random_oracle_gap": 0.15572574562232044
+        },
+        {
+          "checks": {
+            "context_gain": true,
+            "difficulty_range": true,
+            "random_oracle_gap": true,
+            "single_action_dominance": true
+          },
+          "context_gain": 0.370281427376598,
+          "dominant_action_share": 0.4405381944444444,
+          "family": "D07",
+          "history_gain": 0.0,
+          "kind": "main",
+          "mean_oracle_utility": 0.7279852705654235,
+          "mean_random_utility": 0.5258416512289148,
+          "parameter_audit": {
+            "attempts": 1,
+            "cap": 64,
+            "dominance": 0.4990234375,
+            "family": "D07",
+            "fell_back_to_best": false,
+            "generator": "rillml-intelligence-generator-v1.4",
+            "random_oracle_gap": 0.20020899790177282,
+            "rejected": 0,
+            "rejected_dominance": 0,
+            "rejected_gap": 0,
+            "split": "dev11-validation"
+          },
+          "passed": true,
+          "random_oracle_gap": 0.2021436193365087
+        },
+        {
+          "checks": {
+            "context_gain": true,
+            "difficulty_range": true,
+            "random_oracle_gap": true,
+            "single_action_dominance": true
+          },
+          "context_gain": 0.2465677223616961,
+          "dominant_action_share": 0.5176866319444444,
+          "family": "D08",
+          "history_gain": -0.012414370660118523,
+          "kind": "main",
+          "mean_oracle_utility": 0.761282782635429,
+          "mean_random_utility": 0.6476857026728224,
+          "parameter_audit": {
+            "attempts": 2,
+            "cap": 64,
+            "dominance": 0.5826822916666666,
+            "family": "D08",
+            "fell_back_to_best": false,
+            "generator": "rillml-intelligence-generator-v1.4",
+            "random_oracle_gap": 0.10843308296291732,
+            "rejected": 1,
+            "rejected_dominance": 1,
+            "rejected_gap": 0,
+            "split": "dev11-validation"
+          },
+          "passed": true,
+          "random_oracle_gap": 0.1135970799626066
+        },
+        {
+          "checks": {
+            "context_gain": true,
+            "difficulty_range": true,
+            "random_oracle_gap": true,
+            "single_action_dominance": true
+          },
+          "context_gain": 0.13858567248902154,
+          "dominant_action_share": 0.4253472222222222,
+          "family": "D09",
+          "history_gain": 0.0,
+          "kind": "main",
+          "mean_oracle_utility": 0.5884834552773297,
+          "mean_random_utility": 0.4651318046218489,
+          "parameter_audit": {
+            "attempts": 1,
+            "cap": 64,
+            "dominance": 0.4449869791666667,
+            "family": "D09",
+            "fell_back_to_best": false,
+            "generator": "rillml-intelligence-generator-v1.4",
+            "random_oracle_gap": 0.12394933173736794,
+            "rejected": 0,
+            "rejected_dominance": 0,
+            "rejected_gap": 0,
+            "split": "dev11-validation"
+          },
+          "passed": true,
+          "random_oracle_gap": 0.12335165065548082
+        },
+        {
+          "checks": {
+            "context_gain": true,
+            "difficulty_range": true,
+            "random_oracle_gap": true,
+            "single_action_dominance": true
+          },
+          "context_gain": 0.4428756771092571,
+          "dominant_action_share": 0.5137803819444444,
+          "family": "D10",
+          "history_gain": 0.0,
+          "kind": "main",
+          "mean_oracle_utility": 0.8772869155167097,
+          "mean_random_utility": 0.5542618261332385,
+          "parameter_audit": {
+            "attempts": 1,
+            "cap": 64,
+            "dominance": 0.5030110677083334,
+            "family": "D10",
+            "fell_back_to_best": false,
+            "generator": "rillml-intelligence-generator-v1.4",
+            "random_oracle_gap": 0.32378944538542087,
+            "rejected": 0,
+            "rejected_dominance": 0,
+            "rejected_gap": 0,
+            "split": "dev11-validation"
+          },
+          "passed": true,
+          "random_oracle_gap": 0.3230250893834712
+        },
+        {
+          "checks": {
+            "context_gain": true,
+            "difficulty_range": true,
+            "history_gain": true,
+            "random_oracle_gap": true,
+            "single_action_dominance": true
+          },
+          "context_gain": 0.3221927275777917,
+          "dominant_action_share": 0.3449435763888889,
+          "family": "D11",
+          "history_gain": 0.09894717653779295,
+          "kind": "main",
+          "mean_oracle_utility": 0.8713530203850341,
+          "mean_random_utility": 0.599863293977281,
+          "parameter_audit": {
+            "attempts": 1,
+            "cap": 64,
+            "dominance": 0.3216959635416667,
+            "family": "D11",
+            "fell_back_to_best": false,
+            "generator": "rillml-intelligence-generator-v1.4",
+            "random_oracle_gap": 0.2734052160932794,
+            "rejected": 0,
+            "rejected_dominance": 0,
+            "rejected_gap": 0,
+            "split": "dev11-validation"
+          },
+          "passed": true,
+          "random_oracle_gap": 0.27148972640775315
+        }
+      ],
+      "generator": "rillml-intelligence-generator-v1.4",
+      "passed": true,
+      "sample_steps_per_trajectory": 384,
+      "sample_trajectories": 24,
+      "schema": "rillml-intelligence-research-pilot-v1",
+      "split": "dev11-validation"
+    },
+    "research-dev11": {
+      "audit_cap": 64,
+      "audit_cap_ok": true,
+      "fallback_count": 0,
+      "families": [
+        {
+          "checks": {
+            "context_gain": true,
+            "difficulty_range": true,
+            "random_oracle_gap": true,
+            "single_action_dominance": true
+          },
+          "context_gain": 0.3975959765316278,
+          "dominant_action_share": 0.5831163194444444,
+          "family": "T0",
+          "history_gain": 0.0,
+          "kind": "research",
+          "mean_oracle_utility": 0.7790886793812771,
+          "mean_random_utility": 0.6363993437641534,
+          "parameter_audit": {
+            "attempts": 2,
+            "cap": 64,
+            "dominance": 0.5795084635416666,
+            "family": "T0",
+            "fell_back_to_best": false,
+            "generator": "rillml-intelligence-generator-v1.4",
+            "random_oracle_gap": 0.14295811729909502,
+            "rejected": 1,
+            "rejected_dominance": 1,
+            "rejected_gap": 0,
+            "split": "research-dev11"
+          },
+          "passed": true,
+          "random_oracle_gap": 0.1426893356171237
+        },
+        {
+          "checks": {
+            "context_gain": true,
+            "difficulty_range": true,
+            "history_gain": true,
+            "random_oracle_gap": true,
+            "single_action_dominance": true
+          },
+          "context_gain": 0.3085695960008261,
+          "dominant_action_share": 0.5,
+          "family": "T1",
+          "history_gain": 0.17098249060945325,
+          "kind": "research",
+          "mean_oracle_utility": 0.8101854054255309,
+          "mean_random_utility": 0.5680090413394431,
+          "parameter_audit": {
+            "attempts": 1,
+            "cap": 64,
+            "dominance": 0.5,
+            "family": "T1",
+            "fell_back_to_best": false,
+            "generator": "rillml-intelligence-generator-v1.4",
+            "random_oracle_gap": 0.24211551668480202,
+            "rejected": 0,
+            "rejected_dominance": 0,
+            "rejected_gap": 0,
+            "split": "research-dev11"
+          },
+          "passed": true,
+          "random_oracle_gap": 0.24217636408608778
+        },
+        {
+          "checks": {
+            "context_gain": true,
+            "difficulty_range": true,
+            "random_oracle_gap": true,
+            "single_action_dominance": true
+          },
+          "context_gain": 0.18770177550827316,
+          "dominant_action_share": 0.4343532986111111,
+          "family": "T2",
+          "history_gain": 0.0,
+          "kind": "research",
+          "mean_oracle_utility": 0.6848612619823573,
+          "mean_random_utility": 0.5512701564802065,
+          "parameter_audit": {
+            "attempts": 2,
+            "cap": 64,
+            "dominance": 0.68896484375,
+            "family": "T2",
+            "fell_back_to_best": false,
+            "generator": "rillml-intelligence-generator-v1.4",
+            "random_oracle_gap": 0.12324509403990336,
+            "rejected": 1,
+            "rejected_dominance": 1,
+            "rejected_gap": 0,
+            "split": "research-dev11"
+          },
+          "passed": true,
+          "random_oracle_gap": 0.1335911055021508
+        },
+        {
+          "checks": {
+            "context_gain": true,
+            "difficulty_range": true,
+            "random_oracle_gap": true,
+            "single_action_dominance": true
+          },
+          "context_gain": 0.21203807194875068,
+          "dominant_action_share": 0.24717881944444445,
+          "family": "T3",
+          "history_gain": 0.0,
+          "kind": "research",
+          "mean_oracle_utility": 0.7310894286572407,
+          "mean_random_utility": 0.5962798222125151,
+          "parameter_audit": {
+            "attempts": 1,
+            "cap": 64,
+            "dominance": 0.262939453125,
+            "family": "T3",
+            "fell_back_to_best": false,
+            "generator": "rillml-intelligence-generator-v1.4",
+            "random_oracle_gap": 0.13230926059887138,
+            "rejected": 0,
+            "rejected_dominance": 0,
+            "rejected_gap": 0,
+            "split": "research-dev11"
+          },
+          "passed": true,
+          "random_oracle_gap": 0.13480960644472562
+        }
+      ],
+      "generator": "rillml-intelligence-generator-v1.4",
+      "passed": true,
+      "sample_steps_per_trajectory": 384,
+      "sample_trajectories": 24,
+      "schema": "rillml-intelligence-research-pilot-v1",
+      "split": "research-dev11"
+    },
+    "research-dev11-validation": {
+      "audit_cap": 64,
+      "audit_cap_ok": true,
+      "fallback_count": 0,
+      "families": [
+        {
+          "checks": {
+            "context_gain": true,
+            "difficulty_range": true,
+            "random_oracle_gap": true,
+            "single_action_dominance": true
+          },
+          "context_gain": 0.2972348827596656,
+          "dominant_action_share": 0.3409288194444444,
+          "family": "T0",
+          "history_gain": 0.0,
+          "kind": "research",
+          "mean_oracle_utility": 0.6403716150703307,
+          "mean_random_utility": 0.4950857377161663,
+          "parameter_audit": {
+            "attempts": 1,
+            "cap": 64,
+            "dominance": 0.34814453125,
+            "family": "T0",
+            "fell_back_to_best": false,
+            "generator": "rillml-intelligence-generator-v1.4",
+            "random_oracle_gap": 0.14533855620127745,
+            "rejected": 0,
+            "rejected_dominance": 0,
+            "rejected_gap": 0,
+            "split": "research-dev11-validation"
+          },
+          "passed": true,
+          "random_oracle_gap": 0.14528587735416437
+        },
+        {
+          "checks": {
+            "context_gain": true,
+            "difficulty_range": true,
+            "history_gain": true,
+            "random_oracle_gap": true,
+            "single_action_dominance": true
+          },
+          "context_gain": 0.3162569072625133,
+          "dominant_action_share": 0.5,
+          "family": "T1",
+          "history_gain": 0.20080485011874583,
+          "kind": "research",
+          "mean_oracle_utility": 0.7923058091045851,
+          "mean_random_utility": 0.5541894263078769,
+          "parameter_audit": {
+            "attempts": 1,
+            "cap": 64,
+            "dominance": 0.5,
+            "family": "T1",
+            "fell_back_to_best": false,
+            "generator": "rillml-intelligence-generator-v1.4",
+            "random_oracle_gap": 0.2382357056321751,
+            "rejected": 0,
+            "rejected_dominance": 0,
+            "rejected_gap": 0,
+            "split": "research-dev11-validation"
+          },
+          "passed": true,
+          "random_oracle_gap": 0.23811638279670821
+        },
+        {
+          "checks": {
+            "context_gain": true,
+            "difficulty_range": true,
+            "random_oracle_gap": true,
+            "single_action_dominance": true
+          },
+          "context_gain": 0.19361317917976356,
+          "dominant_action_share": 0.3561197916666667,
+          "family": "T2",
+          "history_gain": 0.0,
+          "kind": "research",
+          "mean_oracle_utility": 0.6689540023376623,
+          "mean_random_utility": 0.5290908374310905,
+          "parameter_audit": {
+            "attempts": 1,
+            "cap": 64,
+            "dominance": 0.489013671875,
+            "family": "T2",
+            "fell_back_to_best": false,
+            "generator": "rillml-intelligence-generator-v1.4",
+            "random_oracle_gap": 0.12274693092956368,
+            "rejected": 0,
+            "rejected_dominance": 0,
+            "rejected_gap": 0,
+            "split": "research-dev11-validation"
+          },
+          "passed": true,
+          "random_oracle_gap": 0.1398631649065718
+        },
+        {
+          "checks": {
+            "context_gain": true,
+            "difficulty_range": true,
+            "random_oracle_gap": true,
+            "single_action_dominance": true
+          },
+          "context_gain": 0.24172059508947835,
+          "dominant_action_share": 0.2603081597222222,
+          "family": "T3",
+          "history_gain": 0.0,
+          "kind": "research",
+          "mean_oracle_utility": 0.7235552092860729,
+          "mean_random_utility": 0.5398071393831341,
+          "parameter_audit": {
+            "attempts": 1,
+            "cap": 64,
+            "dominance": 0.3356119791666667,
+            "family": "T3",
+            "fell_back_to_best": false,
+            "generator": "rillml-intelligence-generator-v1.4",
+            "random_oracle_gap": 0.17651057980095752,
+            "rejected": 0,
+            "rejected_dominance": 0,
+            "rejected_gap": 0,
+            "split": "research-dev11-validation"
+          },
+          "passed": true,
+          "random_oracle_gap": 0.1837480699029388
+        }
+      ],
+      "generator": "rillml-intelligence-generator-v1.4",
+      "passed": true,
+      "sample_steps_per_trajectory": 384,
+      "sample_trajectories": 24,
+      "schema": "rillml-intelligence-research-pilot-v1",
+      "split": "research-dev11-validation"
+    },
+    "research-pilot": {
+      "audit_cap": 64,
+      "audit_cap_ok": true,
+      "fallback_count": 0,
+      "families": [
+        {
+          "checks": {
+            "context_gain": true,
+            "difficulty_range": true,
+            "random_oracle_gap": true,
+            "single_action_dominance": true
+          },
+          "context_gain": 0.31119616877995626,
+          "dominant_action_share": 0.6618923611111112,
+          "family": "T0",
+          "history_gain": 0.0,
+          "kind": "research",
+          "mean_oracle_utility": 0.7502528948908537,
+          "mean_random_utility": 0.5820633685512543,
+          "parameter_audit": {
+            "attempts": 2,
+            "cap": 64,
+            "dominance": 0.6686197916666666,
+            "family": "T0",
+            "fell_back_to_best": false,
+            "generator": "rillml-intelligence-generator-v1.4",
+            "random_oracle_gap": 0.16858927985720884,
+            "rejected": 1,
+            "rejected_dominance": 1,
+            "rejected_gap": 0,
+            "split": "research-pilot"
+          },
+          "passed": true,
+          "random_oracle_gap": 0.16818952633959938
+        },
+        {
+          "checks": {
+            "context_gain": true,
+            "difficulty_range": true,
+            "history_gain": true,
+            "random_oracle_gap": true,
+            "single_action_dominance": true
+          },
+          "context_gain": 0.38441295241608514,
+          "dominant_action_share": 0.5,
+          "family": "T1",
+          "history_gain": 0.19838511267236814,
+          "kind": "research",
+          "mean_oracle_utility": 0.8412303908877453,
+          "mean_random_utility": 0.5626002937020441,
+          "parameter_audit": {
+            "attempts": 1,
+            "cap": 64,
+            "dominance": 0.5,
+            "family": "T1",
+            "fell_back_to_best": false,
+            "generator": "rillml-intelligence-generator-v1.4",
+            "random_oracle_gap": 0.2785615887164453,
+            "rejected": 0,
+            "rejected_dominance": 0,
+            "rejected_gap": 0,
+            "split": "research-pilot"
+          },
+          "passed": true,
+          "random_oracle_gap": 0.2786300971857012
+        },
+        {
+          "checks": {
+            "context_gain": true,
+            "difficulty_range": true,
+            "random_oracle_gap": true,
+            "single_action_dominance": true
+          },
+          "context_gain": 0.38879842126775455,
+          "dominant_action_share": 0.5798611111111112,
+          "family": "T2",
+          "history_gain": 0.0,
+          "kind": "research",
+          "mean_oracle_utility": 0.7996014684132688,
+          "mean_random_utility": 0.6176062124099476,
+          "parameter_audit": {
+            "attempts": 2,
+            "cap": 64,
+            "dominance": 0.690185546875,
+            "family": "T2",
+            "fell_back_to_best": false,
+            "generator": "rillml-intelligence-generator-v1.4",
+            "random_oracle_gap": 0.197579074955346,
+            "rejected": 1,
+            "rejected_dominance": 1,
+            "rejected_gap": 0,
+            "split": "research-pilot"
+          },
+          "passed": true,
+          "random_oracle_gap": 0.18199525600332123
+        },
+        {
+          "checks": {
+            "context_gain": true,
+            "difficulty_range": true,
+            "random_oracle_gap": true,
+            "single_action_dominance": true
+          },
+          "context_gain": 0.2404290346471734,
+          "dominant_action_share": 0.3821614583333333,
+          "family": "T3",
+          "history_gain": 0.0,
+          "kind": "research",
+          "mean_oracle_utility": 0.739914924788973,
+          "mean_random_utility": 0.5550087238852276,
+          "parameter_audit": {
+            "attempts": 1,
+            "cap": 64,
+            "dominance": 0.5327962239583334,
+            "family": "T3",
+            "fell_back_to_best": false,
+            "generator": "rillml-intelligence-generator-v1.4",
+            "random_oracle_gap": 0.197680197076612,
+            "rejected": 0,
+            "rejected_dominance": 0,
+            "rejected_gap": 0,
+            "split": "research-pilot"
+          },
+          "passed": true,
+          "random_oracle_gap": 0.18490620090374543
+        }
+      ],
+      "generator": "rillml-intelligence-generator-v1.4",
+      "passed": true,
+      "sample_steps_per_trajectory": 384,
+      "sample_trajectories": 24,
+      "schema": "rillml-intelligence-research-pilot-v1",
+      "split": "research-pilot"
+    }
+  }
+}
