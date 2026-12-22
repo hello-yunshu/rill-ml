@@ -4,7 +4,7 @@
 >
 > 基线：RillML 0.7.0
 >
-> 替代：RUNTIME_HANDLER_PLUGIN_PLAN.md Phase 0 spike 结果
+> 替代：[docs/audits/RUNTIME_HANDLER_PLUGIN_PLAN.md](docs/audits/RUNTIME_HANDLER_PLUGIN_PLAN.md) Phase 0 spike 结果
 
 ## 1. 决策摘要
 

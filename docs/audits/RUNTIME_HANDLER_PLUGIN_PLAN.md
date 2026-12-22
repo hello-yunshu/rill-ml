@@ -6,8 +6,8 @@
 >
 > 建议目标版本：0.7.0
 
-当前实现与约束以 [`RUNTIME.md`](RUNTIME.md)、[`HANDLER-RFC.md`](HANDLER-RFC.md)
-和 [`STABILITY.md`](STABILITY.md) 为准。本文中的“当前状态与差距”及后续目标架构
+当前实现与约束以 [`RUNTIME.md`](../../RUNTIME.md)、[`HANDLER-RFC.md`](../../HANDLER-RFC.md)
+和 [`STABILITY.md`](../../STABILITY.md) 为准。本文中的“当前状态与差距”及后续目标架构
 均是当时的设计时点，不应作为当前实现清单；例如 handler manifest、签名包、WASM
 沙箱和资源限制现已实现。
 
