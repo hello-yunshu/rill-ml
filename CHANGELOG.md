@@ -1045,19 +1045,10 @@ that GitHub and PyPI carry the same code at the same version.
 
 ### Fixed — Audit report accuracy (fourth-stage + fifth-stage)
 
-- `docs/audits/RILL_ML_LATEST_AUDIT_AND_OPTIMIZATION.md`: corrected the
-  Multinomial tolerance description to match the actual code constants
-  `MULTINOMIAL_TOTAL_ATOL = 1e-9` and `MULTINOMIAL_TOTAL_RTOL = 1e-6`
-  (the previous text claimed both were `1e-9`). Added §0.13 fourth-stage
-  acceptance closeout with an independent 4-issue problem table, current
-  HEAD / `origin/main` SHA, ahead/behind status, actual locally-resolved
-  tool versions, and CI verification status. §0.14 records the
-  fifth-stage 8-issue problem table, the new ticker CI execution flow,
-  the strengthened metadata-loop test, the real public-API rustdoc
-  check, and the release-consistency closeout. The historical §0.13.11
-  35-item report is explicitly marked as a fourth-stage pre-re-publish
-  snapshot whose acceptance items #31 / #32 / #33 were invalidated by
-  the user-authorized `v0.10.0` re-publish.
+- Corrected the historical audit report's Multinomial tolerance description to match the
+  actual code constants `MULTINOMIAL_TOTAL_ATOL = 1e-9` and `MULTINOMIAL_TOTAL_RTOL = 1e-6`,
+  and recorded the fourth- and fifth-stage acceptance closeouts. The historical report has
+  since been removed from the repository during cleanup.
 
 ## [0.10.0] - 2026-07-26
 
@@ -1208,8 +1199,7 @@ exhaustive `match` arms and therefore require a minor bump.
 
 This release lands the full code audit across core correctness, the runtime
 trust boundary, release reliability,
-and documentation. Full report:
-[`docs/audits/RILL_ML_LATEST_AUDIT_AND_OPTIMIZATION.md`](https://github.com/hello-yunshu/rill-ml/blob/main/docs/audits/RILL_ML_LATEST_AUDIT_AND_OPTIMIZATION.md).
+and documentation.
 
 ### Changed — Breaking: serde state format
 
