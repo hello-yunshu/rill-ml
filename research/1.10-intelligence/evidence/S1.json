@@ -1,8 +1,0 @@
-{
-  "completed": true,
-  "gate": "S1",
-  "quality_train": true,
-  "quality_validation": true,
-  "status": "PASS",
-  "stream_mismatches": 0
-}

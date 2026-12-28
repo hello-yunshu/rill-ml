@@ -155,45 +155,6 @@ jobs:
       - name: cargo test docs
         run: cargo test --locked --workspace --doc --all-features --exclude rill-ml-python
 
-  intelligence-evidence:
-    name: intelligence evidence checker (${{ matrix.os }})
-    if: github.event_name != 'workflow_dispatch' || inputs.verification_only == true
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-    steps:
-      - uses: actions/checkout@v7 # v7
-        with:
-          persist-credentials: false
-          # The base acceptance record is bound to the shipped code tree of an
-          # earlier commit; `--expect-source-sha` verifies that commit is an
-          # ancestor with a byte-identical code tree. That check needs the real
-          # history, and `pull_request` checks out the synthetic merge commit, so
-          # a shallow clone cannot resolve the recorded SHA and would reject a
-          # valid record.
-          fetch-depth: 0
-      - name: Checker unit tests (positive and negative fixtures)
-        run: python3 -m unittest discover -s research/1.10-intelligence/tools -p "test_*.py"
-      # Runs the real OS lock backend on every platform: fcntl.flock on POSIX and
-      # msvcrt.locking on Windows, so the Windows-only branch is exercised in CI
-      # instead of only on a developer's machine.
-      - name: Cross-process lock backend (${{ matrix.os }})
-        working-directory: research/1.10-intelligence/tools
-        run: python3 -m unittest -v test_portable_lock
-      - name: Three-stage acceptance probe
-        run: python3 research/1.10-intelligence/tools/probe.py
-      - name: Stable-base acceptance record (reviewed spec)
-        shell: bash
-        run: |
-          python3 research/1.10-intelligence/tools/check_evidence.py \
-            research/1.10-intelligence/evidence/base/manifest.json \
-            --root research/1.10-intelligence/evidence/base \
-            --repo-root . --mode base \
-            --expect-source-sha "$(git rev-parse HEAD)"
-
   windows-arm64:
     name: Windows ARM64 (aarch64) native
     # Phase 4: Runtime smoke + signed-WASM Handler invoke on the native

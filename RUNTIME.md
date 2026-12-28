@@ -68,8 +68,7 @@ rill-runtime serve \
 包含实验权重。它是 `rill-runtime` crate 的一个 bin target（`[[bin]]
 rill-intelligence-runtime`，随 crate 源码发布），但**不在 Release 资产列表**里
 （`release-scope.json` 只打包 `rill-runtime` 的二进制），需要时从源码构建：
-`cargo build --release -p rill-runtime --bin rill-intelligence-runtime`。`research/1.10-intelligence/evidence/base/stable-package.json`
-的 `runtime_binary` 因此显式记录 `release_asset: false` 与构建摘要，而不是声称已随包发行。
+`cargo build --release -p rill-runtime --bin rill-intelligence-runtime`。因此它不随 Release 资产发行。
 
 ```bash
 rill-intelligence-runtime \
@@ -87,8 +86,7 @@ rill-intelligence-runtime \
 - 关闭实验（不传 `--enabled` 或回退 1.9.0 二进制）即回到稳定行为。迁移的覆盖边界：
   handler payload 的 v1/v2 由生产 `IntelligenceHandler::decode` 迁移到 v3；引擎层快照 schema
   只接受当前值，旧值被拒绝；没有由旧二进制产出的快照夹具。以上由
-  `research/1.10-intelligence/evidence/base/BASE.json` 的 `legacy_state_migrates` 与
-  `upgrade_rollback` 两项（各自跑 2 个 cargo 测试）验证。
+  `crates/rill-runtime/tests/intelligence_runtime.rs` 覆盖。
 - 1.10.0 没有晋升任何神经候选（未达预注册 5% 门槛），因此不要把实验数值当作产品收益。
 
 ## IPC 协议版本

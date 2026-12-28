@@ -79,8 +79,7 @@ start without `--enabled`.
   zero measured test, so a mistyped test name or a zero-match filter fails
   instead of passing on exit code 0. The default-off check runs the runtime with
   every other argument valid and asserts no state was written.
-- The base preflight is regenerated from the committed protocol and archived at
-  `research/1.10-intelligence/evidence/base/preflight.json`, so a clean
+- The base preflight is regenerated from the committed protocol, so a clean
   workspace can re-verify it without any private artifact. The staged stable
   package is scanned by content, with renamed-copy (`.dat`) and
   extension-swap (`.bin`) negative cases.
@@ -108,7 +107,7 @@ start without `--enabled`.
   `api-baseline/rill-intelligence.txt` rather than a historical comparison.
   The experimental `rill-intelligence-runtime` binary remains out of the
   release asset list (`release-scope.json` ships the `rill-runtime` binaries
-  only); it is built from source and `stable-package.json` says so explicitly.
+  only); it is built from source.
 - CI evidence is read from the run for the exact SHA under review, in two
   views: the commit-level status aggregates the six merged workflows' check runs
   (44 success / 21 skipped for `b82e861`), while the single `CI / Release` run
